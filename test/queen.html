@@ -1997,281 +1997,69 @@
       color: #a03041;
     }
 
-    .party-panel-head {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 14px;
-      margin-bottom: 13px;
-    }
-
-    .party-panel-head h3 {
-      margin-bottom: 4px;
-    }
-
-    .party-panel-head p {
-      margin: 0;
-      color: #79695c;
-      font-size: 0.75rem;
-      font-weight: 700;
-      line-height: 1.45;
-    }
-
-    .party-search {
-      display: flex;
-      flex: 0 0 auto;
-      gap: 6px;
-    }
-
-    .party-search input {
-      width: 120px;
-      min-height: 38px;
-      padding: 0 11px;
-      border: 1px solid rgba(95, 39, 49, 0.16);
-      border-radius: 11px;
-      background: rgba(255, 255, 255, 0.82);
-      color: #38251c;
-      font: inherit;
-      font-size: 0.75rem;
-      font-weight: 850;
-      text-transform: uppercase;
-    }
-
-    .party-search button,
-    .party-primary-btn {
-      min-height: 38px;
-      padding: 0 12px;
-      border: 0;
-      border-radius: 11px;
-      background: #5f2731;
-      color: #fffaf2;
-      font: inherit;
-      font-size: 0.72rem;
-      font-weight: 900;
-      cursor: pointer;
-    }
-
-    .party-status {
-      min-height: 20px;
-      margin: 0 0 9px;
-      color: #79695c;
-      font-size: 0.72rem;
-      font-weight: 750;
-    }
-
-    .party-status.is-error {
-      color: #a03041;
-    }
-
-    .party-list {
-      display: grid;
-      gap: 10px;
-    }
-
-    .party-card {
-      overflow: hidden;
-      border: 1px solid rgba(113, 88, 60, 0.14);
-      border-radius: 18px;
-      background: rgba(255, 255, 255, 0.74);
-    }
-
-    .party-card-head {
+    .party-selection-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 13px 14px;
-      border-bottom: 1px solid rgba(113, 88, 60, 0.09);
+      margin: 12px 0;
+      padding: 11px 12px;
+      border: 1px solid rgba(43, 117, 160, 0.24);
+      border-radius: 13px;
+      background: rgba(241, 249, 253, 0.96);
     }
 
-    .party-card-head strong,
-    .party-card-head span {
-      display: block;
-    }
-
-    .party-card-head strong {
-      color: #42271f;
-      font-size: 1rem;
-    }
-
-    .party-card-head span {
-      margin-top: 2px;
-      color: #79695c;
-      font-size: 0.7rem;
-      font-weight: 750;
-    }
-
-    .party-active-pill {
-      padding: 6px 9px;
-      border-radius: 999px;
-      background: #dff1e4;
-      color: #286840;
-      font-size: 0.63rem;
-      font-weight: 950;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
-    }
-
-    .party-guest-list {
-      display: grid;
-    }
-
-    .party-guest {
-      border-bottom: 1px solid rgba(113, 88, 60, 0.08);
-    }
-
-    .party-guest:last-child {
-      border-bottom: 0;
-    }
-
-    .party-guest summary {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto auto;
-      gap: 10px;
-      align-items: center;
-      min-height: 52px;
-      padding: 10px 14px;
-      cursor: pointer;
-      list-style: none;
-    }
-
-    .party-guest summary::-webkit-details-marker,
-    .party-diagnostics summary::-webkit-details-marker,
-    .party-order-detail summary::-webkit-details-marker {
+    .party-selection-bar[hidden] {
       display: none;
     }
 
-    .party-guest-name {
-      display: flex;
-      align-items: center;
-      gap: 8px;
+    .party-selection-copy {
       min-width: 0;
-      color: #39251c;
-      font-size: 0.82rem;
-      font-weight: 900;
     }
 
-    .party-guest-dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      background: #2f8a54;
-      box-shadow: 0 0 0 4px rgba(47, 138, 84, 0.1);
-    }
-
-    .party-guest.is-paid .party-guest-dot,
-    .party-guest.is-expired .party-guest-dot {
-      background: #9a9088;
-      box-shadow: 0 0 0 4px rgba(120, 109, 101, 0.1);
-    }
-
-    .party-guest-amount {
-      color: #4f2d24;
-      font-size: 0.82rem;
-      font-weight: 950;
-    }
-
-    .party-guest-status {
-      min-width: 52px;
-      padding: 5px 7px;
-      border-radius: 999px;
-      background: rgba(47, 138, 84, 0.1);
-      color: #286840;
-      font-size: 0.59rem;
-      font-style: normal;
-      font-weight: 950;
-      text-align: center;
-    }
-
-    .party-guest.is-paid .party-guest-status,
-    .party-guest.is-expired .party-guest-status {
-      background: #ece6de;
-      color: #75695f;
-    }
-
-    .party-guest-detail {
-      padding: 0 14px 14px;
-    }
-
-    .party-debug-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 7px;
-      margin-bottom: 9px;
-    }
-
-    .party-debug-grid div {
-      min-width: 0;
-      padding: 8px;
-      border-radius: 10px;
-      background: #f3ece3;
-    }
-
-    .party-debug-grid span,
-    .party-debug-grid strong {
+    .party-selection-copy strong,
+    .party-selection-copy span {
       display: block;
     }
 
-    .party-debug-grid span {
-      color: #817064;
-      font-size: 0.57rem;
-      font-weight: 850;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+    .party-selection-copy strong {
+      color: #285f7d;
+      font-size: 0.8rem;
     }
 
-    .party-debug-grid strong {
+    .party-selection-copy span {
       overflow: hidden;
-      margin-top: 3px;
-      color: #4c382c;
-      font-size: 0.67rem;
+      margin-top: 2px;
+      color: #55778c;
+      font-size: 0.7rem;
+      font-weight: 750;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
-    .party-order-detail {
-      margin-top: 6px;
-      border: 1px solid rgba(113, 88, 60, 0.1);
+    .party-selection-actions {
+      display: flex;
+      flex: 0 0 auto;
+      gap: 7px;
+    }
+
+    .party-selection-actions button {
+      min-height: 36px;
+      padding: 0 11px;
+      border: 1px solid rgba(43, 117, 160, 0.2);
       border-radius: 10px;
-      background: rgba(255, 255, 255, 0.62);
-    }
-
-    .party-order-detail summary {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 8px 10px;
-      color: #564237;
+      background: #fff;
+      color: #285f7d;
+      font: inherit;
       font-size: 0.68rem;
-      font-weight: 850;
+      font-weight: 900;
       cursor: pointer;
-      list-style: none;
     }
 
-    .party-order-detail-body {
-      padding: 0 10px 9px;
-      color: #79695c;
-      font-size: 0.65rem;
-      line-height: 1.55;
-    }
-
-    .party-event-list {
-      display: grid;
-      gap: 4px;
-      margin-top: 7px;
-      padding-top: 7px;
-      border-top: 1px dashed rgba(113, 88, 60, 0.16);
-    }
-
-    .party-event-list span {
-      display: block;
-    }
-
-    .party-guest-actions {
-      display: flex;
-      justify-content: flex-end;
-      margin-top: 9px;
+    .party-selection-actions .is-primary {
+      border-color: #2b75a0;
+      background: #2b75a0;
+      color: #fff;
     }
 
     .party-pay-btn {
@@ -2285,166 +2073,6 @@
       font-size: 0.68rem;
       font-weight: 900;
       cursor: pointer;
-    }
-
-    .party-diagnostics {
-      border-top: 1px solid rgba(113, 88, 60, 0.1);
-    }
-
-    .party-diagnostics summary {
-      padding: 10px 14px;
-      color: #705d50;
-      font-size: 0.68rem;
-      font-weight: 900;
-      cursor: pointer;
-      list-style: none;
-    }
-
-    .party-diagnostics-body {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 0 14px 13px;
-      color: #7a685c;
-      font-size: 0.66rem;
-      font-weight: 700;
-      line-height: 1.55;
-    }
-
-    .party-detail-actions {
-      display: flex;
-      flex: 0 0 auto;
-      gap: 6px;
-    }
-
-    .party-detail-actions button {
-      min-height: 33px;
-      padding: 0 9px;
-      border: 1px solid rgba(95, 39, 49, 0.14);
-      border-radius: 9px;
-      background: #fffaf3;
-      color: #5f2731;
-      font: inherit;
-      font-size: 0.64rem;
-      font-weight: 900;
-      cursor: pointer;
-    }
-
-    .party-detail-actions button.is-danger {
-      background: rgba(160, 48, 65, 0.08);
-      color: #9d3042;
-    }
-
-    .party-empty {
-      padding: 20px;
-      border: 1px dashed rgba(113, 88, 60, 0.2);
-      border-radius: 15px;
-      color: #79695c;
-      font-size: 0.78rem;
-      font-weight: 800;
-      text-align: center;
-    }
-
-    .party-setup-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 11px;
-      padding: 10px 12px;
-      border-radius: 13px;
-      background: rgba(95, 39, 49, 0.06);
-    }
-
-    .party-setup-bar[hidden],
-    .table-map-tabs[hidden] {
-      display: none;
-    }
-
-    .party-setup-bar.is-building {
-      position: sticky;
-      z-index: 45;
-      top: 8px;
-      border: 1px solid rgba(43, 117, 160, 0.28);
-      background: rgba(241, 249, 253, 0.97);
-      box-shadow: 0 14px 28px rgba(32, 78, 103, 0.14);
-      backdrop-filter: blur(14px);
-    }
-
-    .party-setup-copy {
-      min-width: 0;
-      flex: 1 1 auto;
-    }
-
-    .party-setup-copy > strong {
-      display: block;
-      margin-bottom: 3px;
-      color: #4a2630;
-      font-size: 0.82rem;
-      font-weight: 950;
-    }
-
-    .party-setup-bar p {
-      margin: 0;
-      color: #62463c;
-      font-size: 0.72rem;
-      font-weight: 800;
-    }
-
-    .party-table-selection {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-top: 9px;
-    }
-
-    .party-table-selection[hidden] {
-      display: none;
-    }
-
-    .party-table-chip {
-      min-height: 30px;
-      padding: 5px 9px;
-      border: 1px solid rgba(43, 117, 160, 0.24);
-      border-radius: 999px;
-      background: #fff;
-      color: #285f7d;
-      font: inherit;
-      font-size: 0.68rem;
-      font-weight: 950;
-      cursor: pointer;
-    }
-
-    .party-table-chip small {
-      margin-left: 3px;
-      color: #6b8290;
-      font-size: 0.58rem;
-    }
-
-    .party-setup-actions {
-      display: flex;
-      flex: 0 0 auto;
-      gap: 6px;
-    }
-
-    .party-setup-actions button {
-      min-height: 36px;
-      padding: 0 11px;
-      border: 1px solid rgba(95, 39, 49, 0.14);
-      border-radius: 10px;
-      background: #fffaf3;
-      color: #5f2731;
-      font: inherit;
-      font-size: 0.68rem;
-      font-weight: 900;
-      cursor: pointer;
-    }
-
-    .party-setup-actions .primary {
-      border-color: transparent;
-      background: #5f2731;
-      color: #fff;
     }
 
     .queen-map-table.is-party-selected {
@@ -2747,45 +2375,6 @@
       font-size: 0.78rem;
       font-weight: 800;
       line-height: 1.55;
-    }
-
-    .qr-assignment-headcount {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 112px;
-      align-items: center;
-      gap: 12px;
-      margin: 12px 0 0;
-      padding: 12px 14px;
-      border: 1px solid rgba(113, 88, 60, 0.13);
-      border-radius: 14px;
-      background: rgba(255, 255, 255, 0.72);
-    }
-
-    .qr-assignment-headcount label {
-      display: grid;
-      gap: 3px;
-      color: #4d3b2f;
-      font-size: 0.82rem;
-      font-weight: 900;
-    }
-
-    .qr-assignment-headcount label small {
-      color: #887668;
-      font-size: 0.68rem;
-      font-weight: 700;
-    }
-
-    .qr-assignment-headcount input {
-      width: 100%;
-      min-height: 46px;
-      border: 1px solid rgba(95, 39, 49, 0.22);
-      border-radius: 12px;
-      background: #fffdf9;
-      color: #442a25;
-      font: inherit;
-      font-size: 1.05rem;
-      font-weight: 900;
-      text-align: center;
     }
 
     .qr-assignment-preview {
@@ -4425,116 +4014,9 @@
       grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.35fr);
     }
 
-    #partyEditModal .table-modal {
-      width: min(680px, 100%);
-    }
-
     #tableOrderHistoryModal .table-modal {
       width: min(700px, 100%);
     }
-
-    #partyEditModal .table-modal-actions {
-      grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.25fr);
-    }
-
-    .party-edit-fields {
-      display: grid;
-      gap: 14px;
-    }
-
-    .party-edit-headcount {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 116px;
-      align-items: center;
-      gap: 14px;
-      padding: 13px 14px;
-      border: 1px solid rgba(113, 88, 60, 0.13);
-      border-radius: 15px;
-      background: rgba(255, 255, 255, 0.78);
-    }
-
-    .party-edit-headcount label {
-      display: grid;
-      gap: 3px;
-      color: #49362b;
-      font-size: 0.86rem;
-      font-weight: 900;
-    }
-
-    .party-edit-headcount label small {
-      color: #897568;
-      font-size: 0.7rem;
-      font-weight: 700;
-    }
-
-    .party-edit-headcount input {
-      width: 100%;
-      min-height: 48px;
-      border: 1px solid rgba(95, 39, 49, 0.2);
-      border-radius: 12px;
-      background: #fffdf9;
-      color: #38231f;
-      font: inherit;
-      font-size: 1.08rem;
-      font-weight: 900;
-      text-align: center;
-    }
-
-    .party-edit-table-section {
-      display: grid;
-      gap: 9px;
-    }
-
-    .party-edit-table-section > strong {
-      color: #463329;
-      font-size: 0.86rem;
-    }
-
-    .party-edit-table-grid {
-      display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 8px;
-      max-height: 250px;
-      overflow-y: auto;
-      padding: 2px;
-    }
-
-    .party-edit-table-btn {
-      min-height: 48px;
-      border: 1px solid rgba(113, 88, 60, 0.16);
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.9);
-      color: #4d392e;
-      font: inherit;
-      font-size: 0.88rem;
-      font-weight: 900;
-      cursor: pointer;
-    }
-
-    .party-edit-table-btn.is-selected {
-      border-color: transparent;
-      background: #6f2633;
-      color: #fffaf4;
-      box-shadow: 0 7px 14px rgba(111, 38, 51, 0.18);
-    }
-
-    .party-edit-table-btn:disabled {
-      cursor: not-allowed;
-      opacity: 0.38;
-    }
-
-    .party-edit-feedback {
-      min-height: 20px;
-      margin: 0;
-      color: #7f6c5e;
-      font-size: 0.76rem;
-      font-weight: 750;
-    }
-
-    .party-edit-feedback.is-error {
-      color: #922f46;
-    }
-
     .table-modal .pill-btn {
       min-height: 46px;
       border-color: rgba(113, 88, 60, 0.14);
@@ -4563,38 +4045,6 @@
       margin: 14px 0 18px;
       overflow-y: auto;
       padding-right: 3px;
-    }
-
-    .table-order-scope {
-      display: flex;
-      gap: 7px;
-      margin-top: 14px;
-      padding: 4px;
-      border-radius: 13px;
-      background: #eee4d8;
-    }
-
-    .table-order-scope[hidden] {
-      display: none;
-    }
-
-    .table-order-scope button {
-      flex: 1;
-      min-height: 38px;
-      border: 0;
-      border-radius: 10px;
-      background: transparent;
-      color: #766357;
-      font: inherit;
-      font-size: 0.74rem;
-      font-weight: 900;
-      cursor: pointer;
-    }
-
-    .table-order-scope button.is-active {
-      background: #fff;
-      color: #5f2731;
-      box-shadow: 0 4px 12px rgba(76, 49, 35, 0.09);
     }
 
     .table-order-guest-splits {
@@ -5254,10 +4704,6 @@
         grid-column: 1 / -1;
       }
 
-      .qr-assignment-headcount {
-        grid-template-columns: minmax(0, 1fr) 92px;
-      }
-
       .order-alert-bar {
         grid-template-columns: auto minmax(0, 1fr);
         gap: 10px;
@@ -5377,33 +4823,6 @@
 
       .table-map-canvas-scroll {
         padding: 7px;
-      }
-
-      .party-panel-head,
-      .party-setup-bar,
-      .party-diagnostics-body {
-        align-items: stretch;
-        flex-direction: column;
-      }
-
-      .party-search {
-        width: 100%;
-      }
-
-      .party-search input {
-        flex: 1 1 auto;
-        width: auto;
-      }
-
-      .party-debug-grid {
-        grid-template-columns: 1fr;
-      }
-
-      .party-setup-actions,
-      .party-detail-actions {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        width: 100%;
       }
 
       .bottom-nav {
@@ -5772,25 +5191,14 @@
         <div class="table-map-title-row">
           <div>
             <h3>Table Map</h3>
-            <p>Live view of the floor plan saved in Supabase. Tap the map to expand and select tables.</p>
+            <p>Select one or more empty tables, then assign one shared QR as a combined session.</p>
           </div>
           <span class="table-map-mode-badge">Saved map</span>
         </div>
         <div class="table-map-legend" aria-label="Table state colors">
           <span><i></i>Empty</span>
           <span class="is-active"><i></i>QR active</span>
-          <span class="is-party"><i></i>2+ table Party = group color</span>
-        </div>
-        <div class="party-setup-bar" id="partySetupBar" hidden>
-          <div class="party-setup-copy">
-            <strong id="partySetupTitle">Selected tables</strong>
-            <p id="partySetupMessage">Tap or drag across nearby tables.</p>
-            <div class="party-table-selection" id="partyTableSelection" aria-live="polite" hidden></div>
-          </div>
-          <div class="party-setup-actions">
-            <button id="cancelPartySetup" type="button">Clear</button>
-            <button class="primary" id="confirmPartySetup" type="button">Start Party</button>
-          </div>
+          <span class="is-party"><i></i>Active dining session</span>
         </div>
         <div class="table-map-tabs" id="tableMapTabs" aria-label="Table map area">
           <button class="table-map-tab is-active" type="button" data-table-map-zone="overview" aria-pressed="true">
@@ -5805,6 +5213,16 @@
           <button class="table-map-tab" type="button" data-table-map-zone="patio" aria-pressed="false">
             Patio <span data-table-map-count="patio">0</span>
           </button>
+        </div>
+        <div class="party-selection-bar" id="partySelectionBar" hidden>
+          <div class="party-selection-copy">
+            <strong id="partySelectionTitle">Select tables</strong>
+            <span id="partySelectionSummary"></span>
+          </div>
+          <div class="party-selection-actions">
+            <button id="cancelPartyTableSelection" type="button">Cancel</button>
+            <button class="is-primary" id="openPartyQrAssignment" type="button">Choose QR</button>
+          </div>
         </div>
         <div class="table-map-grid" id="tableMapGrid" aria-live="polite">
           <div class="table-map-empty">Loading tables…</div>
@@ -6033,24 +5451,17 @@
       <div class="table-modal-top">
         <div>
           <h3 id="qrAssignmentTitle">Assign one QR</h3>
-          <p id="qrAssignmentMeta">Choose one available QR for the entire Party.</p>
+          <p id="qrAssignmentMeta">Choose one available QR for the selected tables.</p>
         </div>
         <button class="modal-close" id="closeQrAssignmentModal" type="button">×</button>
       </div>
       <div class="qr-assignment-selection" id="qrAssignmentSelectionSummary">No QR selected</div>
-      <div class="qr-assignment-headcount">
-        <label for="qrAssignmentGuestCount">
-          Party headcount
-          <small>Queen warns when total unique devices that joined this Party exceed this number.</small>
-        </label>
-        <input id="qrAssignmentGuestCount" type="number" min="1" max="100" inputmode="numeric" value="1" />
-      </div>
       <div class="qr-assignment-options" id="qrAssignmentOptions"></div>
       <p class="table-option-empty" id="qrAssignmentEmpty" hidden>Every QR is currently assigned.</p>
       <div class="qr-assignment-preview" id="qrAssignmentPreview" hidden></div>
       <div class="table-modal-actions">
         <button class="pill-btn" id="cancelQrAssignment" type="button">Cancel</button>
-        <button class="pill-btn primary" id="confirmQrAssignment" type="button" disabled>Start Party</button>
+        <button class="pill-btn primary" id="confirmQrAssignment" type="button" disabled>Activate QR</button>
       </div>
     </div>
   </div>
@@ -6065,49 +5476,13 @@
         <button class="modal-close" id="closeTableOrderHistoryModal" type="button">×</button>
       </div>
       <div class="table-order-guest-splits" id="tableOrderGuestSplits"></div>
-      <div class="table-order-scope" id="tableOrderHistoryScope" hidden>
-        <button type="button" data-table-history-scope="table">This table</button>
-        <button type="button" data-table-history-scope="party">Entire Party</button>
-      </div>
       <div class="table-order-history-list" id="tableOrderHistoryList">
         <p class="table-option-empty">No orders yet.</p>
       </div>
       <div class="table-modal-actions table-order-history-actions">
         <button class="pill-btn" id="dismissTableOrderHistory" type="button">Close</button>
         <button class="pill-btn" id="toggleTableOrderHistoryDetails" type="button">View details</button>
-        <button class="pill-btn" id="editActiveParty" type="button" hidden>Edit Party</button>
-        <button class="pill-btn is-danger" id="endTableSessionFromHistory" type="button" hidden>End Party Session</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="table-backdrop" id="partyEditModal" aria-hidden="true">
-    <div class="table-modal" role="dialog" aria-modal="true" aria-labelledby="partyEditTitle">
-      <div class="table-modal-top">
-        <div>
-          <h3 id="partyEditTitle">Edit active Party</h3>
-          <p id="partyEditMeta">Update the headcount or tables without ending the session.</p>
-        </div>
-        <button class="modal-close" id="closePartyEditModal" type="button">×</button>
-      </div>
-      <div class="party-edit-fields">
-        <div class="party-edit-headcount">
-          <label for="partyEditGuestCount">
-            Party headcount
-            <small>Change the expected number of guests.</small>
-          </label>
-          <input id="partyEditGuestCount" type="number" min="1" max="100" inputmode="numeric" />
-        </div>
-        <section class="party-edit-table-section" aria-labelledby="partyEditTableLabel">
-          <strong id="partyEditTableLabel">Tables in this Party</strong>
-          <div class="party-edit-table-grid" id="partyEditTableGrid"></div>
-        </section>
-        <div class="table-selection-summary" id="partyEditSummary">No tables selected</div>
-        <p class="party-edit-feedback" id="partyEditFeedback">Select every table that should remain in this Party.</p>
-      </div>
-      <div class="table-modal-actions">
-        <button class="pill-btn" id="cancelPartyEdit" type="button">Cancel</button>
-        <button class="pill-btn primary" id="savePartyEdit" type="button">Save changes</button>
+        <button class="pill-btn is-danger" id="endTableSessionFromHistory" type="button" hidden>Payment complete · End session</button>
       </div>
     </div>
   </div>
@@ -6204,7 +5579,6 @@
     const DINING_SIGNAL_CONNECTED_POLL_MS = 30000;
     const DINING_SIGNAL_FALLBACK_MS = 5000;
     const DINING_SAFETY_REFRESH_MS = 5 * 60 * 1000;
-    const DINING_GUEST_RECENT_MS = 60 * 1000;
     const ORDER_ALARM_REPEAT_MS = 2200;
     const DEFAULT_DOCUMENT_TITLE = document.title;
     const AUTO_REMOVE_AFTER_MS = 60 * 60 * 1000;
@@ -6260,16 +5634,11 @@
         tables: [],
         partyTables: [],
         partyQrs: [],
-        guests: [],
-        orders: [],
-        orderEvents: [],
-        guestEvents: []
+        guests: []
       },
       partyQrPoolAvailable: false,
       partyLoadError: false,
       partyActionError: "",
-      partySetupMode: false,
-      partySetupZone: null,
       partySetupSaving: false,
       selectedPartyTableCodes: new Set(),
       guestLookupBusy: false,
@@ -6292,7 +5661,6 @@
       selectedRequestTableCode: null,
       qrAssignmentTableCodes: [],
       qrAssignmentSelectedNumbers: new Set(),
-      qrAssignmentGuestCount: 1,
       tableOrderHistoryTableCode: null,
       tableOrderHistoryScope: "table",
       tableOrderHistoryPartyId: null,
@@ -6301,11 +5669,6 @@
       tableOrderHistoryCheckoutComplete: false,
       tableOrderHistoryDetailMode: false,
       tableSessionEnding: false,
-      partyEditPartyId: null,
-      partyEditTableCodes: new Set(),
-      partyEditGuestCount: 1,
-      partyEditSaving: false,
-      partyEditError: "",
       orderAlarmUnlocked: false,
       orderAlarmUnsupported: false,
       dismissedFullscreenRequestIds: new Set(),
@@ -6313,9 +5676,6 @@
       requestUpdatingIds: new Set(),
       requestTransitionCooldownIds: new Set()
     };
-    let tablePartyDrag = null;
-    let suppressTableMapClick = false;
-
     function escapeHtml(value = "") {
       return String(value)
         .replaceAll("&", "&amp;")
@@ -6473,7 +5833,6 @@
         parties: (Array.isArray(payload.parties) ? payload.parties : []).map((party) => ({
           ...party,
           id: Number(party.id),
-          expected_guest_count: Math.max(1, Number(party.expected_guest_count) || 1),
           status: String(party.status || "ACTIVE").toUpperCase()
         })),
         tables: (Array.isArray(payload.tables) ? payload.tables : []).map((table) => ({
@@ -6505,24 +5864,7 @@
           id: String(guest.id || ""),
           party_id: Number(guest.party_id),
           display_code: String(guest.display_code || "").toUpperCase(),
-          status: String(guest.status || "ACTIVE").toUpperCase(),
-          device_info: guest.device_info && typeof guest.device_info === "object" ? guest.device_info : {}
-        })),
-        orders: (Array.isArray(payload.orders) ? payload.orders : []).map(normalizeDiningRequest),
-        orderEvents: (Array.isArray(payload.order_events) ? payload.order_events : []).map((event) => ({
-          ...event,
-          id: Number(event.id),
-          request_id: Number(event.request_id),
-          event_type: String(event.event_type || "").toUpperCase(),
-          previous_value: event.previous_value && typeof event.previous_value === "object" ? event.previous_value : {},
-          next_value: event.next_value && typeof event.next_value === "object" ? event.next_value : {}
-        })),
-        guestEvents: (Array.isArray(payload.guest_events) ? payload.guest_events : []).map((event) => ({
-          ...event,
-          id: Number(event.id),
-          guest_id: String(event.guest_id || ""),
-          event_type: String(event.event_type || "").toUpperCase(),
-          detail: event.detail && typeof event.detail === "object" ? event.detail : {}
+          status: String(guest.status || "ACTIVE").toUpperCase()
         }))
       };
     }
@@ -6596,58 +5938,6 @@
     function getDiningPartyGuests(partyId) {
       const numericId = Number(partyId);
       return state.partySnapshot.guests.filter((guest) => guest.party_id === numericId);
-    }
-
-    function getDiningGuestDeviceKey(guest) {
-      const deviceInfo = guest?.device_info && typeof guest.device_info === "object"
-        ? guest.device_info
-        : {};
-      const explicitDeviceId = String(deviceInfo.deviceId || deviceInfo.device_id || "").trim();
-      if (explicitDeviceId) return `device:${explicitDeviceId}`;
-
-      const legacyFingerprint = [
-        deviceInfo.userAgent,
-        deviceInfo.platform,
-        deviceInfo.screen,
-        deviceInfo.timezone,
-        deviceInfo.language
-      ].map((value) => String(value || "").trim().toLowerCase()).join("|");
-      return legacyFingerprint.replaceAll("|", "")
-        ? `legacy:${legacyFingerprint}`
-        : `guest:${guest?.id || "unknown"}`;
-    }
-
-    function getDiningPartyCapacity(partyOrId) {
-      const party = typeof partyOrId === "object"
-        ? partyOrId
-        : getDiningParty(partyOrId);
-      const expected = Math.max(1, Number(party?.expected_guest_count) || 1);
-      const partyGuests = party ? getDiningPartyGuests(party.id) : [];
-      // Security signal: keep every unique device counted until the Party itself ends.
-      const joinedDevices = new Map();
-      partyGuests.forEach((guest) => {
-        const key = getDiningGuestDeviceKey(guest);
-        const saved = joinedDevices.get(key);
-        if (!saved || new Date(guest.last_seen_at || 0) > new Date(saved.last_seen_at || 0)) {
-          joinedDevices.set(key, guest);
-        }
-      });
-      const deviceCount = joinedDevices.size;
-      return {
-        expected,
-        deviceCount,
-        isOver: deviceCount > expected
-      };
-    }
-
-    function getDiningGuestOrders(guestId) {
-      return state.partySnapshot.orders.filter((order) => order.guest_id === guestId);
-    }
-
-    function getDiningGuestTotal(guestId) {
-      return getDiningGuestOrders(guestId)
-        .filter((order) => order.kind === "order" && order.status !== "canceled")
-        .reduce((sum, order) => sum + Number(order.total || 0), 0);
     }
 
     function formatRequestMoney(value) {
@@ -7055,252 +6345,6 @@
       }).format(date);
     }
 
-    function formatDiningEventName(value) {
-      return String(value || "EVENT")
-        .toLowerCase()
-        .replaceAll("_", " ")
-        .replace(/(^|\s)\S/g, (character) => character.toUpperCase());
-    }
-
-    function renderOrderEvent(event) {
-      const previousStatus = event.previous_value?.status;
-      const nextStatus = event.next_value?.status;
-      const previousQuantity = event.previous_value?.quantity;
-      const nextQuantity = event.next_value?.quantity;
-      const change = nextStatus
-        ? `${previousStatus || "—"} → ${nextStatus}`
-        : nextQuantity !== undefined
-          ? `${previousQuantity ?? "—"} → ${nextQuantity}`
-          : event.note || "";
-      return `
-        <span>
-          ${escapeHtml(formatPartyDiagnosticTime(event.created_at))} ·
-          ${escapeHtml(formatDiningEventName(event.event_type))}
-          ${change ? ` · ${escapeHtml(change)}` : ""}
-          · ${escapeHtml(event.actor || "system")}
-        </span>
-      `;
-    }
-
-    function renderPartyOrderDetail(order) {
-      const itemSummary = order.kind === "order"
-        ? order.items.map((item) => {
-            const customizations = formatOrderItemCustomizations(item.customizations);
-            return `${Number(item.quantity || 0)}× ${item.nameEn || item.nameKo || "Menu item"}${customizations ? ` (${customizations})` : ""}`;
-          }).join(" · ")
-        : REQUEST_TYPE_LABELS[order.request_type] || "Service request";
-      const events = state.partySnapshot.orderEvents.filter(
-        (event) => event.request_id === order.id
-      );
-      return `
-        <details class="party-order-detail">
-          <summary>
-            <span>${order.kind === "order" ? `Order #${order.id}` : `Request #${order.id}`} · Table ${escapeHtml(order.table_code || "—")}</span>
-            <strong>${order.kind === "order" ? escapeHtml(formatRequestMoney(order.total)) : escapeHtml(REQUEST_STATUS_LABELS[order.status] || order.status)}</strong>
-          </summary>
-          <div class="party-order-detail-body">
-            ${escapeHtml(itemSummary || "No item detail")}<br />
-            ${escapeHtml(formatPartyDiagnosticTime(order.created_at))} · Added by ${escapeHtml(order.added_by || "guest")} · ${escapeHtml(REQUEST_STATUS_LABELS[order.status] || order.status)}
-            ${order.note ? `<br />Note: ${escapeHtml(order.note)}` : ""}
-            ${events.length ? `<div class="party-event-list">${events.map(renderOrderEvent).join("")}</div>` : ""}
-          </div>
-        </details>
-      `;
-    }
-
-    function renderPartyGuest(guest) {
-      const orders = getDiningGuestOrders(guest.id);
-      const guestEvents = state.partySnapshot.guestEvents.filter(
-        (event) => event.guest_id === guest.id
-      );
-      const total = getDiningGuestTotal(guest.id);
-      const usedTables = Array.from(new Set(orders.map((order) => order.table_code).filter(Boolean)));
-      const currentTable = state.partySnapshot.tables.find(
-        (table) => table.id === Number(guest.current_table_id)
-      ) || null;
-      const statusClass = guest.status === "PAID" ? "is-paid" : guest.status === "ACTIVE" ? "" : "is-expired";
-      const deviceInfo = guest.device_info || {};
-      const lastSeenAt = new Date(guest.last_seen_at).getTime();
-      const connectionStatus = Number.isFinite(lastSeenAt) && Date.now() - lastSeenAt <= DINING_GUEST_RECENT_MS
-        ? "Online"
-        : "Not currently connected";
-      const deviceSummary = [
-        deviceInfo.platform,
-        deviceInfo.screen,
-        deviceInfo.language
-      ].filter(Boolean).join(" · ") || "Unavailable";
-
-      return `
-        <details class="party-guest ${statusClass}" data-guest-code="${escapeHtml(guest.display_code)}">
-          <summary>
-            <span class="party-guest-name"><i class="party-guest-dot"></i>Guest ${escapeHtml(guest.display_code)}</span>
-            <strong class="party-guest-amount">${escapeHtml(formatRequestMoney(total))}</strong>
-            <em class="party-guest-status">${escapeHtml(guest.status)}</em>
-          </summary>
-          <div class="party-guest-detail">
-            <div class="party-debug-grid">
-              <div><span>Guest ID</span><strong title="${escapeHtml(guest.id)}">${escapeHtml(guest.id)}</strong></div>
-              <div><span>Display code</span><strong>${escapeHtml(guest.display_code)}</strong></div>
-              <div><span>Tables used</span><strong>${escapeHtml(usedTables.join(" + ") || "None")}</strong></div>
-              <div><span>Current table</span><strong>${escapeHtml(currentTable?.table_code || "—")}</strong></div>
-              <div><span>Current page</span><strong title="${escapeHtml(guest.current_page || "")}">${escapeHtml(guest.current_page || "—")}</strong></div>
-              <div><span>Connection</span><strong>${escapeHtml(connectionStatus)}</strong></div>
-              <div><span>Session status</span><strong>${escapeHtml(guest.status)}</strong></div>
-              <div><span>Created</span><strong>${escapeHtml(formatPartyDiagnosticTime(guest.created_at))}</strong></div>
-              <div><span>Expires</span><strong>${escapeHtml(formatPartyDiagnosticTime(guest.expires_at))}</strong></div>
-              <div><span>Last connected</span><strong>${escapeHtml(formatPartyDiagnosticTime(guest.last_seen_at))}</strong></div>
-              <div><span>Device</span><strong title="${escapeHtml(deviceInfo.userAgent || "")}">${escapeHtml(deviceSummary)}</strong></div>
-              <div><span>Orders</span><strong>${orders.length}</strong></div>
-            </div>
-            ${orders.length
-              ? orders.map(renderPartyOrderDetail).join("")
-              : '<div class="party-order-detail-body">No orders yet.</div>'}
-            ${guestEvents.length ? `
-              <details class="party-order-detail">
-                <summary><span>Session history</span><strong>${guestEvents.length}</strong></summary>
-                <div class="party-order-detail-body party-event-list">
-                  ${guestEvents.map((event) => `
-                    <span>${escapeHtml(formatPartyDiagnosticTime(event.created_at))} · ${escapeHtml(formatDiningEventName(event.event_type))}</span>
-                  `).join("")}
-                </div>
-              </details>
-            ` : ""}
-            ${guest.status === "ACTIVE" ? `
-              <div class="party-guest-actions">
-                <button class="party-pay-btn" type="button" data-mark-guest-paid="${escapeHtml(guest.display_code)}">Mark paid</button>
-              </div>
-            ` : ""}
-          </div>
-        </details>
-      `;
-    }
-
-    function renderPartyCard(party) {
-      const tables = getDiningPartyTables(party.id, { activeOnly: party.status === "ACTIVE" });
-      const guests = getDiningPartyGuests(party.id);
-      const partyQrs = getDiningPartyQrs(party.id);
-      const partyOrders = state.partySnapshot.orders.filter((order) => order.party_id === party.id);
-      const activeGuests = guests.filter((guest) => guest.status === "ACTIVE").length;
-      const paidGuests = guests.filter((guest) => guest.status === "PAID").length;
-      const expiredGuests = guests.filter((guest) => guest.status === "EXPIRED").length;
-      const totalSales = guests.reduce((sum, guest) => sum + getDiningGuestTotal(guest.id), 0);
-      const tableCodes = tables.map((table) => table.table_code).filter(Boolean);
-      return `
-        <article class="party-card" data-party-card="${party.id}">
-          <div class="party-card-head">
-            <div>
-              <strong>Party #${party.id}</strong>
-              <span>${escapeHtml(tableCodes.join(" + ") || "No active tables")}</span>
-            </div>
-            <span class="party-active-pill">${escapeHtml(party.status)}</span>
-          </div>
-          <div class="party-guest-list">
-            ${guests.length
-              ? guests.map(renderPartyGuest).join("")
-              : '<div class="party-empty" style="margin:10px;">No Guests have scanned this Party yet.</div>'}
-          </div>
-          <details class="party-diagnostics">
-            <summary>Party details</summary>
-            <div class="party-diagnostics-body">
-              <span>
-                Created ${escapeHtml(formatPartyDiagnosticTime(party.created_at))}<br />
-                ${tables.length} table${tables.length === 1 ? "" : "s"} · ${partyQrs.length} active QR${partyQrs.length === 1 ? "" : "s"} · ${guests.length} guest${guests.length === 1 ? "" : "s"} ·
-                ${activeGuests} active · ${paidGuests} paid · ${expiredGuests} expired<br />
-                ${partyOrders.length} requests · ${escapeHtml(formatRequestMoney(totalSales))} sales
-              </span>
-              ${party.status === "ACTIVE" ? `
-                <div class="party-detail-actions">
-                  <button class="is-danger" type="button" data-close-party="${party.id}">Review &amp; Checkout</button>
-                </div>
-              ` : ""}
-            </div>
-          </details>
-        </article>
-      `;
-    }
-
-    function renderPartyDashboard() {
-      const list = document.getElementById("partyList");
-      const status = document.getElementById("partyStatus");
-      if (!list || !status) return;
-
-      if (state.partyActionError) {
-        status.textContent = state.partyActionError;
-        status.className = "party-status is-error";
-      } else if (state.partyLoadError) {
-        status.textContent = "Party and Guest features need tools/sql/dining-party-guest-architecture.sql.";
-        status.className = "party-status is-error";
-      } else if (!state.partyQrPoolAvailable) {
-        status.textContent = "Party QR seating needs tools/sql/dining-party-qr-pool.sql.";
-        status.className = "party-status is-error";
-      } else {
-        const activeCount = state.partySnapshot.parties.filter((party) => party.status === "ACTIVE").length;
-        status.textContent = `${activeCount} active Part${activeCount === 1 ? "y" : "ies"} · Advanced details are collapsed by default.`;
-        status.className = "party-status";
-      }
-
-      const activeParties = state.partySnapshot.parties.filter((party) => party.status === "ACTIVE");
-      if (!activeParties.length) {
-        list.innerHTML = `<div class="party-empty">${
-          state.partyLoadError
-            ? "Existing QR sessions continue to work until the Party architecture SQL is installed."
-            : "No active Parties. Tap an available table on the map above, then select the rest of the group tables."
-        }</div>`;
-        return;
-      }
-      list.innerHTML = activeParties.map(renderPartyCard).join("");
-    }
-
-    function renderPartySetupBar() {
-      const bar = document.getElementById("partySetupBar");
-      const title = document.getElementById("partySetupTitle");
-      const message = document.getElementById("partySetupMessage");
-      const selection = document.getElementById("partyTableSelection");
-      const cancelButton = document.getElementById("cancelPartySetup");
-      const confirmButton = document.getElementById("confirmPartySetup");
-      const mapTabs = document.getElementById("tableMapTabs");
-      if (!bar || !title || !message || !selection || !cancelButton || !confirmButton || !mapTabs) return;
-
-      const selectedCount = state.selectedPartyTableCodes.size;
-      bar.classList.toggle("is-building", state.partySetupMode);
-      bar.hidden = !state.partySetupMode;
-      mapTabs.hidden = state.partySetupMode;
-      if (!state.partySetupMode) {
-        selection.hidden = true;
-        selection.innerHTML = "";
-        return;
-      }
-
-      const selectedTables = [...state.selectedPartyTableCodes]
-        .map((tableCode) => ({
-          tableCode,
-          table: getDiningTableRecord(tableCode)
-        }))
-        .sort((left, right) => left.tableCode.localeCompare(right.tableCode, undefined, { numeric: true }));
-      title.textContent = "Selected tables";
-      message.textContent = selectedCount
-        ? `${selectedCount} nearby table${selectedCount === 1 ? "" : "s"} selected · Tap or drag to adjust.`
-        : "Tap or drag across the nearby available tables to add them.";
-      selection.hidden = selectedCount === 0;
-      selection.innerHTML = selectedTables.map(({ tableCode, table }) => `
-        <button
-          class="party-table-chip"
-          type="button"
-          data-party-selection-table="${escapeHtml(tableCode)}"
-          aria-label="Remove Table ${escapeHtml(tableCode)} from Party"
-          ${state.partySetupSaving ? "disabled" : ""}
-        >
-          ${escapeHtml(tableCode)}
-          <small>${table ? "Ready" : "New"} ×</small>
-        </button>
-      `).join("");
-      cancelButton.disabled = state.partySetupSaving;
-      confirmButton.disabled = selectedCount === 0 || state.partySetupSaving;
-      confirmButton.textContent = state.partySetupSaving
-        ? "Assigning…"
-        : "Next · Choose one QR";
-    }
-
     function getDiningTableMapZone(tableCode) {
       const normalizedTable = String(tableCode || "").trim().toUpperCase();
       if (normalizedTable.startsWith("2")) return "second";
@@ -7349,23 +6393,21 @@
           : [];
         const isUpdating = activeSession && state.qrSessionUpdatingNumbers.has(activeSession.qr_number);
         const occupied = Boolean(activeParty || activeSession);
-        const capacity = getDiningPartyCapacity(activeParty);
         const partySelected = state.selectedPartyTableCodes.has(tableRecord?.table_code || tableCode);
         const partyToneClass = activeParty ? getDiningPartyToneClass(activeParty.id) : "";
         const stateClasses = [
           occupied ? "is-assigned" : "is-empty",
           partyQrs.length ? "is-qr-active" : "",
           partyToneClass,
-          capacity.isOver ? "is-over-capacity" : "",
           partySelected ? "is-party-selected" : ""
         ].filter(Boolean).join(" ");
         const sessionCopy = partySelected
-          ? "<strong>Selected</strong><br>Choose one Party QR in the next step."
+          ? "<strong>Selected</strong><br>Select more tables or choose one shared QR."
           : activeParty
-            ? `<strong>Party #${activeParty.id} · ${escapeHtml(formatDiningQrList(partyQrs))}</strong><br>${activeRequests.length} open request${activeRequests.length === 1 ? "" : "s"}`
+            ? `<strong>${escapeHtml(formatDiningQrList(partyQrs))}</strong><br>${activeRequests.length} open request${activeRequests.length === 1 ? "" : "s"}`
           : activeSession
           ? `<strong>QR ${String(activeSession.qr_number).padStart(2, "0")}</strong><br>${activeRequests.length} open request${activeRequests.length === 1 ? "" : "s"} · since ${formatRequestClock(activeSession.started_at)}`
-          : "Empty · Tap to start a new Party.";
+          : "Empty · Tap to activate a QR.";
         return `
           <article
             class="floor-table-card ${stateClasses}"
@@ -7376,14 +6418,13 @@
               <span class="floor-table-state">${partySelected ? "Selected" : partyQrs.length ? "QR Active" : occupied ? "Active" : "Empty"}</span>
             </div>
             <div class="floor-table-session">${sessionCopy}</div>
-            ${capacity.isOver ? `<div class="floor-table-capacity-warning">${capacity.deviceCount} total devices / ${capacity.expected} guests</div>` : ""}
             <div class="floor-table-actions">
               ${activeParty ? `
                 <button
                   class="qr-station-btn reset"
                   type="button"
                   data-close-party="${activeParty.id}"
-                >Review &amp; Checkout</button>
+                >Payment &amp; end session</button>
               ` : activeSession ? `
                 <button
                   class="qr-station-btn reset"
@@ -7391,7 +6432,7 @@
                   data-end-qr-session="${activeSession.qr_number}"
                   data-table-code="${escapeHtml(tableCode)}"
                   ${isUpdating ? "disabled" : ""}
-                >${isUpdating ? "Working…" : "End session"}</button>
+                >${isUpdating ? "Working…" : "Payment &amp; end session"}</button>
               ` : ""}
             </div>
           </article>
@@ -7404,10 +6445,8 @@
         return `
           <div class="table-map-detail">
             <div class="table-map-detail-copy">
-              <strong>Select a table</strong>
-              <span>${state.partySetupMode
-                ? "Tap or drag across the nearby available tables on this map."
-                : "Tap an empty table to begin a Party, or tap an active table to review it."}</span>
+              <strong>Select tables</strong>
+              <span>Tap one or more empty tables, then choose one shared QR. Tap an active table to review its session.</span>
             </div>
           </div>
         `;
@@ -7418,7 +6457,6 @@
       const partyQrs = getDiningTableQrs(tableRecord || tableCode);
       const activeSession = state.partyQrPoolAvailable ? null : getActiveTableSession(tableCode);
       const history = getTableRequestHistory(tableCode);
-      const capacity = getDiningPartyCapacity(activeParty);
       const activeRequests = activeParty
         ? history.filter((request) => (
             request.party_id === activeParty.id
@@ -7433,19 +6471,18 @@
       const isUpdating = activeSession && state.qrSessionUpdatingNumbers.has(activeSession.qr_number);
       const partySelected = state.selectedPartyTableCodes.has(tableRecord?.table_code || tableCode);
       const detail = partySelected
-        ? "Selected · Choose one Party QR in the next step"
+        ? "Selected · Select more tables or choose one shared QR"
         : activeParty
-          ? `Party #${activeParty.id} · ${formatDiningQrList(partyQrs)} · ${activeRequests.length} open request${activeRequests.length === 1 ? "" : "s"}`
+          ? `${formatDiningQrList(partyQrs)} · ${activeRequests.length} open request${activeRequests.length === 1 ? "" : "s"}`
         : activeSession
         ? `QR ${String(activeSession.qr_number).padStart(2, "0")} · ${activeRequests.length} open request${activeRequests.length === 1 ? "" : "s"} · since ${formatRequestClock(activeSession.started_at)}`
-        : "Empty · Ready for a new Party";
+        : "Empty · Ready for a new session";
 
       return `
         <div class="table-map-detail">
           <div class="table-map-detail-copy">
             <strong>Table ${escapeHtml(tableCode)}</strong>
             <span>${escapeHtml(detail)}</span>
-            ${capacity.isOver ? `<span class="floor-table-capacity-warning">${capacity.deviceCount} total devices / ${capacity.expected} guests</span>` : ""}
           </div>
           <div class="table-map-detail-actions">
             ${activeParty ? `
@@ -7453,7 +6490,7 @@
                 class="qr-station-btn reset"
                 type="button"
                 data-close-party="${activeParty.id}"
-              >Review &amp; Checkout</button>
+              >Payment &amp; end session</button>
             ` : activeSession ? `
               <button
                 class="qr-station-btn reset"
@@ -7461,7 +6498,7 @@
                 data-end-qr-session="${activeSession.qr_number}"
                 data-table-code="${escapeHtml(tableCode)}"
                 ${isUpdating ? "disabled" : ""}
-              >${isUpdating ? "Working…" : "End session"}</button>
+              >${isUpdating ? "Working…" : "Payment &amp; end session"}</button>
             ` : ""}
           </div>
         </div>
@@ -7508,7 +6545,6 @@
               && !["completed", "canceled"].includes(request.status)
             ))
           : [];
-        const capacity = getDiningPartyCapacity(activeParty);
         const x = Math.min(item.x, 100 - item.w);
         const y = Math.min(item.y, 100 - item.h);
         const selected = state.selectedMapTableCode?.toLowerCase() === item.tableCode.toLowerCase();
@@ -7527,7 +6563,6 @@
           occupied ? "is-assigned" : "is-empty",
           partyQrs.length ? "is-qr-active" : "",
           partyToneClass,
-          capacity.isOver ? "is-over-capacity" : "",
           selected ? "is-selected" : "",
           partySelected ? "is-party-selected" : ""
         ].filter(Boolean).join(" ");
@@ -7539,13 +6574,12 @@
             data-map-table-code="${escapeHtml(item.tableCode)}"
             style="${style}"
             ${state.partySetupSaving ? "disabled" : ""}
-            aria-pressed="${state.partySetupMode ? partySelected : selected ? "true" : "false"}"
-            aria-label="Table ${escapeHtml(item.tableCode)}, ${partySelected ? "selected for Party" : activeParty ? `Party ${activeParty.id}, ${formatDiningQrList(partyQrs)}` : "empty"}"
+            aria-pressed="${partySelected || selected ? "true" : "false"}"
+            aria-label="Table ${escapeHtml(item.tableCode)}, ${partySelected ? "selected for QR assignment" : activeParty ? `active session, ${formatDiningQrList(partyQrs)}` : "empty"}"
           >
             <span class="queen-map-table-label">${escapeHtml(item.label || item.tableCode)}</span>
             <span class="queen-map-table-state">${partySelected ? "SELECTED" : qrStateLabel}</span>
             ${activeRequests.length ? `<span class="queen-map-open-count">${activeRequests.length}</span>` : ""}
-            ${capacity.isOver ? `<span class="queen-map-guest-warning" title="Total devices that joined this Party exceed its headcount">${capacity.deviceCount}/${capacity.expected}</span>` : ""}
           </button>
         `;
       }).join("");
@@ -7740,11 +6774,27 @@
       `;
     }
 
+    function getSelectedPartyTableLabel(tableCodes = [...state.selectedPartyTableCodes]) {
+      return tableCodes.length ? tableCodes.join(" + ") : "No tables selected";
+    }
+
+    function renderPartySelectionBar() {
+      const bar = document.getElementById("partySelectionBar");
+      const title = document.getElementById("partySelectionTitle");
+      const summary = document.getElementById("partySelectionSummary");
+      const assignButton = document.getElementById("openPartyQrAssignment");
+      if (!bar || !title || !summary || !assignButton) return;
+      const tableCodes = [...state.selectedPartyTableCodes];
+      bar.hidden = tableCodes.length === 0;
+      title.textContent = `${tableCodes.length} table${tableCodes.length === 1 ? "" : "s"} selected`;
+      summary.textContent = `${getSelectedPartyTableLabel(tableCodes)} · one shared QR and one combined session`;
+      assignButton.disabled = tableCodes.length === 0 || state.partySetupSaving;
+    }
+
     function renderTableMap() {
       const grid = document.getElementById("tableMapGrid");
       if (!grid) return;
-      renderPartySetupBar();
-
+      renderPartySelectionBar();
       const layouts = new Map(
         TABLE_MAP_ZONE_ORDER
           .map((zone) => [zone, state.tableLayouts.get(zone)])
@@ -7828,7 +6878,6 @@
             <span>${escapeHtml(formatPartyDiagnosticTime(request.created_at))}</span>
             <span>Table ${escapeHtml(request.table_code || "—")}</span>
             ${request.qr_number ? `<span>QR ${String(request.qr_number).padStart(2, "0")}</span>` : ""}
-            ${request.party_id ? `<span>Party #${escapeHtml(request.party_id)}</span>` : ""}
             <span>${isCurrentSession ? "Current session" : "History"}</span>
           </div>
           <div class="table-order-history-items">${itemsMarkup}</div>
@@ -7848,11 +6897,10 @@
       if (!normalizedTableCode || (!activeParty && !activeSession)) return [];
       return state.diningRequests
         .filter((request) => (
-          request.table_code.toLowerCase() === normalizedTableCode
-          && (
-            (activeParty && request.party_id === activeParty.id)
-            || (activeSession && request.qr_session_id === activeSession.id)
-          )
+          activeParty
+            ? request.party_id === activeParty.id
+            : request.table_code.toLowerCase() === normalizedTableCode
+              && request.qr_session_id === activeSession.id
         ))
         .sort((left, right) => new Date(left.created_at) - new Date(right.created_at));
     }
@@ -8034,11 +7082,9 @@
       const title = document.getElementById("tableOrderHistoryTitle");
       const meta = document.getElementById("tableOrderHistoryMeta");
       const list = document.getElementById("tableOrderHistoryList");
-      const scope = document.getElementById("tableOrderHistoryScope");
       const detailButton = document.getElementById("toggleTableOrderHistoryDetails");
-      const editButton = document.getElementById("editActiveParty");
       const endButton = document.getElementById("endTableSessionFromHistory");
-      if (!tableCode || !title || !meta || !list || !scope || !detailButton || !editButton || !endButton) return;
+      if (!tableCode || !title || !meta || !list || !detailButton || !endButton) return;
 
       const tableRecord = getDiningTableRecord(tableCode);
       const activeParty = tableRecord?.current_party_id ? getDiningParty(tableRecord.current_party_id) : null;
@@ -8058,26 +7104,23 @@
         : getTableRequestHistory(tableCode))
         .slice()
         .sort((left, right) => new Date(right.created_at) - new Date(left.created_at));
-      const capacity = getDiningPartyCapacity(activeParty);
       const sessionLabel = state.tableOrderHistoryCheckoutComplete && partyId
-        ? `Party #${partyId} · Payment complete`
+        ? "Payment complete"
         : activeParty
-          ? `Party #${activeParty.id} · ${formatDiningQrList(partyQrs)} · ${capacity.deviceCount}/${capacity.expected} total devices`
+          ? `${formatDiningQrList(partyQrs)} · Active session`
           : activeSession
             ? `QR ${String(activeSession.qr_number).padStart(2, "0")} · Active session`
             : "No active session";
 
       const isDetailMode = state.tableOrderHistoryDetailMode;
-      scope.hidden = !isDetailMode || !canUsePartyScope;
-      scope.querySelectorAll("[data-table-history-scope]").forEach((button) => {
-        button.classList.toggle("is-active", button.dataset.tableHistoryScope === state.tableOrderHistoryScope);
-      });
       title.textContent = isDetailMode
         ? state.tableOrderHistoryScope === "party" && partyId
-          ? `Party #${partyId} Details`
+          ? `Tables ${partyTableCodes.join(" + ")} Details`
           : `Table ${tableCode} Details`
-        : `Table ${tableCode} Current Order`;
-      meta.textContent = state.partyActionError || `${sessionLabel}${capacity.isOver ? ` · HEADCOUNT WARNING ${capacity.deviceCount}/${capacity.expected}` : ""}`;
+        : canUsePartyScope
+          ? `Tables ${partyTableCodes.join(" + ")} Current Order`
+          : `Table ${tableCode} Current Order`;
+      meta.textContent = state.partyActionError || sessionLabel;
       meta.classList.toggle("is-error", Boolean(state.partyActionError));
 
       if (isDetailMode) {
@@ -8094,14 +7137,11 @@
       }
       detailButton.hidden = history.length === 0;
       detailButton.textContent = isDetailMode ? "Current order" : "View details";
-      editButton.hidden = !activeParty;
-      editButton.disabled = state.partyEditSaving;
-      editButton.textContent = state.partyEditSaving ? "Saving…" : "Edit Party";
       endButton.hidden = state.tableOrderHistoryCheckoutComplete || (!activeParty && !activeSession);
       endButton.disabled = state.tableSessionEnding;
       endButton.textContent = state.tableSessionEnding
         ? "Ending…"
-        : "End session";
+        : "Payment complete · End session";
     }
 
     function openTableOrderHistoryModal(tableCode, { detailMode = false } = {}) {
@@ -8138,161 +7178,6 @@
       if (firstTable) openTableOrderHistoryModal(firstTable);
     }
 
-    function getKnownDiningTableCodes() {
-      const layoutTableCodes = [...state.tableLayouts.values()].flatMap((layout) => (
-        (Array.isArray(layout?.items) ? layout.items : [])
-          .filter((item) => item.type === "table")
-          .map((item) => item.tableCode)
-      ));
-      return Array.from(new Map(
-        [
-          ...state.tableOptions,
-          ...state.partySnapshot.tables.map((table) => table.table_code),
-          ...layoutTableCodes
-        ]
-          .map((tableCode) => String(tableCode || "").trim())
-          .filter(Boolean)
-          .map((tableCode) => [tableCode.toLowerCase(), tableCode])
-      ).values()).sort((left, right) => left.localeCompare(right, undefined, {
-        numeric: true,
-        sensitivity: "base"
-      }));
-    }
-
-    function renderPartyEditModal() {
-      const party = getDiningParty(state.partyEditPartyId);
-      const title = document.getElementById("partyEditTitle");
-      const meta = document.getElementById("partyEditMeta");
-      const input = document.getElementById("partyEditGuestCount");
-      const grid = document.getElementById("partyEditTableGrid");
-      const summary = document.getElementById("partyEditSummary");
-      const feedback = document.getElementById("partyEditFeedback");
-      const saveButton = document.getElementById("savePartyEdit");
-      if (!party || !title || !meta || !input || !grid || !summary || !feedback || !saveButton) return;
-
-      const selectedCodes = [...state.partyEditTableCodes].sort((left, right) => (
-        left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" })
-      ));
-      const validGuestCount = Number.isInteger(state.partyEditGuestCount)
-        && state.partyEditGuestCount >= 1
-        && state.partyEditGuestCount <= 100;
-      const tableCodes = getKnownDiningTableCodes();
-      title.textContent = `Edit Party #${party.id}`;
-      meta.textContent = `${formatDiningQrList(getDiningPartyQrs(party.id))} stays active while you update this Party.`;
-      if (document.activeElement !== input) {
-        input.value = validGuestCount ? String(state.partyEditGuestCount) : "";
-      }
-      input.disabled = state.partyEditSaving;
-      grid.innerHTML = tableCodes.map((tableCode) => {
-        const tableRecord = getDiningTableRecord(tableCode);
-        const occupiedByOtherParty = Boolean(
-          tableRecord?.current_party_id
-          && tableRecord.current_party_id !== party.id
-        );
-        const selected = state.partyEditTableCodes.has(tableCode);
-        return `
-          <button
-            class="party-edit-table-btn ${selected ? "is-selected" : ""}"
-            type="button"
-            data-party-edit-table="${escapeHtml(tableCode)}"
-            aria-pressed="${selected ? "true" : "false"}"
-            ${occupiedByOtherParty || state.partyEditSaving ? "disabled" : ""}
-            title="${occupiedByOtherParty ? `Used by Party #${tableRecord.current_party_id}` : selected ? "Remove from this Party" : "Add to this Party"}"
-          >${escapeHtml(tableCode)}</button>
-        `;
-      }).join("");
-      summary.textContent = selectedCodes.length
-        ? `Tables ${selectedCodes.join(" + ")} · ${validGuestCount ? `${state.partyEditGuestCount} guest${state.partyEditGuestCount === 1 ? "" : "s"}` : "Invalid headcount"}`
-        : "Keep at least one table in the Party";
-      feedback.textContent = state.partyEditError || "Selected tables stay together under the same active QR session.";
-      feedback.classList.toggle("is-error", Boolean(state.partyEditError));
-      saveButton.disabled = state.partyEditSaving || !selectedCodes.length || !validGuestCount;
-      saveButton.textContent = state.partyEditSaving ? "Saving…" : "Save changes";
-    }
-
-    function openPartyEditModal(partyId) {
-      const party = getDiningParty(partyId);
-      if (!party || party.status !== "ACTIVE") return;
-      state.partyEditPartyId = party.id;
-      state.partyEditTableCodes = new Set(
-        getDiningPartyTables(party.id, { activeOnly: true })
-          .map((partyTable) => partyTable.table_code)
-          .filter(Boolean)
-      );
-      state.partyEditGuestCount = Math.max(1, Number(party.expected_guest_count) || 1);
-      state.partyEditError = "";
-      renderPartyEditModal();
-      const modal = document.getElementById("partyEditModal");
-      modal?.classList.add("is-open");
-      modal?.setAttribute("aria-hidden", "false");
-      window.setTimeout(() => document.getElementById("partyEditGuestCount")?.focus(), 0);
-    }
-
-    function closePartyEditModal() {
-      if (state.partyEditSaving) return;
-      state.partyEditPartyId = null;
-      state.partyEditTableCodes = new Set();
-      state.partyEditGuestCount = 1;
-      state.partyEditError = "";
-      const modal = document.getElementById("partyEditModal");
-      modal?.classList.remove("is-open");
-      modal?.setAttribute("aria-hidden", "true");
-    }
-
-    async function savePartyEdit() {
-      const partyId = Number(state.partyEditPartyId);
-      const tableCodes = [...state.partyEditTableCodes];
-      const expectedGuestCount = Number(state.partyEditGuestCount);
-      if (
-        !Number.isFinite(partyId)
-        || !tableCodes.length
-        || !Number.isInteger(expectedGuestCount)
-        || expectedGuestCount < 1
-        || expectedGuestCount > 100
-        || state.partyEditSaving
-      ) return;
-
-      state.partyEditSaving = true;
-      state.partyEditError = "";
-      renderPartyEditModal();
-      let succeeded = false;
-      try {
-        await callQueenDiningRpc("update_dining_party_setup", {
-          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
-          p_party_id: partyId,
-          p_table_codes: tableCodes,
-          p_expected_guest_count: expectedGuestCount
-        });
-        await refreshPartyOperationData();
-        const activeTableCodes = getDiningPartyTables(partyId, { activeOnly: true })
-          .map((partyTable) => partyTable.table_code)
-          .filter(Boolean);
-        if (
-          state.tableOrderHistoryTableCode
-          && !activeTableCodes.some((tableCode) => (
-            tableCode.toLowerCase() === state.tableOrderHistoryTableCode.toLowerCase()
-          ))
-        ) {
-          state.tableOrderHistoryTableCode = activeTableCodes[0] || null;
-        }
-        succeeded = true;
-      } catch (error) {
-        console.error("Party edit failed", error);
-        state.partyEditError = /update_dining_party_setup|PGRST202|schema cache|function.*not found/i.test(String(error?.message || ""))
-          ? "Install test/dining-complete-setup.sql in Supabase, then try again."
-          : "The Party could not be updated. Check whether another Party is using one of these tables.";
-      } finally {
-        state.partyEditSaving = false;
-      }
-
-      if (succeeded) {
-        closePartyEditModal();
-        renderDiningRequests();
-      } else {
-        renderPartyEditModal();
-      }
-    }
-
     function closeTableOrderHistoryModal() {
       if (state.tableSessionEnding) return;
       state.tableOrderHistoryTableCode = null;
@@ -8312,9 +7197,10 @@
       const modal = document.getElementById("qrAssignmentModal");
       state.qrAssignmentTableCodes = [];
       state.qrAssignmentSelectedNumbers = new Set();
-      state.qrAssignmentGuestCount = 1;
+      state.selectedPartyTableCodes = new Set();
       modal?.classList.remove("is-open");
       modal?.setAttribute("aria-hidden", "true");
+      renderTableMap();
     }
 
     function renderQrAssignmentOptions() {
@@ -8324,22 +7210,15 @@
       const summary = document.getElementById("qrAssignmentSelectionSummary");
       const preview = document.getElementById("qrAssignmentPreview");
       const confirmButton = document.getElementById("confirmQrAssignment");
-      const guestCountInput = document.getElementById("qrAssignmentGuestCount");
-      if (!options || !empty || !meta || !summary || !preview || !confirmButton || !guestCountInput) return;
+      if (!options || !empty || !meta || !summary || !preview || !confirmButton) return;
       const tableCodes = state.qrAssignmentTableCodes;
       const selectedQrNumbers = [...state.qrAssignmentSelectedNumbers];
-      const validGuestCount = Number.isInteger(state.qrAssignmentGuestCount)
-        && state.qrAssignmentGuestCount >= 1
-        && state.qrAssignmentGuestCount <= 100;
       const availableQrNumbers = Array.from({ length: DINING_QR_COUNT }, (_, index) => index + 1)
         .filter((qrNumber) => !getActiveDiningPartyQr(qrNumber));
-      meta.textContent = `${tableCodes.length} table${tableCodes.length === 1 ? "" : "s"} selected · ${validGuestCount ? `${state.qrAssignmentGuestCount} guest${state.qrAssignmentGuestCount === 1 ? "" : "s"}` : "Enter a valid headcount"} · Choose one QR for this Party.`;
-      if (document.activeElement !== guestCountInput) {
-        guestCountInput.value = validGuestCount ? String(state.qrAssignmentGuestCount) : "";
-      }
-      guestCountInput.disabled = state.partySetupSaving;
+      const tableLabel = getSelectedPartyTableLabel(tableCodes);
+      meta.textContent = `${tableCodes.length} table${tableCodes.length === 1 ? "" : "s"}: ${tableLabel} · Choose one available QR.`;
       summary.textContent = selectedQrNumbers.length
-        ? `QR ${String(selectedQrNumbers[0]).padStart(2, "0")} selected for the Party`
+        ? `QR ${String(selectedQrNumbers[0]).padStart(2, "0")} selected for ${tableLabel}`
         : "No QR selected";
       empty.hidden = availableQrNumbers.length > 0;
       options.innerHTML = availableQrNumbers.map((qrNumber) => `
@@ -8354,22 +7233,22 @@
 
       preview.hidden = selectedQrNumbers.length === 0;
       preview.innerHTML = selectedQrNumbers.map((qrNumber) => (
-        `<span>QR ${String(qrNumber).padStart(2, "0")} → ${escapeHtml(tableCodes.join(" + ") || "Party")}</span>`
+        `<span>QR ${String(qrNumber).padStart(2, "0")} → ${escapeHtml(tableLabel)} · combined session</span>`
       )).join("");
-      confirmButton.disabled = selectedQrNumbers.length === 0 || !validGuestCount || state.partySetupSaving;
+      confirmButton.disabled = selectedQrNumbers.length !== 1 || tableCodes.length < 1 || state.partySetupSaving;
       const selectedQrLabel = selectedQrNumbers.length
         ? `QR ${String(selectedQrNumbers[0]).padStart(2, "0")}`
         : "Choose QR";
       confirmButton.textContent = state.partySetupSaving
         ? "Assigning…"
         : selectedQrNumbers.length
-          ? `Start Party · ${selectedQrLabel}`
+          ? `Activate ${selectedQrLabel}`
           : "Choose a QR";
     }
 
     function openQrAssignmentModal() {
       const tableCodes = [...state.selectedPartyTableCodes];
-      if (!tableCodes.length || state.partySetupSaving) return;
+      if (tableCodes.length < 1 || state.partySetupSaving) return;
       if (!state.partyQrPoolAvailable) {
         state.partyActionError = "Run tools/sql/dining-party-qr-pool.sql before using table-first QR assignment.";
         renderDiningRequests();
@@ -8377,7 +7256,6 @@
       }
       state.qrAssignmentTableCodes = tableCodes;
       state.qrAssignmentSelectedNumbers = new Set();
-      state.qrAssignmentGuestCount = 1;
       renderQrAssignmentOptions();
       const modal = document.getElementById("qrAssignmentModal");
       modal?.classList.add("is-open");
@@ -8403,6 +7281,10 @@
 
     async function endQrSession(qrNumber) {
       if (!Number.isInteger(qrNumber) || qrNumber < 1 || qrNumber > DINING_QR_COUNT) return false;
+      const activeAssignment = getActiveDiningPartyQr(qrNumber);
+      if (activeAssignment?.party_id) {
+        return closeDiningParty(activeAssignment.party_id);
+      }
       if (state.qrSessionUpdatingNumbers.has(qrNumber)) return false;
       state.qrSessionUpdatingNumbers.add(qrNumber);
       state.qrSessionActionError = "";
@@ -8465,15 +7347,6 @@
       return responseText ? JSON.parse(responseText) : null;
     }
 
-    function cancelPartySetup() {
-      if (state.partySetupSaving) return;
-      state.partySetupMode = false;
-      state.partySetupZone = null;
-      state.selectedPartyTableCodes = new Set();
-      renderPartyDashboard();
-      renderTableMap();
-    }
-
     function isTableAvailableForPartySelection(tableCode) {
       const tableRecord = getDiningTableRecord(tableCode);
       return Boolean(
@@ -8484,17 +7357,17 @@
       );
     }
 
-    function togglePartySetupTable(tableCode, { addOnly = false } = {}) {
+    function selectTableForQrAssignment(tableCode) {
       if (state.partySetupSaving) return;
       const tableRecord = getDiningTableRecord(tableCode);
       const normalizedTableCode = tableRecord?.table_code || String(tableCode || "").trim();
       if (!state.partyQrPoolAvailable) {
-        state.partyActionError = "Run tools/sql/dining-party-qr-pool.sql before assigning Party QR codes.";
+        state.partyActionError = "Run test/dining-complete-setup.sql before assigning QR codes.";
         renderDiningRequests();
         return;
       }
       if (tableRecord?.current_party_id) {
-        state.partyActionError = `Table ${normalizedTableCode} already belongs to Party #${tableRecord.current_party_id}.`;
+        state.partyActionError = `Table ${normalizedTableCode} already has an active session.`;
         renderDiningRequests();
         return;
       }
@@ -8503,24 +7376,15 @@
         renderDiningRequests();
         return;
       }
-      if (!state.partySetupMode) {
-        state.partySetupMode = true;
-        state.partySetupZone = state.activeTableMapZone;
-        state.selectedPartyTableCodes = new Set();
-      }
-      if (state.partySetupZone && state.partySetupZone !== state.activeTableMapZone) return;
-      if (state.selectedPartyTableCodes.has(normalizedTableCode)) {
-        if (!addOnly) state.selectedPartyTableCodes.delete(normalizedTableCode);
+      const selectedTableCodes = new Set(state.selectedPartyTableCodes);
+      if (selectedTableCodes.has(normalizedTableCode)) {
+        selectedTableCodes.delete(normalizedTableCode);
       } else {
-        state.selectedPartyTableCodes.add(normalizedTableCode);
+        selectedTableCodes.add(normalizedTableCode);
       }
+      state.selectedPartyTableCodes = selectedTableCodes;
       state.selectedMapTableCode = normalizedTableCode;
       state.partyActionError = "";
-      if (state.selectedPartyTableCodes.size === 0) {
-        state.partySetupMode = false;
-        state.partySetupZone = null;
-      }
-      renderPartyDashboard();
       renderTableMap();
     }
 
@@ -8540,13 +7404,10 @@
       state.requestsLoadedAt = new Date().toISOString();
     }
 
-    async function savePartySetup(tableCodes, qrNumbers, expectedGuestCount = 1) {
+    async function savePartySetup(tableCodes, qrNumbers) {
       if (
-        !tableCodes.length
-        || !qrNumbers.length
-        || !Number.isInteger(expectedGuestCount)
-        || expectedGuestCount < 1
-        || expectedGuestCount > 100
+        tableCodes.length < 1
+        || qrNumbers.length !== 1
         || state.partyArchitectureAvailable !== true
         || !state.partyQrPoolAvailable
         || state.partySetupSaving
@@ -8561,20 +7422,17 @@
           p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
           p_table_codes: tableCodes,
           p_qr_numbers: qrNumbers,
-          p_party_id: null,
-          p_expected_guest_count: expectedGuestCount
+          p_party_id: null
         });
         await refreshPartyOperationData();
         state.partySetupSaving = false;
         closeQrAssignmentModal();
-        state.partySetupMode = false;
-        state.partySetupZone = null;
         state.selectedPartyTableCodes = new Set();
       } catch (error) {
         console.error("Party setup failed", error);
-        state.partyActionError = /p_expected_guest_count|PGRST202|schema cache/i.test(String(error?.message || ""))
-          ? "Run tools/sql/dining-party-operational-guards.sql in Supabase, then try again."
-          : "Party was not started. Check that the selected tables and QR are still available.";
+        state.partyActionError = /PGRST202|schema cache/i.test(String(error?.message || ""))
+          ? "Run test/dining-complete-setup.sql in Supabase, then try again."
+          : "The session was not started. Check that the table and QR are still available.";
       } finally {
         state.partySetupSaving = false;
       }
@@ -8597,7 +7455,7 @@
         try {
           await callQueenDiningRpc("close_dining_party", {
             ...basePayload,
-            p_reason: "table-checkout"
+            p_reason: "payment-complete"
           });
         } catch (error) {
           if (!/p_reason|PGRST202|schema cache|function.*not found/i.test(String(error?.message || ""))) {
@@ -8610,7 +7468,7 @@
         succeeded = true;
       } catch (error) {
         console.error("Party close failed", error);
-        state.partyActionError = `Party #${numericPartyId} could not be closed. Please try again.`;
+        state.partyActionError = "The dining session could not be closed. Please try again.";
       }
       renderDiningRequests();
       return succeeded;
@@ -8634,8 +7492,8 @@
             .filter(Boolean)
         : [tableCode];
       const shouldEnd = window.confirm(activeParty
-        ? `End the current session for ${partyTableCodes.join(" + ")}? Party #${activeParty.id} will close and ${partyQrs.length || "its"} QR code${partyQrs.length === 1 ? "" : "s"} will return to the available pool.`
-        : `End the Table ${tableCode} session? QR ${String(activeSession.qr_number).padStart(2, "0")} will become inactive.`);
+        ? `Confirm payment for Table ${partyTableCodes.join(" + ")} and end this session? ${partyQrs.length || "Its"} QR code${partyQrs.length === 1 ? "" : "s"} will turn off. The next activation starts with an empty guest history.`
+        : `Confirm payment for Table ${tableCode} and end this session? QR ${String(activeSession.qr_number).padStart(2, "0")} will turn off.`);
       if (!shouldEnd) return;
 
       state.tableSessionEnding = true;
@@ -8690,7 +7548,7 @@
       const normalizedOrders = orders.map((order) => normalizeDiningRequest(order));
       const tables = Array.isArray(bill.tables) ? bill.tables : [];
       const status = String(guest.status || "ACTIVE").toUpperCase();
-      meta.textContent = `Guest ${guest.display_code} · Party #${bill.party_id} · ${tables.map((table) => table.table_code).join(" + ") || "No tables"}`;
+      meta.textContent = `Guest ${guest.display_code} · ${tables.map((table) => table.table_code).join(" + ") || "No tables"}`;
       result.innerHTML = `
         <div class="guest-lookup-total">
           <span>Guest ${escapeHtml(guest.display_code)} · ${escapeHtml(status)}</span>
@@ -8910,7 +7768,7 @@
         }
         const tableList = pendingRequests
           .slice(0, 3)
-          .map((request) => `Table ${request.table_code || "-"}`)
+          .map(getRequestLocationLabel)
           .join(", ");
         const reservationNames = pendingReservations
           .slice(0, 2)
@@ -8995,12 +7853,23 @@
       return guest?.display_code ? `Guest ${guest.display_code}` : "Guest device";
     }
 
+    function getRequestLocationLabel(request) {
+      const partyTableCodes = request.party_id
+        ? getDiningPartyTables(request.party_id, { activeOnly: true })
+            .map((partyTable) => partyTable.table_code)
+            .filter(Boolean)
+        : [];
+      return partyTableCodes.length > 1
+        ? `Tables ${partyTableCodes.join(" + ")}`
+        : `Table ${partyTableCodes[0] || request.table_code || "-"}`;
+    }
+
     function renderDiningRequestCard(request) {
       const nextAction = getNextRequestAction(request);
       const requestTypeLabel = REQUEST_TYPE_LABELS[request.request_type] || request.request_type;
       const statusLabel = REQUEST_STATUS_LABELS[request.status] || request.status;
       const guestLabel = getRequestGuestLabel(request);
-      const locationLabel = `Table ${request.table_code || "-"}`;
+      const locationLabel = getRequestLocationLabel(request);
       const isUpdating = state.requestUpdatingIds.has(request.id);
       const isCoolingDown = state.requestTransitionCooldownIds.has(request.id);
       const isActionDisabled = isUpdating || isCoolingDown;
@@ -9213,15 +8082,6 @@
       if (!queue || !syncStatus || !navCount) return;
 
       const activeRequests = getActiveDiningRequests();
-      const newOrders = activeRequests.filter((request) => request.kind === "order" && request.status === "new").length;
-      const preparingOrders = activeRequests.filter((request) => request.kind === "order" && request.status !== "new").length;
-      const openCalls = activeRequests.filter((request) => request.kind === "service").length;
-      const openRequestMetric = document.getElementById("metricOpenRequests");
-      const openOrderMetric = document.getElementById("metricOpenOrders");
-      const openCallMetric = document.getElementById("metricOpenCalls");
-      if (openRequestMetric) openRequestMetric.textContent = String(newOrders);
-      if (openOrderMetric) openOrderMetric.textContent = String(preparingOrders);
-      if (openCallMetric) openCallMetric.textContent = String(openCalls);
       navCount.textContent = String(activeRequests.length);
       navCount.hidden = activeRequests.length === 0;
       if (queueTitle) {
@@ -9235,17 +8095,12 @@
         clearQrFilterButton.hidden = !state.selectedRequestQrNumber && !state.selectedRequestTableCode;
       }
       syncUnconfirmedRequestAlert();
-      renderPartyDashboard();
       renderTableMap();
       renderPastOrderHistory();
       renderServedOrderHistory();
       if (document.getElementById("tableOrderHistoryModal")?.classList.contains("is-open")) {
         renderTableOrderHistoryModal();
       }
-      if (document.getElementById("partyEditModal")?.classList.contains("is-open")) {
-        renderPartyEditModal();
-      }
-
       document.querySelectorAll("[data-request-filter]").forEach((button) => {
         button.classList.toggle(
           "is-active",
@@ -10769,12 +9624,6 @@
     function getFeedbackMeta(details = null) {
       if (!details) return "";
       const parts = [details.branch || ADMIN_SHEET_CONFIG.branchLabel, details.time || "", details.name || ""].filter(Boolean);
-      return parts.join(" · ");
-    }
-
-    function getFeedbackMeta(details = null) {
-      if (!details) return "";
-      const parts = [details.branch || ADMIN_SHEET_CONFIG.branchLabel, details.time || "", details.name || ""].filter(Boolean);
       return parts.join(" / ");
     }
 
@@ -11142,86 +9991,7 @@
 
     const tableMapGridElement = document.getElementById("tableMapGrid");
 
-    function getPointerTableCode(clientX, clientY) {
-      const element = document.elementFromPoint(clientX, clientY);
-      const table = element?.closest("[data-map-table-code]");
-      return table && tableMapGridElement.contains(table)
-        ? table.dataset.mapTableCode || null
-        : null;
-    }
-
-    function finishTablePartyDrag(event, { canceled = false } = {}) {
-      if (!tablePartyDrag || event.pointerId !== tablePartyDrag.pointerId) return;
-      if (tablePartyDrag.active && !canceled) {
-        suppressTableMapClick = true;
-        window.setTimeout(() => {
-          suppressTableMapClick = false;
-        }, 0);
-      }
-      tableMapGridElement.classList.remove("is-drag-selecting");
-      if (tableMapGridElement.hasPointerCapture?.(event.pointerId)) {
-        tableMapGridElement.releasePointerCapture(event.pointerId);
-      }
-      tablePartyDrag = null;
-    }
-
-    tableMapGridElement.addEventListener("pointerdown", (event) => {
-      if (!event.isPrimary || event.button !== 0 || state.partySetupSaving) return;
-      if (event.target.closest(".floor-table-actions button, .table-map-detail-actions button")) return;
-      const table = event.target.closest("[data-map-table-code]");
-      const tableCode = table?.dataset.mapTableCode || null;
-      if (!tableCode || !isTableAvailableForPartySelection(tableCode)) return;
-      tablePartyDrag = {
-        pointerId: event.pointerId,
-        startX: event.clientX,
-        startY: event.clientY,
-        originTableCode: tableCode,
-        active: false,
-        visited: new Set()
-      };
-    });
-
-    tableMapGridElement.addEventListener("pointermove", (event) => {
-      if (!tablePartyDrag || event.pointerId !== tablePartyDrag.pointerId) return;
-      const distance = Math.hypot(
-        event.clientX - tablePartyDrag.startX,
-        event.clientY - tablePartyDrag.startY
-      );
-      if (!tablePartyDrag.active && distance < 8) return;
-      if (!tablePartyDrag.active) {
-        tablePartyDrag.active = true;
-        tableMapGridElement.setPointerCapture?.(event.pointerId);
-        tableMapGridElement.classList.add("is-drag-selecting");
-        tablePartyDrag.visited.add(tablePartyDrag.originTableCode);
-        togglePartySetupTable(tablePartyDrag.originTableCode, { addOnly: true });
-      }
-      event.preventDefault();
-      const tableCode = getPointerTableCode(event.clientX, event.clientY);
-      if (
-        !tableCode
-        || tablePartyDrag.visited.has(tableCode)
-        || !isTableAvailableForPartySelection(tableCode)
-      ) {
-        return;
-      }
-      tablePartyDrag.visited.add(tableCode);
-      togglePartySetupTable(tableCode, { addOnly: true });
-    });
-
-    window.addEventListener("pointerup", (event) => {
-      finishTablePartyDrag(event);
-    });
-    window.addEventListener("pointercancel", (event) => {
-      finishTablePartyDrag(event, { canceled: true });
-    });
-
     tableMapGridElement.addEventListener("click", (event) => {
-      if (suppressTableMapClick) {
-        event.preventDefault();
-        event.stopPropagation();
-        suppressTableMapClick = false;
-        return;
-      }
       const backToOverviewButton = event.target.closest("[data-map-back-overview]");
       if (backToOverviewButton) {
         state.activeTableMapZone = "overview";
@@ -11258,7 +10028,7 @@
         const qrNumber = Number(endButton.dataset.endQrSession);
         const tableCode = endButton.dataset.tableCode || "-";
         const shouldEnd = window.confirm(
-          `End the Table ${tableCode} session? QR ${String(qrNumber).padStart(2, "0")} will become inactive and any open requests will be canceled.`
+          `Confirm payment for Table ${tableCode} and end this session? QR ${String(qrNumber).padStart(2, "0")} will turn off and any open requests will close.`
         );
         if (shouldEnd) endQrSession(qrNumber);
         return;
@@ -11267,15 +10037,8 @@
       const mapTableButton = event.target.closest("[data-map-table-code]");
       if (!mapTableButton) return;
       const tableCode = mapTableButton.dataset.mapTableCode || null;
-      if (
-        tableCode
-        && state.partyArchitectureAvailable === true
-        && (
-          state.partySetupMode
-          || isTableAvailableForPartySelection(tableCode)
-        )
-      ) {
-        togglePartySetupTable(tableCode);
+      if (tableCode && isTableAvailableForPartySelection(tableCode)) {
+        selectTableForQrAssignment(tableCode);
         return;
       }
       const tableRecord = getDiningTableRecord(tableCode);
@@ -11287,32 +10050,6 @@
       if (activeParty || activePartyQrs.length || activeSession) {
         openTableOrderHistoryModal(tableCode);
       }
-    });
-
-    document.getElementById("cancelPartySetup").addEventListener("click", cancelPartySetup);
-    document.getElementById("confirmPartySetup").addEventListener("click", () => {
-      openQrAssignmentModal();
-    });
-    document.getElementById("partyTableSelection").addEventListener("click", (event) => {
-      const button = event.target.closest("[data-party-selection-table]");
-      if (!button) return;
-      togglePartySetupTable(button.dataset.partySelectionTable);
-    });
-
-    document.getElementById("partyList")?.addEventListener("click", (event) => {
-      const paidButton = event.target.closest("[data-mark-guest-paid]");
-      if (paidButton) {
-        const guestCode = paidButton.dataset.markGuestPaid;
-        if (window.confirm(`Mark Guest ${guestCode} as PAID?`)) {
-          markDiningGuestPaid(guestCode);
-        }
-        return;
-      }
-
-      const closePartyButton = event.target.closest("[data-close-party]");
-      if (!closePartyButton) return;
-      const partyId = Number(closePartyButton.dataset.closeParty);
-      openPartyCheckout(partyId);
     });
 
     const runGuestCodeSearch = () => {
@@ -11342,21 +10079,23 @@
       if (event.target === event.currentTarget) closeGuestLookupModal();
     });
 
+    document.getElementById("cancelPartyTableSelection").addEventListener("click", () => {
+      state.selectedPartyTableCodes = new Set();
+      state.selectedMapTableCode = null;
+      state.partyActionError = "";
+      renderTableMap();
+    });
+    document.getElementById("openPartyQrAssignment").addEventListener("click", openQrAssignmentModal);
+
     document.getElementById("qrAssignmentOptions").addEventListener("click", (event) => {
       const button = event.target.closest("[data-select-party-qr]");
       if (!button) return;
       toggleQrAssignmentNumber(Number(button.dataset.selectPartyQr));
     });
-    document.getElementById("qrAssignmentGuestCount").addEventListener("input", (event) => {
-      const value = Number.parseInt(event.currentTarget.value, 10);
-      state.qrAssignmentGuestCount = Number.isInteger(value) ? value : 0;
-      renderQrAssignmentOptions();
-    });
     document.getElementById("confirmQrAssignment").addEventListener("click", () => {
       savePartySetup(
         [...state.qrAssignmentTableCodes],
-        [...state.qrAssignmentSelectedNumbers],
-        state.qrAssignmentGuestCount
+        [...state.qrAssignmentSelectedNumbers]
       );
     });
 
@@ -11368,19 +10107,9 @@
 
     document.getElementById("closeTableOrderHistoryModal").addEventListener("click", closeTableOrderHistoryModal);
     document.getElementById("dismissTableOrderHistory").addEventListener("click", closeTableOrderHistoryModal);
-    document.getElementById("editActiveParty").addEventListener("click", () => {
-      const tableRecord = getDiningTableRecord(state.tableOrderHistoryTableCode);
-      if (tableRecord?.current_party_id) openPartyEditModal(tableRecord.current_party_id);
-    });
     document.getElementById("endTableSessionFromHistory").addEventListener("click", endSelectedTableSession);
     document.getElementById("toggleTableOrderHistoryDetails").addEventListener("click", () => {
       state.tableOrderHistoryDetailMode = !state.tableOrderHistoryDetailMode;
-      renderTableOrderHistoryModal();
-    });
-    document.getElementById("tableOrderHistoryScope").addEventListener("click", (event) => {
-      const button = event.target.closest("[data-table-history-scope]");
-      if (!button) return;
-      state.tableOrderHistoryScope = button.dataset.tableHistoryScope === "party" ? "party" : "table";
       renderTableOrderHistoryModal();
     });
     document.getElementById("tableOrderGuestSplits").addEventListener("click", (event) => {
@@ -11393,31 +10122,6 @@
     });
     document.getElementById("tableOrderHistoryModal").addEventListener("click", (event) => {
       if (event.target === event.currentTarget) closeTableOrderHistoryModal();
-    });
-
-    document.getElementById("partyEditTableGrid").addEventListener("click", (event) => {
-      const button = event.target.closest("[data-party-edit-table]");
-      if (!button || button.disabled || state.partyEditSaving) return;
-      const tableCode = button.dataset.partyEditTable;
-      if (state.partyEditTableCodes.has(tableCode)) {
-        state.partyEditTableCodes.delete(tableCode);
-      } else {
-        state.partyEditTableCodes.add(tableCode);
-      }
-      state.partyEditError = "";
-      renderPartyEditModal();
-    });
-    document.getElementById("partyEditGuestCount").addEventListener("input", (event) => {
-      const value = Number.parseInt(event.currentTarget.value, 10);
-      state.partyEditGuestCount = Number.isInteger(value) ? value : 0;
-      state.partyEditError = "";
-      renderPartyEditModal();
-    });
-    document.getElementById("savePartyEdit").addEventListener("click", savePartyEdit);
-    document.getElementById("closePartyEditModal").addEventListener("click", closePartyEditModal);
-    document.getElementById("cancelPartyEdit").addEventListener("click", closePartyEditModal);
-    document.getElementById("partyEditModal").addEventListener("click", (event) => {
-      if (event.target === event.currentTarget) closePartyEditModal();
     });
 
     document.getElementById("refreshRequestsBtn").addEventListener("click", () => {
@@ -11507,16 +10211,12 @@
 
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
-        if (document.getElementById("partyEditModal")?.classList.contains("is-open")) {
-          closePartyEditModal();
-        } else if (document.getElementById("tableOrderHistoryModal")?.classList.contains("is-open")) {
+        if (document.getElementById("tableOrderHistoryModal")?.classList.contains("is-open")) {
           closeTableOrderHistoryModal();
         } else if (document.getElementById("guestLookupModal")?.classList.contains("is-open")) {
           closeGuestLookupModal();
         } else if (document.getElementById("qrAssignmentModal")?.classList.contains("is-open")) {
           closeQrAssignmentModal();
-        } else if (state.partySetupMode) {
-          cancelPartySetup();
         } else if (sheet.classList.contains("is-open")) {
           closeSheet();
         } else if (removeConfirmModal.classList.contains("is-open")) {

@@ -458,7 +458,7 @@
             <p>Your Guest Code</p>
             <h1>${escapeHtml(guest.display_code)}</h1>
             <div class="bill-hero-meta">
-              <span>Party #${escapeHtml(bill.party_id)} · ${escapeHtml(tableCodes.join(" + ") || "Table")}</span>
+              <span>Current session · ${escapeHtml(tableCodes.join(" + ") || "Table")}</span>
               <span class="status-pill ${status === "PAID" ? "is-paid" : ""}">${escapeHtml(status)}</span>
             </div>
           </div>

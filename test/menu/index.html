@@ -5002,7 +5002,6 @@
       const deviceOrders = partyOrders.filter(isCurrentDeviceOrder);
       const tableSummary = summarizeOrderRequests(partyOrders);
       const deviceSummary = summarizeOrderRequests(deviceOrders);
-      const partyTables = [...new Set(partyOrders.map((request) => request.table_code).filter(Boolean))];
       const billLines = partyOrders.flatMap((request) => {
         const isMine = isCurrentDeviceOrder(request);
         const items = Array.isArray(request.items) ? request.items : [];
@@ -5025,9 +5024,7 @@
         }));
       });
 
-      tableLabelEl.textContent = currentGuest?.party_id
-        ? `Party #${currentGuest.party_id} · ${partyTables.join(" + ") || `Table ${tableCode}`}`
-        : `Table ${tableCode}`;
+      tableLabelEl.textContent = `Table ${tableCode}`;
       guestLabelEl.textContent = currentGuest?.display_code
         ? `Guest ${currentGuest.display_code} · this device`
         : "This device";
@@ -5036,11 +5033,11 @@
       deviceTotalEl.textContent = formatCurrency(deviceSummary.total);
       subtotalEl.textContent = formatCurrency(tableSummary.subtotal);
       taxEl.textContent = formatCurrency(tableSummary.tax);
-      tableMetaEl.textContent = `${tableSummary.itemCount} item${tableSummary.itemCount === 1 ? "" : "s"}${partyTables.length ? ` · ${partyTables.length} table${partyTables.length === 1 ? "" : "s"}` : ""}`;
+      tableMetaEl.textContent = `${tableSummary.itemCount} item${tableSummary.itemCount === 1 ? "" : "s"} · current session only`;
       deviceMetaEl.textContent = `Your total · ${deviceOrders.length} order${deviceOrders.length === 1 ? "" : "s"}`;
 
       if (!billLines.length) {
-        orderListEl.innerHTML = `<div class="final-bill-empty">No sent orders in this party yet. New items will appear after you send them.</div>`;
+        orderListEl.innerHTML = `<div class="final-bill-empty">No sent orders in this session yet. New items will appear after you send them.</div>`;
         return;
       }
 
@@ -5098,8 +5095,8 @@
         const guestCode = currentGuest?.display_code ? `Guest ${currentGuest.display_code} · ` : "";
         title.textContent = `${guestCode}Table ${currentQrSession.table_code || "-"}`;
         message.textContent = currentGuest
-          ? "Your bill follows you across every table in this Party. Status and Final Bill update automatically."
-          : "Ordering is open for this table. Status and Final Bill show what has been sent.";
+          ? "Ordering is open. Only this active table session appears here; the next QR activation starts empty."
+          : "Ordering is open for this table. Status and Final Bill show what has been sent in this session.";
         const tableCodeInput = document.getElementById("tableCode");
         if (tableCodeInput && currentQrSession.table_code) {
           tableCodeInput.value = currentQrSession.table_code;

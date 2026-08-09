@@ -1457,86 +1457,18 @@ as $$
         '[]'::jsonb
       )
       from (
-        select guest.*
+        select
+          guest.id,
+          guest.party_id,
+          guest.display_code,
+          guest.status,
+          guest.created_at
         from public.dining_guests as guest
         join public.dining_parties as party
           on party.id = guest.party_id
         where guest.branch = lower(trim(p_branch))
           and party.status = 'ACTIVE'
       ) as guest_row
-    ),
-    'orders',
-    (
-      select coalesce(
-        jsonb_agg(to_jsonb(order_row) order by order_row.created_at desc),
-        '[]'::jsonb
-      )
-      from (
-        select
-          request.id,
-          request.party_id,
-          request.guest_id,
-          request.table_id,
-          request.table_code,
-          request.kind,
-          request.request_type,
-          request.status,
-          request.note,
-          request.items,
-          request.item_count,
-          request.subtotal,
-          request.tax,
-          request.total,
-          request.added_by,
-          request.created_at,
-          request.updated_at
-        from public.dining_requests as request
-        join public.dining_parties as party
-          on party.id = request.party_id
-        where request.branch = lower(trim(p_branch))
-          and party.status = 'ACTIVE'
-          and request.guest_id is not null
-        order by request.created_at desc
-        limit 3000
-      ) as order_row
-    ),
-    'order_events',
-    (
-      select coalesce(
-        jsonb_agg(to_jsonb(event_row) order by event_row.created_at),
-        '[]'::jsonb
-      )
-      from (
-        select event.*
-        from public.dining_order_events as event
-        join public.dining_requests as request
-          on request.id = event.request_id
-        join public.dining_parties as party
-          on party.id = request.party_id
-        where request.branch = lower(trim(p_branch))
-          and party.status = 'ACTIVE'
-        order by event.created_at
-        limit 10000
-      ) as event_row
-    ),
-    'guest_events',
-    (
-      select coalesce(
-        jsonb_agg(to_jsonb(event_row) order by event_row.created_at),
-        '[]'::jsonb
-      )
-      from (
-        select event.*
-        from public.dining_guest_events as event
-        join public.dining_guests as guest
-          on guest.id = event.guest_id
-        join public.dining_parties as party
-          on party.id = guest.party_id
-        where guest.branch = lower(trim(p_branch))
-          and party.status = 'ACTIVE'
-        order by event.created_at
-        limit 10000
-      ) as event_row
     )
   );
 $$;

@@ -4,13 +4,13 @@
 -- Includes:
 --   * durable orders and service requests with menu customizations in items JSON
 --   * QR 01-10 assignment and reusable QR session history
---   * one Party spanning one or many tables with one reusable QR
+--   * one internal Party spanning one or more tables with one shared QR
 --   * one Guest bill per browser/device inside a Party
 --   * Queen order status flow: new -> preparing -> completed
---   * Guest notifications, bill lookup, split payment, and Party checkout
+--   * Guest notifications, bill lookup, payment, and atomic session checkout
 --   * searchable closed-session history with subtotal, tax, and total preserved
 --   * editable floor maps
---   * active Party headcount and table add/remove without ending the session
+--   * clean QR reuse: checkout closes every active link before the next guest
 --
 -- Safe to run against an existing test database: all source migrations are
 -- ordered below and retain their idempotent guards. Existing orders are kept.
@@ -2086,86 +2086,18 @@ as $$
         '[]'::jsonb
       )
       from (
-        select guest.*
+        select
+          guest.id,
+          guest.party_id,
+          guest.display_code,
+          guest.status,
+          guest.created_at
         from public.dining_guests as guest
         join public.dining_parties as party
           on party.id = guest.party_id
         where guest.branch = lower(trim(p_branch))
           and party.status = 'ACTIVE'
       ) as guest_row
-    ),
-    'orders',
-    (
-      select coalesce(
-        jsonb_agg(to_jsonb(order_row) order by order_row.created_at desc),
-        '[]'::jsonb
-      )
-      from (
-        select
-          request.id,
-          request.party_id,
-          request.guest_id,
-          request.table_id,
-          request.table_code,
-          request.kind,
-          request.request_type,
-          request.status,
-          request.note,
-          request.items,
-          request.item_count,
-          request.subtotal,
-          request.tax,
-          request.total,
-          request.added_by,
-          request.created_at,
-          request.updated_at
-        from public.dining_requests as request
-        join public.dining_parties as party
-          on party.id = request.party_id
-        where request.branch = lower(trim(p_branch))
-          and party.status = 'ACTIVE'
-          and request.guest_id is not null
-        order by request.created_at desc
-        limit 3000
-      ) as order_row
-    ),
-    'order_events',
-    (
-      select coalesce(
-        jsonb_agg(to_jsonb(event_row) order by event_row.created_at),
-        '[]'::jsonb
-      )
-      from (
-        select event.*
-        from public.dining_order_events as event
-        join public.dining_requests as request
-          on request.id = event.request_id
-        join public.dining_parties as party
-          on party.id = request.party_id
-        where request.branch = lower(trim(p_branch))
-          and party.status = 'ACTIVE'
-        order by event.created_at
-        limit 10000
-      ) as event_row
-    ),
-    'guest_events',
-    (
-      select coalesce(
-        jsonb_agg(to_jsonb(event_row) order by event_row.created_at),
-        '[]'::jsonb
-      )
-      from (
-        select event.*
-        from public.dining_guest_events as event
-        join public.dining_guests as guest
-          on guest.id = event.guest_id
-        join public.dining_parties as party
-          on party.id = guest.party_id
-        where guest.branch = lower(trim(p_branch))
-          and party.status = 'ACTIVE'
-        order by event.created_at
-        limit 10000
-      ) as event_row
     )
   );
 $$;
@@ -3348,89 +3280,18 @@ comment on column public.dining_tables.qr_number is
 --   1. dining-party-guest-architecture.sql
 --   2. dining-party-qr-pool.sql
 --
--- Adds an expected headcount to each Party, prevents one browser Guest from
--- silently switching to another active Party, and treats Party close as the
--- final payment/checkout event while preserving all order history.
+-- Prevents one browser Guest from silently switching to another active Party,
+-- and treats Party close as the final payment/checkout event while preserving
+-- all order history.
 
-alter table public.dining_parties
-  add column if not exists expected_guest_count integer not null default 1;
-
-do $$
-begin
-  if not exists (
-    select 1
-    from pg_constraint
-    where conname = 'dining_parties_expected_guest_count_check'
-      and conrelid = 'public.dining_parties'::regclass
-  ) then
-    alter table public.dining_parties
-      add constraint dining_parties_expected_guest_count_check
-      check (expected_guest_count between 1 and 100);
-  end if;
-end;
-$$;
-
--- Avoid an immediate false warning for Parties that were already active when
--- this migration was installed.
-update public.dining_parties as party
-set expected_guest_count = greatest(
-  party.expected_guest_count,
-  (
-    select count(*)::integer
-    from public.dining_guests as guest
-    where guest.party_id = party.id
-      and guest.status = 'ACTIVE'
-      and guest.expires_at > now()
-  ),
-  1
-)
-where party.status = 'ACTIVE';
-
-create or replace function public.configure_dining_party_qrs(
-  p_branch text,
-  p_table_codes text[],
-  p_qr_numbers integer[],
-  p_party_id bigint,
-  p_expected_guest_count integer
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  setup_result jsonb;
-  resolved_party_id bigint;
-begin
-  if p_expected_guest_count is null or p_expected_guest_count not between 1 and 100 then
-    raise exception 'Expected guest count must be between 1 and 100';
-  end if;
-
-  setup_result := public.configure_dining_party_qrs(
-    p_branch,
-    p_table_codes,
-    p_qr_numbers,
-    p_party_id
-  );
-  resolved_party_id := (setup_result->>'party_id')::bigint;
-
-  update public.dining_parties
-  set expected_guest_count = p_expected_guest_count,
-      updated_at = now()
-  where id = resolved_party_id
-    and branch = lower(trim(p_branch))
-    and status = 'ACTIVE';
-
-  if not found then
-    raise exception 'Active Party not found after QR assignment';
-  end if;
-
-  return setup_result || jsonb_build_object(
-    'expected_guest_count',
-    p_expected_guest_count
-  );
-end;
-$$;
+-- Retire the removed headcount overload without dropping any existing column.
+drop function if exists public.configure_dining_party_qrs(
+  text,
+  text[],
+  integer[],
+  bigint,
+  integer
+);
 
 create or replace function public.resolve_dining_guest(
   p_branch text,
@@ -3744,20 +3605,90 @@ begin
 end;
 $$;
 
-revoke all on function public.configure_dining_party_qrs(text, text[], integer[], bigint, integer) from public;
 revoke all on function public.resolve_dining_guest(text, integer, uuid, jsonb, text) from public;
 revoke all on function public.close_dining_party(text, bigint, text) from public;
 
-grant execute on function public.configure_dining_party_qrs(text, text[], integer[], bigint, integer)
-  to anon, authenticated;
 grant execute on function public.resolve_dining_guest(text, integer, uuid, jsonb, text)
   to anon, authenticated;
 grant execute on function public.close_dining_party(text, bigint, text)
   to anon, authenticated;
 
-comment on column public.dining_parties.expected_guest_count is
-  'Staff-entered Party headcount. Queen warns when active browser Guests exceed this number.';
+-- Keep the legacy QR reset endpoint safe. If the QR belongs to the current
+-- Party architecture, closing only dining_qr_sessions would leave the Party
+-- assignment active and the Guest menu could continue accepting orders.
+create or replace function public.reset_dining_qr_session(
+  p_branch text,
+  p_qr_number integer
+)
+returns bigint
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  normalized_branch text := lower(trim(p_branch));
+  active_session_id bigint;
+  active_party_id bigint;
+begin
+  if normalized_branch is null or normalized_branch !~ '^[a-z0-9_-]{1,40}$' then
+    raise exception 'Invalid branch';
+  end if;
+  if p_qr_number is null or p_qr_number not between 1 and 10 then
+    raise exception 'Invalid QR number';
+  end if;
 
+  select session.id
+  into active_session_id
+  from public.dining_qr_sessions as session
+  where session.branch = normalized_branch
+    and session.qr_number = p_qr_number
+    and session.status = 'active'
+  order by session.started_at desc
+  limit 1
+  for update;
+
+  select party_qr.party_id
+  into active_party_id
+  from public.dining_party_qrs as party_qr
+  join public.dining_parties as party
+    on party.id = party_qr.party_id
+   and party.status = 'ACTIVE'
+  where party_qr.branch = normalized_branch
+    and party_qr.qr_number = p_qr_number
+    and party_qr.released_at is null
+  limit 1;
+
+  if active_party_id is not null then
+    perform public.close_dining_party(
+      normalized_branch,
+      active_party_id,
+      'payment-complete'
+    );
+    return active_session_id;
+  end if;
+
+  if active_session_id is null then
+    return null;
+  end if;
+
+  update public.dining_qr_sessions
+  set status = 'closed',
+      ended_at = now(),
+      ended_reason = 'payment-complete'
+  where id = active_session_id;
+
+  update public.dining_requests
+  set status = 'completed'
+  where qr_session_id = active_session_id
+    and status not in ('completed', 'canceled');
+
+  return active_session_id;
+end;
+$$;
+
+revoke all on function public.reset_dining_qr_session(text, integer) from public;
+grant execute on function public.reset_dining_qr_session(text, integer)
+  to anon, authenticated;
 
 -- ============================================================================
 -- MODULE: dining-table-layout-schema.sql
@@ -3925,183 +3856,13 @@ comment on column public.dining_table_layouts.items is
   'JSON array of table and obstacle items using percentage-based coordinates.';
 
 
--- ============================================================================
--- MODULE: active-party-edit (consolidated final module)
--- ============================================================================
-
--- Enable Queen to edit an active Party without closing its dining session.
--- The prerequisite modules are already included above.
-
-create or replace function public.update_dining_party_setup(
-  p_branch text,
-  p_party_id bigint,
-  p_table_codes text[],
-  p_expected_guest_count integer
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  normalized_branch text := lower(trim(p_branch));
-  normalized_codes text[] := array[]::text[];
-  selected_code text;
-  selected_table public.dining_tables;
-  active_party public.dining_parties;
-  selected_table_ids bigint[] := array[]::bigint[];
-  fallback_table_id bigint;
-  fallback_table_code text;
-begin
-  if normalized_branch is null or normalized_branch !~ '^[a-z0-9_-]{1,40}$' then
-    raise exception 'Invalid branch';
-  end if;
-  if p_party_id is null then
-    raise exception 'Party id is required';
-  end if;
-  if p_expected_guest_count is null or p_expected_guest_count not between 1 and 100 then
-    raise exception 'Expected guest count must be between 1 and 100';
-  end if;
-
-  for selected_code in
-    select candidate.code
-    from (
-      select distinct on (lower(trim(input.code)))
-        trim(input.code) as code,
-        input.position
-      from unnest(coalesce(p_table_codes, array[]::text[]))
-        with ordinality as input(code, position)
-      where nullif(trim(input.code), '') is not null
-      order by lower(trim(input.code)), input.position
-    ) as candidate
-    order by candidate.position
-  loop
-    if char_length(selected_code) > 40 then
-      raise exception 'Invalid table code';
-    end if;
-    normalized_codes := array_append(normalized_codes, selected_code);
-  end loop;
-
-  if coalesce(array_length(normalized_codes, 1), 0) not between 1 and 30 then
-    raise exception 'Select between 1 and 30 tables';
-  end if;
-
-  perform pg_advisory_xact_lock(hashtext('party-qr:' || normalized_branch));
-
-  select party.*
-  into active_party
-  from public.dining_parties as party
-  where party.id = p_party_id
-    and party.branch = normalized_branch
-    and party.status = 'ACTIVE'
-  for update;
-
-  if not found then
-    raise exception 'Active Party not found';
-  end if;
-
-  foreach selected_code in array normalized_codes loop
-    selected_table := null;
-    select table_record.*
-    into selected_table
-    from public.dining_tables as table_record
-    where table_record.branch = normalized_branch
-      and lower(table_record.table_code) = lower(selected_code)
-    for update;
-
-    if selected_table.id is null then
-      insert into public.dining_tables (branch, table_code)
-      values (normalized_branch, selected_code)
-      returning * into selected_table;
-    elsif selected_table.current_party_id is not null
-      and selected_table.current_party_id <> active_party.id
-    then
-      raise exception 'Table % already belongs to another active Party', selected_table.table_code;
-    end if;
-
-    selected_table_ids := array_append(selected_table_ids, selected_table.id);
-  end loop;
-
-  fallback_table_id := selected_table_ids[1];
-  select table_record.table_code
-  into fallback_table_code
-  from public.dining_tables as table_record
-  where table_record.id = fallback_table_id;
-
-  update public.dining_party_tables as party_table
-  set left_at = now()
-  where party_table.party_id = active_party.id
-    and party_table.left_at is null
-    and not (party_table.table_id = any(selected_table_ids));
-
-  insert into public.dining_party_tables (party_id, table_id)
-  select active_party.id, selected_id
-  from unnest(selected_table_ids) as selected(selected_id)
-  where not exists (
-    select 1
-    from public.dining_party_tables as party_table
-    where party_table.party_id = active_party.id
-      and party_table.table_id = selected.selected_id
-      and party_table.left_at is null
-  );
-
-  update public.dining_party_qrs as party_qr
-  set table_id = fallback_table_id
-  where party_qr.party_id = active_party.id
-    and party_qr.released_at is null
-    and not (party_qr.table_id = any(selected_table_ids));
-
-  update public.dining_guests as guest
-  set current_table_id = fallback_table_id,
-      last_seen_at = now()
-  where guest.party_id = active_party.id
-    and guest.status = 'ACTIVE'
-    and not (guest.current_table_id = any(selected_table_ids));
-
-  update public.dining_tables as table_record
-  set current_party_id = null
-  where table_record.current_party_id = active_party.id
-    and not (table_record.id = any(selected_table_ids));
-
-  update public.dining_tables as table_record
-  set current_party_id = active_party.id
-  where table_record.id = any(selected_table_ids);
-
-  update public.dining_qr_sessions as session
-  set table_code = fallback_table_code
-  where session.branch = normalized_branch
-    and session.status = 'active'
-    and exists (
-      select 1
-      from public.dining_party_qrs as party_qr
-      where party_qr.party_id = active_party.id
-        and party_qr.released_at is null
-        and party_qr.qr_number = session.qr_number
-    );
-
-  update public.dining_parties
-  set expected_guest_count = p_expected_guest_count,
-      updated_at = now()
-  where id = active_party.id;
-
-  return jsonb_build_object(
-    'party_id', active_party.id,
-    'status', active_party.status,
-    'table_codes', normalized_codes,
-    'expected_guest_count', p_expected_guest_count
-  );
-end;
-$$;
-
-revoke all on function public.update_dining_party_setup(text, bigint, text[], integer) from public;
-grant execute on function public.update_dining_party_setup(text, bigint, text[], integer)
-  to anon, authenticated;
+-- Retire the removed multi-table/headcount editor on existing test databases.
+drop function if exists public.update_dining_party_setup(text, bigint, text[], integer);
 
 commit;
 
 select jsonb_build_object(
   'status', 'EHWA_TEST_DINING_READY',
   'tables', 12,
-  'public_rpcs', 15,
   'installed_at', now()
 ) as setup_result;
