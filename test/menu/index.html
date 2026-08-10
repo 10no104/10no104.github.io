@@ -4602,12 +4602,26 @@
       return String(document.getElementById("storeSelect")?.value || MENU_BRANCH).trim().toLowerCase();
     }
 
-    function getGuestStorageKey(branch = getDiningBranch()) {
+    function getLegacyGuestStorageKey(branch = getDiningBranch()) {
       return `${DINING_GUEST_STORAGE_PREFIX}:${branch}`;
     }
 
-    function getGuestCookieName(branch = getDiningBranch()) {
+    function getGuestStorageKey(branch = getDiningBranch(), qrNumber = currentQrNumber) {
+      const normalizedQr = normalizeQrNumber(qrNumber);
+      return normalizedQr
+        ? `${getLegacyGuestStorageKey(branch)}:qr-${normalizedQr}`
+        : getLegacyGuestStorageKey(branch);
+    }
+
+    function getLegacyGuestCookieName(branch = getDiningBranch()) {
       return `${DINING_GUEST_STORAGE_PREFIX}_${String(branch || MENU_BRANCH).replace(/[^a-z0-9_-]/gi, "_")}`;
+    }
+
+    function getGuestCookieName(branch = getDiningBranch(), qrNumber = currentQrNumber) {
+      const normalizedQr = normalizeQrNumber(qrNumber);
+      return normalizedQr
+        ? `${getLegacyGuestCookieName(branch)}_qr_${normalizedQr}`
+        : getLegacyGuestCookieName(branch);
     }
 
     function readCookieValue(name) {
@@ -4630,10 +4644,12 @@
     function clearStoredGuestId(branch = getDiningBranch()) {
       try {
         window.localStorage.removeItem(getGuestStorageKey(branch));
+        window.localStorage.removeItem(getLegacyGuestStorageKey(branch));
       } catch {
         // The cookie fallback is cleared below.
       }
       writeCookieValue(getGuestCookieName(branch), "", 0);
+      writeCookieValue(getLegacyGuestCookieName(branch), "", 0);
     }
 
     function getDiningDeviceId() {
@@ -4660,14 +4676,21 @@
 
     function readStoredGuestId() {
       try {
-        const value = JSON.parse(window.localStorage.getItem(getGuestStorageKey()) || "null");
-        const guestId = String(value?.guest_id || "");
-        if (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(guestId)) return guestId;
+        const storageKeys = [getGuestStorageKey(), getLegacyGuestStorageKey()];
+        for (const key of storageKeys) {
+          const value = JSON.parse(window.localStorage.getItem(key) || "null");
+          const guestId = String(value?.guest_id || "");
+          if (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(guestId)) return guestId;
+        }
       } catch {
         // Cookie fallback below handles unavailable or corrupt local storage.
       }
-      const cookieGuestId = readCookieValue(getGuestCookieName());
-      return /^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(cookieGuestId) ? cookieGuestId : null;
+      const cookieNames = [getGuestCookieName(), getLegacyGuestCookieName()];
+      for (const name of cookieNames) {
+        const cookieGuestId = readCookieValue(name);
+        if (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(cookieGuestId)) return cookieGuestId;
+      }
+      return null;
     }
 
     function storeResolvedGuest(guest) {
@@ -4677,6 +4700,7 @@
           guest_id: guest.guest_id,
           display_code: guest.display_code,
           party_id: guest.party_id,
+          qr_number: guest.qr_number,
           expires_at: guest.expires_at
         }));
       } catch {
@@ -5118,7 +5142,7 @@
       if (billLink) {
         billLink.hidden = guestPartyConflict?.reason === "paid"
           || (!currentGuest && !guestPartyConflict?.guestId);
-        billLink.href = `../cashier.html?store=${encodeURIComponent(getDiningBranch())}`;
+        billLink.href = `../cashier.html?store=${encodeURIComponent(getDiningBranch())}&qr=${encodeURIComponent(currentQrNumber || "")}`;
       }
 
       document.querySelectorAll("#serverCallBtn, #serverModalConfirmBtn").forEach((button) => {

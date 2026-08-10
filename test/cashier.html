@@ -352,6 +352,10 @@
       const candidate = new URLSearchParams(window.location.search).get("store") || "downtown";
       return /^[a-z0-9_-]{1,40}$/.test(candidate) ? candidate : "downtown";
     })();
+    const qrNumber = (() => {
+      const candidate = Number.parseInt(new URLSearchParams(window.location.search).get("qr") || "", 10);
+      return Number.isInteger(candidate) && candidate >= 1 && candidate <= 10 ? candidate : null;
+    })();
 
     function escapeHtml(value = "") {
       return String(value)
@@ -380,9 +384,14 @@
 
     function readGuestId() {
       try {
-        const stored = JSON.parse(window.localStorage.getItem(`${STORAGE_PREFIX}:${branch}`) || "null");
-        const guestId = String(stored?.guest_id || "");
-        return /^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(guestId) ? guestId : null;
+        const legacyKey = `${STORAGE_PREFIX}:${branch}`;
+        const storageKeys = qrNumber ? [`${legacyKey}:qr-${qrNumber}`, legacyKey] : [legacyKey];
+        for (const key of storageKeys) {
+          const stored = JSON.parse(window.localStorage.getItem(key) || "null");
+          const guestId = String(stored?.guest_id || "");
+          if (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(guestId)) return guestId;
+        }
+        return null;
       } catch {
         return null;
       }
