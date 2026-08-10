@@ -3321,6 +3321,7 @@
   </div>
   <div class="request-toast" id="requestToast" role="status" aria-live="polite"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
   <script>
     /**
      * [Google Sheet 컬럼 순서]
@@ -3338,7 +3339,8 @@
     const DINING_QR_SESSIONS_TABLE = "dining_qr_sessions";
     const DINING_GUEST_STORAGE_PREFIX = "ehwa_dining_guest";
     const DINING_DEVICE_STORAGE_KEY = "ehwa_dining_device_id";
-    const QR_SESSION_REFRESH_MS = 5000;
+    const DINING_REALTIME_DEBOUNCE_MS = 250;
+    const DINING_RECONCILE_MS = 5 * 60 * 1000;
     const SHEET_CONFIG = {
       sheetId: "1xa9OZbctYnlbaAL8lKIgmefM5hvSw0Plk01lxp5G2fc",
       gid: "1100419696"
@@ -3422,13 +3424,23 @@
     let currentGuest = null;
     let guestSessionRequests = [];
     let partySessionRequests = [];
-    let qrSessionRefreshHandle = null;
+    let partyRequestsInitialized = false;
     let qrSessionLoadError = false;
     let isQrSessionRefreshing = false;
     let diningPartyArchitectureAvailable = null;
     let guestPartyConflict = null;
     let lastNotificationId = 0;
     let guestResolvePromise = null;
+    let diningRealtimeClient = null;
+    let diningRealtimeChannel = null;
+    let diningRealtimeTopic = null;
+    let diningRealtimeStatus = "DISCONNECTED";
+    let diningRealtimeRefreshTimer = null;
+    let diningRealtimeRefreshInFlight = false;
+    let diningRealtimePendingSession = false;
+    let diningRealtimePendingNotifications = false;
+    let diningRealtimePendingRequestChanges = new Map();
+    let diningReconcileHandle = null;
 
     function escapeHtml(text = "") {
       return String(text ?? "")
@@ -5210,7 +5222,225 @@
       return normalizeDiningRequests(await response.json());
     }
 
-    async function refreshQrSession({ manual = false } = {}) {
+    async function fetchDiningRequestsByIds(requestIds = []) {
+      const ids = [...new Set(requestIds.map(Number).filter(Number.isFinite))];
+      if (!ids.length) return [];
+      const { url, anonKey } = SUPABASE_CONFIG;
+      const endpoint = new URL(`${url}/rest/v1/${DINING_REQUESTS_TABLE}`);
+      endpoint.searchParams.set("select", "id,party_id,guest_id,table_id,table_code,kind,request_type,status,items,item_count,subtotal,tax,total,created_at,updated_at");
+      endpoint.searchParams.set("id", `in.(${ids.join(",")})`);
+      const response = await fetch(endpoint.toString(), {
+        headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` }
+      });
+      if (!response.ok) {
+        throw new Error(`Dining request refresh failed (${response.status}): ${await response.text()}`);
+      }
+      return normalizeDiningRequests(await response.json());
+    }
+
+    async function fetchPartyRequestIndex(partyId) {
+      const numericPartyId = Number(partyId);
+      if (!Number.isFinite(numericPartyId)) return [];
+      const { url, anonKey } = SUPABASE_CONFIG;
+      const endpoint = new URL(`${url}/rest/v1/${DINING_REQUESTS_TABLE}`);
+      endpoint.searchParams.set("select", "id,updated_at");
+      endpoint.searchParams.set("party_id", `eq.${numericPartyId}`);
+      endpoint.searchParams.set("order", "created_at.desc");
+      endpoint.searchParams.set("limit", "100");
+      const response = await fetch(endpoint.toString(), {
+        headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` }
+      });
+      if (!response.ok) {
+        throw new Error(`Party request reconciliation failed (${response.status}): ${await response.text()}`);
+      }
+      return await response.json();
+    }
+
+    function syncGuestRequestsFromPartyRequests() {
+      const hasGuestOwnership = partySessionRequests.some((request) => request.guest_id);
+      guestSessionRequests = hasGuestOwnership && currentGuest?.guest_id
+        ? partySessionRequests.filter((request) => request.guest_id === currentGuest.guest_id)
+        : partySessionRequests;
+    }
+
+    async function reconcilePartySessionRequests(partyId) {
+      const indexRows = await fetchPartyRequestIndex(partyId);
+      const remoteIds = new Set(indexRows.map((row) => Number(row.id)).filter(Number.isFinite));
+      const localById = new Map(partySessionRequests.map((request) => [Number(request.id), request]));
+      const changedIds = indexRows
+        .filter((row) => {
+          const local = localById.get(Number(row.id));
+          return !local || String(local.updated_at || "") !== String(row.updated_at || "");
+        })
+        .map((row) => Number(row.id));
+      const changedRows = changedIds.length ? await fetchDiningRequestsByIds(changedIds) : [];
+      changedIds.forEach((id) => localById.delete(id));
+      [...localById.keys()].filter((id) => !remoteIds.has(id)).forEach((id) => localById.delete(id));
+      changedRows.forEach((request) => localById.set(Number(request.id), request));
+      partySessionRequests = [...localById.values()]
+        .sort((left, right) => new Date(right.created_at || 0) - new Date(left.created_at || 0))
+        .slice(0, 100);
+      syncGuestRequestsFromPartyRequests();
+      return partySessionRequests;
+    }
+
+    async function refreshChangedDiningRequests(requestChanges) {
+      const ids = [...requestChanges.keys()].map(Number).filter(Number.isFinite);
+      if (!ids.length) return;
+      const rows = await fetchDiningRequestsByIds(ids);
+      const refreshedById = new Map(rows.map((request) => [Number(request.id), request]));
+      const changedIds = new Set(ids);
+      partySessionRequests = partySessionRequests
+        .filter((request) => !changedIds.has(Number(request.id)))
+        .concat([...refreshedById.values()])
+        .sort((left, right) => new Date(right.created_at || 0) - new Date(left.created_at || 0))
+        .slice(0, 100);
+      syncGuestRequestsFromPartyRequests();
+      renderGuestOrderHistory();
+    }
+
+    function isCurrentDiningChange(change = {}) {
+      if (String(change.branch || "").toLowerCase() !== getDiningBranch()) return false;
+      const partyId = Number(currentGuest?.party_id || currentQrSession?.party_id);
+      const tableId = Number(currentGuest?.table_id || currentQrSession?.table_id);
+      const qrSessionId = Number(currentGuest?.qr_session_id || currentQrSession?.id);
+      const changePartyId = Number(change.party_id);
+      const changeTableId = Number(change.table_id);
+      const changeQrSessionId = Number(change.qr_session_id);
+      const changeQrNumber = Number(change.qr_number);
+
+      return (Number.isFinite(partyId) && changePartyId === partyId)
+        || (Number.isFinite(tableId) && changeTableId === tableId)
+        || (Number.isFinite(qrSessionId) && changeQrSessionId === qrSessionId)
+        || (Number.isFinite(currentQrNumber) && changeQrNumber === currentQrNumber);
+    }
+
+    function hasPendingDiningRealtimeRefresh() {
+      return diningRealtimePendingSession
+        || diningRealtimePendingNotifications
+        || diningRealtimePendingRequestChanges.size > 0;
+    }
+
+    function scheduleDiningRealtimeRefresh() {
+      if (diningRealtimeRefreshTimer) return;
+      diningRealtimeRefreshTimer = window.setTimeout(() => {
+        diningRealtimeRefreshTimer = null;
+        flushDiningRealtimeRefresh().catch((error) => {
+          console.error("Dining Realtime refresh failed", error);
+        });
+      }, DINING_REALTIME_DEBOUNCE_MS);
+    }
+
+    async function flushDiningRealtimeRefresh() {
+      if (diningRealtimeRefreshInFlight || isQrSessionRefreshing) {
+        scheduleDiningRealtimeRefresh();
+        return;
+      }
+      diningRealtimeRefreshInFlight = true;
+      const refreshSession = diningRealtimePendingSession;
+      const refreshNotifications = diningRealtimePendingNotifications;
+      const requestChanges = new Map(diningRealtimePendingRequestChanges);
+      diningRealtimePendingSession = false;
+      diningRealtimePendingNotifications = false;
+      diningRealtimePendingRequestChanges.clear();
+
+      try {
+        if (refreshSession) {
+          await refreshQrSession({ reconcileOnly: true });
+        } else {
+          const refreshes = [];
+          if (requestChanges.size) refreshes.push(refreshChangedDiningRequests(requestChanges));
+          if (refreshNotifications) refreshes.push(showAndReadGuestNotifications());
+          await Promise.all(refreshes);
+        }
+      } finally {
+        diningRealtimeRefreshInFlight = false;
+        if (hasPendingDiningRealtimeRefresh()) scheduleDiningRealtimeRefresh();
+      }
+    }
+
+    function handleDiningRealtimeChange(message = {}) {
+      const change = message.payload || message;
+      if (!isCurrentDiningChange(change)) return;
+      const entity = String(change.entity || "");
+      const operation = String(change.operation || "UPDATE").toUpperCase();
+
+      if (entity === DINING_REQUESTS_TABLE) {
+        const requestId = Number(change.id || change.request_id);
+        if (Number.isFinite(requestId)) diningRealtimePendingRequestChanges.set(requestId, operation);
+      } else if (entity === "dining_notifications") {
+        diningRealtimePendingNotifications = true;
+      } else if ([
+        DINING_QR_SESSIONS_TABLE,
+        "dining_parties",
+        "dining_guests",
+        "dining_party_qrs",
+        "dining_party_tables",
+        "dining_tables"
+      ].includes(entity)) {
+        diningRealtimePendingSession = true;
+      } else {
+        return;
+      }
+      scheduleDiningRealtimeRefresh();
+    }
+
+    function queueDiningReconciliation() {
+      diningRealtimePendingSession = true;
+      diningRealtimePendingNotifications = true;
+      scheduleDiningRealtimeRefresh();
+    }
+
+    function startDiningRealtime() {
+      if (diningRealtimeChannel || !window.supabase?.createClient) return;
+      const branch = getDiningBranch();
+      const partyId = Number(currentGuest?.party_id || currentQrSession?.party_id);
+      diningRealtimeTopic = Number.isFinite(partyId) && partyId > 0
+        ? `dining:${branch}:party:${partyId}`
+        : `dining:${branch}`;
+      diningRealtimeClient = window.supabase.createClient(
+        SUPABASE_CONFIG.url,
+        SUPABASE_CONFIG.anonKey,
+        { auth: { persistSession: false, autoRefreshToken: false } }
+      );
+      diningRealtimeChannel = diningRealtimeClient
+        .channel(diningRealtimeTopic, {
+          config: { broadcast: { self: false }, private: false }
+        })
+        .on("broadcast", { event: "dining_changed" }, handleDiningRealtimeChange)
+        .subscribe((status, error) => {
+          const previousStatus = diningRealtimeStatus;
+          diningRealtimeStatus = status;
+          if (status === "SUBSCRIBED") {
+            // Initial subscription and every reconnect reconcile against DB state.
+            if (previousStatus !== "SUBSCRIBED") queueDiningReconciliation();
+          } else if (error) {
+            console.error("Dining Realtime subscription failed", error);
+          }
+        });
+
+      if (!diningReconcileHandle) {
+        diningReconcileHandle = window.setInterval(() => {
+          if (!document.hidden) queueDiningReconciliation();
+        }, DINING_RECONCILE_MS);
+      }
+    }
+
+    function stopDiningRealtime() {
+      window.clearTimeout(diningRealtimeRefreshTimer);
+      window.clearInterval(diningReconcileHandle);
+      diningRealtimeRefreshTimer = null;
+      diningReconcileHandle = null;
+      if (diningRealtimeClient && diningRealtimeChannel) {
+        diningRealtimeClient.removeChannel(diningRealtimeChannel);
+      }
+      diningRealtimeChannel = null;
+      diningRealtimeTopic = null;
+      diningRealtimeClient = null;
+      diningRealtimeStatus = "DISCONNECTED";
+    }
+
+    async function refreshQrSession({ manual = false, reconcileOnly = false } = {}) {
       if (isQrSessionRefreshing) return;
       const refreshButton = document.getElementById("guestOrdersRefresh");
       isQrSessionRefreshing = true;
@@ -5220,19 +5450,27 @@
         let resolvedWithPartyArchitecture = false;
         if (diningPartyArchitectureAvailable !== false) {
           try {
+            const previousPartyId = Number(currentGuest?.party_id);
             const resolvedGuest = await resolveDiningGuest();
             resolvedWithPartyArchitecture = Boolean(resolvedGuest);
+            const resolvedPartyId = Number(resolvedGuest?.party_id);
+            const canReconcile = Boolean(
+              reconcileOnly
+              && partyRequestsInitialized
+              && Number.isFinite(previousPartyId)
+              && previousPartyId === resolvedPartyId
+            );
             partySessionRequests = resolvedGuest
-              ? await fetchPartySessionRequests({
-                partyId: resolvedGuest.party_id,
-                guestId: resolvedGuest.guest_id,
-                sessionId: resolvedGuest.qr_session_id
-              })
+              ? canReconcile
+                ? await reconcilePartySessionRequests(resolvedPartyId)
+                : await fetchPartySessionRequests({
+                  partyId: resolvedGuest.party_id,
+                  guestId: resolvedGuest.guest_id,
+                  sessionId: resolvedGuest.qr_session_id
+                })
               : [];
-            const hasGuestOwnership = partySessionRequests.some((request) => request.guest_id);
-            guestSessionRequests = hasGuestOwnership
-              ? partySessionRequests.filter((request) => request.guest_id === resolvedGuest.guest_id)
-              : partySessionRequests;
+            partyRequestsInitialized = Boolean(resolvedGuest);
+            syncGuestRequestsFromPartyRequests();
             showAndReadGuestNotifications().catch((error) => {
               console.error("Guest notification refresh failed", error);
             });
@@ -5242,6 +5480,7 @@
               guestPartyConflict = null;
               currentGuest = null;
               partySessionRequests = [];
+              partyRequestsInitialized = false;
             } else if (applyGuestPartyConflict(error)) {
               try {
                 guestSessionRequests = guestPartyConflict?.reason !== "paid" && guestPartyConflict?.guestId
@@ -5252,6 +5491,7 @@
                 console.error("Existing Guest bill refresh failed", historyError);
                 guestSessionRequests = [];
                 partySessionRequests = [];
+                partyRequestsInitialized = false;
               }
               return;
             } else if (/not assigned to an active party/i.test(String(error?.message || ""))) {
@@ -5262,6 +5502,7 @@
               currentQrSession = null;
               guestSessionRequests = [];
               partySessionRequests = [];
+              partyRequestsInitialized = false;
               qrSessionLoadError = false;
               return;
             } else {
@@ -5279,6 +5520,7 @@
             ? await fetchGuestSessionRequests({ sessionId: nextSession.id })
             : [];
           partySessionRequests = guestSessionRequests;
+          partyRequestsInitialized = false;
         }
         qrSessionLoadError = false;
       } catch (error) {
@@ -5288,6 +5530,7 @@
         currentGuest = null;
         guestSessionRequests = [];
         partySessionRequests = [];
+        partyRequestsInitialized = false;
         qrSessionLoadError = true;
       } finally {
         isQrSessionRefreshing = false;
@@ -5643,7 +5886,6 @@
           statusEl.textContent = `Order${requestNumber} sent.`;
           statusEl.className = "order-status is-success";
           showRequestToast(`Order${requestNumber} sent.`);
-          refreshQrSession();
         } catch (error) {
           console.error("Order submission failed", error);
           const conflictMessage = getGuestPartyConflictMessage(error);
@@ -6412,7 +6654,6 @@
           statusEl.className = "order-status is-success";
           showRequestToast(`${selectedServerRequestType} request sent.`);
           closeServerModal();
-          refreshQrSession();
         } catch (error) {
           console.error("Server call failed", error);
           const conflictMessage = getGuestPartyConflictMessage(error);
@@ -6622,13 +6863,12 @@
       document.getElementById("guestOrdersRefresh").addEventListener("click", () => {
         refreshQrSession({ manual: true });
       });
-      qrSessionRefreshHandle = window.setInterval(refreshQrSession, QR_SESSION_REFRESH_MS);
+
       document.addEventListener("visibilitychange", () => {
-        if (!document.hidden) refreshQrSession();
+        if (!document.hidden) queueDiningReconciliation();
       });
-      window.addEventListener("beforeunload", () => {
-        if (qrSessionRefreshHandle) window.clearInterval(qrSessionRefreshHandle);
-      });
+      window.addEventListener("beforeunload", stopDiningRealtime);
+      startDiningRealtime();
     }
 
     bootstrap();

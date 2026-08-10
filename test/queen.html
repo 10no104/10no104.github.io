@@ -5545,7 +5545,6 @@
     const DINING_REQUESTS_TABLE = "dining_requests";
     const DINING_QR_SESSIONS_TABLE = "dining_qr_sessions";
     const DINING_TABLE_LAYOUTS_TABLE = "dining_table_layouts";
-    const DINING_REALTIME_SIGNAL_TABLE = "dining_realtime_signals";
     const DINING_QR_COUNT = 10;
     const TABLE_MAP_ZONE_ORDER = ["first", "second", "patio"];
     const TABLE_MAP_ZONE_META = {
@@ -5576,8 +5575,6 @@
     const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxS_ru2I7ySfJeH4kD3hd1wPiHerJW3Iiujn95evZuFiyLNrJUo-_H6rKngdxt0EeBFVw/exec";
     const RESERVATION_REFRESH_MS = 5000;
     const DINING_REALTIME_DEBOUNCE_MS = 350;
-    const DINING_SIGNAL_CONNECTED_POLL_MS = 30000;
-    const DINING_SIGNAL_FALLBACK_MS = 5000;
     const DINING_SAFETY_REFRESH_MS = 5 * 60 * 1000;
     const ORDER_ALARM_REPEAT_MS = 2200;
     const DEFAULT_DOCUMENT_TITLE = document.title;
@@ -5606,19 +5603,21 @@
       suppressNewAlertUntil: 0,
       reservationRefreshHandle: null,
       diningSafetyRefreshHandle: null,
-      diningSignalPollHandle: null,
-      diningSignalPollMs: null,
       diningRealtimeClient: null,
       diningRealtimeChannel: null,
       diningRealtimeStatus: "DISCONNECTED",
-      diningSignalRevision: null,
-      diningSignalCheckInFlight: false,
-      diningSignalLoadError: false,
       diningRealtimeRefreshTimer: null,
+      diningRealtimeFlushInFlight: false,
+      diningRealtimePendingRequestChanges: new Map(),
+      diningRealtimePendingQrSessionIds: new Set(),
+      diningRealtimePendingLayoutZones: new Set(),
+      diningRealtimeNeedsRequestReconcile: false,
+      diningRealtimeNeedsSessionRefresh: false,
+      diningRealtimeNeedsLayoutRefresh: false,
+      diningRealtimeNeedsPartyRefresh: false,
       diningRefreshInFlight: false,
       diningRefreshPending: false,
       diningRefreshPendingManual: false,
-      lastDiningFullRefreshAt: 0,
       autoRemovingReservationIds: new Set(),
       confirmingAlertIds: new Set(),
       feedbackQueue: [],
@@ -7310,12 +7309,9 @@
           throw new Error(`Session end failed (${response.status}): ${await response.text()}`);
         }
 
-        const [sessions, requests] = await Promise.all([fetchQrSessions(), fetchDiningRequests()]);
+        const sessions = await fetchQrSessions();
         state.qrSessions = sessions;
-        state.diningRequests = requests;
         state.qrSessionLoadError = false;
-        state.requestLoadError = false;
-        state.requestsLoadedAt = new Date().toISOString();
         succeeded = true;
       } catch (error) {
         console.error("QR session end failed", error);
@@ -7389,19 +7385,15 @@
     }
 
     async function refreshPartyOperationData() {
-      const [snapshot, sessions, requests] = await Promise.all([
+      const [snapshot, sessions] = await Promise.all([
         fetchDiningAdminSnapshot(),
-        fetchQrSessions(),
-        fetchDiningRequests()
+        fetchQrSessions()
       ]);
       state.partySnapshot = snapshot;
       state.partyQrPoolAvailable = snapshot.qrPoolAvailable;
       state.qrSessions = sessions;
-      state.diningRequests = requests;
       state.partyLoadError = false;
       state.qrSessionLoadError = false;
-      state.requestLoadError = false;
-      state.requestsLoadedAt = new Date().toISOString();
     }
 
     async function savePartySetup(tableCodes, qrNumbers) {
@@ -8117,10 +8109,7 @@
         syncStatus.textContent = "Could not reach the request queue. Existing items may be out of date.";
         syncStatus.className = "request-sync-status is-error";
       } else if (state.requestsLoadedAt) {
-        const signalPollSeconds = Math.round(
-          (state.diningSignalPollMs || DINING_SIGNAL_FALLBACK_MS) / 1000
-        );
-        syncStatus.textContent = `Realtime updates · ${signalPollSeconds}-second safety check · Updated ${formatRequestClock(state.requestsLoadedAt)}`;
+        syncStatus.textContent = `Realtime updates · 5-minute recovery sync · Updated ${formatRequestClock(state.requestsLoadedAt)}`;
         syncStatus.className = "request-sync-status";
       }
 
@@ -8149,14 +8138,16 @@
       queue.innerHTML = requests.map(renderDiningRequestCard).join("");
     }
 
-    async function fetchDiningRequests() {
+    async function fetchDiningRequests({ ids = [], limit = 1000 } = {}) {
       const { url, anonKey } = SUPABASE_CONFIG;
       if (!url || !anonKey) throw new Error("Missing Supabase configuration");
+      const requestIds = [...new Set(ids.map(Number).filter(Number.isFinite))];
       const endpoint = new URL(`${url}/rest/v1/${DINING_REQUESTS_TABLE}`);
       endpoint.searchParams.set("select", "id,branch,table_code,qr_number,qr_session_id,party_id,guest_id,table_id,added_by,guest_count,kind,request_type,status,source,note,items,item_count,subtotal,tax,total,created_at,updated_at");
       endpoint.searchParams.set("branch", `eq.${ADMIN_SHEET_CONFIG.branchLabel.toLowerCase()}`);
+      if (requestIds.length) endpoint.searchParams.set("id", `in.(${requestIds.join(",")})`);
       endpoint.searchParams.set("order", "created_at.desc");
-      endpoint.searchParams.set("limit", "1000");
+      endpoint.searchParams.set("limit", String(Math.max(requestIds.length, limit)));
       const headers = {
         apikey: anonKey,
         Authorization: `Bearer ${anonKey}`
@@ -8181,14 +8172,16 @@
       return (await response.json()).map(normalizeDiningRequest);
     }
 
-    async function fetchQrSessions() {
+    async function fetchQrSessions({ ids = [] } = {}) {
       const { url, anonKey } = SUPABASE_CONFIG;
       if (!url || !anonKey) throw new Error("Missing Supabase configuration");
+      const sessionIds = [...new Set(ids.map(Number).filter(Number.isFinite))];
       const endpoint = new URL(`${url}/rest/v1/${DINING_QR_SESSIONS_TABLE}`);
       endpoint.searchParams.set("select", "id,branch,qr_number,table_code,status,started_at,ended_at,ended_reason,created_at,updated_at");
       endpoint.searchParams.set("branch", `eq.${ADMIN_SHEET_CONFIG.branchLabel.toLowerCase()}`);
+      if (sessionIds.length) endpoint.searchParams.set("id", `in.(${sessionIds.join(",")})`);
       endpoint.searchParams.set("order", "started_at.desc");
-      endpoint.searchParams.set("limit", "200");
+      endpoint.searchParams.set("limit", String(Math.max(200, sessionIds.length)));
       const response = await fetch(endpoint.toString(), {
         headers: {
           apikey: anonKey,
@@ -8201,12 +8194,14 @@
       return (await response.json()).map(normalizeQrSession);
     }
 
-    async function fetchDiningTableLayouts() {
+    async function fetchDiningTableLayouts({ zones = [] } = {}) {
       const { url, anonKey } = SUPABASE_CONFIG;
       if (!url || !anonKey) throw new Error("Missing Supabase configuration");
+      const layoutZones = [...new Set(zones.map((zone) => String(zone || "").trim()).filter(Boolean))];
       const endpoint = new URL(`${url}/rest/v1/${DINING_TABLE_LAYOUTS_TABLE}`);
       endpoint.searchParams.set("select", "id,branch,zone,canvas_width,canvas_height,items,revision,updated_at");
       endpoint.searchParams.set("branch", `eq.${ADMIN_SHEET_CONFIG.branchLabel.toLowerCase()}`);
+      if (layoutZones.length) endpoint.searchParams.set("zone", `in.(${layoutZones.join(",")})`);
       endpoint.searchParams.set("order", "zone.asc");
       const response = await fetch(endpoint.toString(), {
         headers: {
@@ -8252,6 +8247,88 @@
         payload.qr_pool_available = false;
       }
       return normalizeDiningPartySnapshot(payload);
+    }
+
+    async function fetchDiningRequestIndex() {
+      const { url, anonKey } = SUPABASE_CONFIG;
+      if (!url || !anonKey) throw new Error("Missing Supabase configuration");
+      const endpoint = new URL(`${url}/rest/v1/${DINING_REQUESTS_TABLE}`);
+      endpoint.searchParams.set("select", "id,updated_at");
+      endpoint.searchParams.set("branch", `eq.${ADMIN_SHEET_CONFIG.branchLabel.toLowerCase()}`);
+      endpoint.searchParams.set("order", "created_at.desc");
+      endpoint.searchParams.set("limit", "1000");
+      const response = await fetch(endpoint.toString(), {
+        headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` }
+      });
+      if (!response.ok) {
+        throw new Error(`Request reconciliation failed (${response.status}): ${await response.text()}`);
+      }
+      return await response.json();
+    }
+
+    function mergeDiningRequestRows(rows, { replaceIds = [] } = {}) {
+      const requestsById = new Map(state.diningRequests.map((request) => [Number(request.id), request]));
+      replaceIds.map(Number).filter(Number.isFinite).forEach((id) => requestsById.delete(id));
+      rows.forEach((request) => requestsById.set(Number(request.id), request));
+      state.diningRequests = [...requestsById.values()]
+        .sort((left, right) => new Date(right.created_at || 0) - new Date(left.created_at || 0))
+        .slice(0, 1000);
+      state.requestsLoadedAt = new Date().toISOString();
+      state.requestLoadError = false;
+    }
+
+    async function refreshDiningRequestIds(requestChanges) {
+      const ids = [...requestChanges.keys()].map(Number).filter(Number.isFinite);
+      if (!ids.length) return;
+      const rows = await fetchDiningRequests({ ids, limit: ids.length });
+      mergeDiningRequestRows(rows, { replaceIds: ids });
+    }
+
+    async function reconcileDiningRequests() {
+      const indexRows = await fetchDiningRequestIndex();
+      const remoteIds = new Set(indexRows.map((row) => Number(row.id)).filter(Number.isFinite));
+      const localById = new Map(state.diningRequests.map((request) => [Number(request.id), request]));
+      const changedIds = indexRows
+        .filter((row) => {
+          const local = localById.get(Number(row.id));
+          return !local || String(local.updated_at || "") !== String(row.updated_at || "");
+        })
+        .map((row) => Number(row.id));
+      const removedIds = [...localById.keys()].filter((id) => !remoteIds.has(id));
+      const changedRows = changedIds.length
+        ? await fetchDiningRequests({ ids: changedIds, limit: changedIds.length })
+        : [];
+      mergeDiningRequestRows(changedRows, { replaceIds: [...changedIds, ...removedIds] });
+    }
+
+    async function refreshQrSessionIds(sessionIds) {
+      const ids = [...sessionIds].map(Number).filter(Number.isFinite);
+      if (!ids.length) return;
+      const rows = await fetchQrSessions({ ids });
+      const sessionsById = new Map(state.qrSessions.map((session) => [Number(session.id), session]));
+      ids.forEach((id) => sessionsById.delete(id));
+      rows.forEach((session) => sessionsById.set(Number(session.id), session));
+      state.qrSessions = [...sessionsById.values()]
+        .sort((left, right) => new Date(right.started_at || 0) - new Date(left.started_at || 0))
+        .slice(0, 200);
+      state.qrSessionLoadError = false;
+    }
+
+    async function refreshDiningLayoutZones(layoutZones) {
+      const zones = [...layoutZones].filter(Boolean);
+      if (!zones.length) return;
+      const rows = await fetchDiningTableLayouts({ zones });
+      zones.forEach((zone) => state.tableLayouts.delete(zone));
+      rows.forEach((layout) => state.tableLayouts.set(layout.zone, layout));
+      state.tableLayoutLoadError = false;
+    }
+
+    async function refreshDiningPartySnapshot() {
+      const snapshot = await fetchDiningAdminSnapshot();
+      state.partySnapshot = snapshot;
+      state.partyQrPoolAvailable = snapshot.qrPoolAvailable;
+      state.partyArchitectureAvailable = true;
+      state.partyLoadError = false;
     }
 
     async function refreshDiningRequests({ manual = false } = {}) {
@@ -8310,7 +8387,6 @@
           state.partyLoadError = true;
         }
 
-        state.lastDiningFullRefreshAt = Date.now();
         renderDiningRequests();
       } finally {
         state.diningRefreshInFlight = false;
@@ -8324,94 +8400,125 @@
       }
     }
 
+    function hasPendingDiningRealtimeRefresh() {
+      return state.diningRealtimePendingRequestChanges.size > 0
+        || state.diningRealtimePendingQrSessionIds.size > 0
+        || state.diningRealtimePendingLayoutZones.size > 0
+        || state.diningRealtimeNeedsRequestReconcile
+        || state.diningRealtimeNeedsSessionRefresh
+        || state.diningRealtimeNeedsLayoutRefresh
+        || state.diningRealtimeNeedsPartyRefresh;
+    }
+
     function scheduleDiningRealtimeRefresh() {
-      window.clearTimeout(state.diningRealtimeRefreshTimer);
+      if (state.diningRealtimeRefreshTimer) return;
       state.diningRealtimeRefreshTimer = window.setTimeout(() => {
         state.diningRealtimeRefreshTimer = null;
-        refreshDiningRequests();
+        flushDiningRealtimeRefresh().catch((error) => {
+          console.error("Dining Realtime refresh failed", error);
+        });
       }, DINING_REALTIME_DEBOUNCE_MS);
     }
 
-    async function fetchDiningSignal() {
-      const { url, anonKey } = SUPABASE_CONFIG;
-      if (!url || !anonKey) throw new Error("Missing Supabase configuration");
-      const endpoint = new URL(`${url}/rest/v1/${DINING_REALTIME_SIGNAL_TABLE}`);
-      endpoint.searchParams.set("select", "branch,revision,updated_at");
-      endpoint.searchParams.set("branch", `eq.${ADMIN_SHEET_CONFIG.branchLabel.toLowerCase()}`);
-      endpoint.searchParams.set("limit", "1");
-      const response = await fetch(endpoint.toString(), {
-        headers: {
-          apikey: anonKey,
-          Authorization: `Bearer ${anonKey}`
-        }
-      });
-      if (!response.ok) {
-        throw new Error(`Dining signal check failed (${response.status}): ${await response.text()}`);
+    async function flushDiningRealtimeRefresh() {
+      if (state.diningRealtimeFlushInFlight || state.diningRefreshInFlight) {
+        scheduleDiningRealtimeRefresh();
+        return;
       }
-      return (await response.json())[0] || null;
-    }
+      state.diningRealtimeFlushInFlight = true;
+      const requestChanges = new Map(state.diningRealtimePendingRequestChanges);
+      const qrSessionIds = new Set(state.diningRealtimePendingQrSessionIds);
+      const layoutZones = new Set(state.diningRealtimePendingLayoutZones);
+      const needsRequestReconcile = state.diningRealtimeNeedsRequestReconcile;
+      const needsSessionRefresh = state.diningRealtimeNeedsSessionRefresh;
+      const needsLayoutRefresh = state.diningRealtimeNeedsLayoutRefresh;
+      const needsPartyRefresh = state.diningRealtimeNeedsPartyRefresh;
+      state.diningRealtimePendingRequestChanges.clear();
+      state.diningRealtimePendingQrSessionIds.clear();
+      state.diningRealtimePendingLayoutZones.clear();
+      state.diningRealtimeNeedsRequestReconcile = false;
+      state.diningRealtimeNeedsSessionRefresh = false;
+      state.diningRealtimeNeedsLayoutRefresh = false;
+      state.diningRealtimeNeedsPartyRefresh = false;
 
-    async function checkDiningSignal() {
-      if (state.diningSignalCheckInFlight) return;
-      state.diningSignalCheckInFlight = true;
+      const refreshes = [];
+      if (needsRequestReconcile) refreshes.push(reconcileDiningRequests());
+      else if (requestChanges.size) refreshes.push(refreshDiningRequestIds(requestChanges));
+      if (needsSessionRefresh) {
+        refreshes.push(fetchQrSessions().then((sessions) => {
+          state.qrSessions = sessions;
+          state.qrSessionLoadError = false;
+        }));
+      } else if (qrSessionIds.size) {
+        refreshes.push(refreshQrSessionIds(qrSessionIds));
+      }
+      if (needsLayoutRefresh) {
+        refreshes.push(fetchDiningTableLayouts().then((layouts) => {
+          state.tableLayouts = new Map(layouts.map((layout) => [layout.zone, layout]));
+          state.tableLayoutLoadError = false;
+        }));
+      } else if (layoutZones.size) {
+        refreshes.push(refreshDiningLayoutZones(layoutZones));
+      }
+      if (needsPartyRefresh) refreshes.push(refreshDiningPartySnapshot());
+
       try {
-        const signal = await fetchDiningSignal();
-        const nextRevision = signal?.revision == null ? null : String(signal.revision);
-        if (
-          state.diningSignalRevision !== null
-          && nextRevision !== null
-          && nextRevision !== state.diningSignalRevision
-        ) {
-          scheduleDiningRealtimeRefresh();
-        }
-        state.diningSignalRevision = nextRevision;
-        state.diningSignalLoadError = false;
-      } catch (error) {
-        if (!state.diningSignalLoadError) {
-          console.error("Dining signal fallback check failed", error);
-        }
-        state.diningSignalLoadError = true;
+        const results = await Promise.allSettled(refreshes);
+        results.filter((result) => result.status === "rejected").forEach((result) => {
+          console.error("Scoped dining refresh failed", result.reason);
+        });
+        renderDiningRequests();
       } finally {
-        state.diningSignalCheckInFlight = false;
+        state.diningRealtimeFlushInFlight = false;
+        if (hasPendingDiningRealtimeRefresh()) scheduleDiningRealtimeRefresh();
       }
     }
 
-    function stopDiningSignalFallbackPolling() {
-      if (state.diningSignalPollHandle) {
-        window.clearInterval(state.diningSignalPollHandle);
+    function queueDiningReconciliation() {
+      state.diningRealtimeNeedsRequestReconcile = true;
+      state.diningRealtimeNeedsSessionRefresh = true;
+      state.diningRealtimeNeedsLayoutRefresh = true;
+      state.diningRealtimeNeedsPartyRefresh = true;
+      scheduleDiningRealtimeRefresh();
+    }
+
+    function handleDiningRealtimeChange(message = {}) {
+      const change = message.payload || message;
+      const branch = ADMIN_SHEET_CONFIG.branchLabel.toLowerCase();
+      if (String(change.branch || "").toLowerCase() !== branch) return;
+      const entity = String(change.entity || "");
+      const operation = String(change.operation || "UPDATE").toUpperCase();
+
+      if (entity === DINING_REQUESTS_TABLE) {
+        const requestId = Number(change.id || change.request_id);
+        if (Number.isFinite(requestId)) state.diningRealtimePendingRequestChanges.set(requestId, operation);
+        else state.diningRealtimeNeedsRequestReconcile = true;
+      } else if (entity === DINING_QR_SESSIONS_TABLE) {
+        const sessionId = Number(change.id || change.qr_session_id);
+        if (Number.isFinite(sessionId)) state.diningRealtimePendingQrSessionIds.add(sessionId);
+        else state.diningRealtimeNeedsSessionRefresh = true;
+      } else if (entity === DINING_TABLE_LAYOUTS_TABLE) {
+        const zone = String(change.zone || "").trim();
+        if (zone) state.diningRealtimePendingLayoutZones.add(zone);
+        else state.diningRealtimeNeedsLayoutRefresh = true;
+      } else if ([
+        "dining_parties",
+        "dining_tables",
+        "dining_party_qrs",
+        "dining_party_tables",
+        "dining_guests"
+      ].includes(entity)) {
+        state.diningRealtimeNeedsPartyRefresh = true;
+      } else {
+        return;
       }
-      state.diningSignalPollHandle = null;
-      state.diningSignalPollMs = null;
-    }
-
-    function startDiningSignalFallbackPolling(intervalMs = DINING_SIGNAL_FALLBACK_MS, { immediate = true } = {}) {
-      if (
-        state.diningSignalPollHandle
-        && state.diningSignalPollMs === intervalMs
-      ) return;
-      stopDiningSignalFallbackPolling();
-      state.diningSignalPollMs = intervalMs;
-      if (immediate) checkDiningSignal();
-      state.diningSignalPollHandle = window.setInterval(
-        checkDiningSignal,
-        intervalMs
-      );
-      renderDiningRequests();
-    }
-
-    function handleDiningRealtimeSignal(payload) {
-      const nextRevision = payload?.payload?.revision == null
-        ? null
-        : String(payload.payload.revision);
-      if (nextRevision !== null) state.diningSignalRevision = nextRevision;
       scheduleDiningRealtimeRefresh();
     }
 
     function startDiningRealtime() {
-      startDiningSignalFallbackPolling();
-
+      if (state.diningRealtimeChannel) return;
       if (!window.supabase?.createClient) {
-        console.error("Supabase Realtime client did not load; using signal polling fallback.");
+        console.error("Supabase Realtime client did not load; using 5-minute recovery sync.");
         return;
       }
 
@@ -8438,26 +8545,20 @@
           .on(
             "broadcast",
             { event: "dining_changed" },
-            handleDiningRealtimeSignal
+            handleDiningRealtimeChange
           )
           .subscribe((status, error) => {
+            const previousStatus = state.diningRealtimeStatus;
             state.diningRealtimeStatus = status;
             if (status === "SUBSCRIBED") {
-              checkDiningSignal();
-              startDiningSignalFallbackPolling(
-                DINING_SIGNAL_CONNECTED_POLL_MS,
-                { immediate: false }
-              );
+              // Initial subscription and every reconnect reconcile against DB state.
+              if (previousStatus !== "SUBSCRIBED") queueDiningReconciliation();
               return;
             }
             if (error) console.error("Dining Realtime subscription failed", error);
-            if (["CHANNEL_ERROR", "TIMED_OUT", "CLOSED"].includes(status)) {
-              startDiningSignalFallbackPolling();
-            }
           });
       } catch (error) {
-        console.error("Dining Realtime setup failed; using signal polling fallback.", error);
-        startDiningSignalFallbackPolling();
+        console.error("Dining Realtime setup failed; using 5-minute recovery sync.", error);
       }
     }
 
@@ -8465,14 +8566,11 @@
       if (state.diningSafetyRefreshHandle) return;
       state.diningSafetyRefreshHandle = window.setInterval(() => {
         if (document.hidden) return;
-        if (Date.now() - state.lastDiningFullRefreshAt >= DINING_SAFETY_REFRESH_MS) {
-          refreshDiningRequests();
-        }
+        queueDiningReconciliation();
       }, DINING_SAFETY_REFRESH_MS);
     }
 
     function stopDiningRealtime() {
-      stopDiningSignalFallbackPolling();
       window.clearInterval(state.diningSafetyRefreshHandle);
       window.clearTimeout(state.diningRealtimeRefreshTimer);
       state.diningSafetyRefreshHandle = null;
@@ -8482,6 +8580,7 @@
       }
       state.diningRealtimeChannel = null;
       state.diningRealtimeClient = null;
+      state.diningRealtimeStatus = "DISCONNECTED";
     }
 
     async function updateDiningRequestStatus(requestId, nextStatus) {
@@ -9767,7 +9866,7 @@
     }
 
     function bootstrapAdmin() {
-      Promise.all([
+      return Promise.all([
         fetchReservations(),
         fetchTableOptions().catch((error) => {
           console.error("Table options load failed", error);
@@ -9803,7 +9902,6 @@
           state.tableLayouts = new Map(tableLayouts.map((layout) => [layout.zone, layout]));
           state.partySnapshot = partySnapshot;
           state.partyQrPoolAvailable = partySnapshot.qrPoolAvailable;
-          state.lastDiningFullRefreshAt = Date.now();
           if (!state.partyLoadError) state.partyArchitectureAvailable = true;
           if (!state.requestLoadError) state.requestsLoadedAt = new Date().toISOString();
           syncReservations(reservations);
@@ -10236,10 +10334,7 @@
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) return;
       performAutoRefresh();
-      checkDiningSignal();
-      if (Date.now() - state.lastDiningFullRefreshAt >= DINING_SAFETY_REFRESH_MS) {
-        refreshDiningRequests();
-      }
+      queueDiningReconciliation();
     });
     window.addEventListener("beforeunload", () => {
       window.clearInterval(state.reservationRefreshHandle);
@@ -10247,9 +10342,10 @@
     });
 
     syncUnconfirmedRequestAlert();
-    startDiningRealtime();
-    startDiningSafetyRefresh();
-    bootstrapAdmin();
+    bootstrapAdmin().finally(() => {
+      startDiningRealtime();
+      startDiningSafetyRefresh();
+    });
   </script>
   <script>
     (() => {
