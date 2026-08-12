@@ -255,6 +255,46 @@
       box-shadow: inset 0 1px 0 rgba(255, 248, 236, 0.15);
     }
 
+    body:not(.has-profile) .lookup-card {
+      border-color: rgba(239, 197, 113, 0.48);
+      background: linear-gradient(180deg, rgba(255, 249, 242, 0.16), rgba(255, 249, 242, 0.09));
+      box-shadow:
+        0 0 0 4px rgba(224, 177, 95, 0.08),
+        0 22px 44px rgba(8, 4, 3, 0.24),
+        inset 0 1px 0 rgba(255, 248, 236, 0.2);
+    }
+
+    .lookup-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .lookup-required {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 30px;
+      padding: 0 11px;
+      border: 1px solid rgba(255, 222, 166, 0.26);
+      border-radius: 999px;
+      background: rgba(224, 177, 95, 0.16);
+      color: #ffe7b7;
+      font-size: 0.72rem;
+      font-weight: 900;
+      white-space: nowrap;
+    }
+
+    .lookup-required::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #efc571;
+      box-shadow: 0 0 10px rgba(239, 197, 113, 0.72);
+    }
+
     .lookup-label {
       margin: 0;
       color: rgba(255, 243, 231, 0.76);
@@ -272,9 +312,14 @@
 
     .lookup-copy {
       margin: 0;
-      color: rgba(255, 243, 231, 0.72);
+      color: rgba(255, 243, 231, 0.84);
       font-size: 0.92rem;
       line-height: 1.65;
+    }
+
+    .lookup-copy strong {
+      color: #ffe0a4;
+      font-weight: 900;
     }
 
     .lookup-row {
@@ -314,16 +359,22 @@
     }
 
     .lookup-request {
-      align-self: flex-start;
+      width: 100%;
       min-height: 46px;
       padding: 0 18px;
-      border: 1px solid rgba(255, 229, 194, 0.24);
+      border: 1px solid rgba(255, 229, 194, 0.34);
       border-radius: 16px;
-      background: rgba(255, 248, 238, 0.12);
+      background: rgba(255, 248, 238, 0.16);
       color: #fff7ef;
       font-size: 0.9rem;
       font-weight: 800;
       box-shadow: inset 0 1px 0 rgba(255, 248, 236, 0.12);
+    }
+
+    .lookup-request:hover,
+    .lookup-request:focus-visible {
+      border-color: rgba(255, 229, 194, 0.58);
+      background: rgba(255, 248, 238, 0.22);
     }
 
     .lookup-change {
@@ -358,7 +409,9 @@
     }
 
     body.has-profile:not(.is-reference-open) .lookup-label,
+    body.has-profile:not(.is-reference-open) .lookup-heading,
     body.has-profile:not(.is-reference-open) .lookup-title,
+    body.has-profile:not(.is-reference-open) .lookup-copy,
     body.has-profile:not(.is-reference-open) .lookup-row,
     body.has-profile:not(.is-reference-open) .lookup-request {
       display: none;
@@ -507,6 +560,117 @@
       color: var(--muted);
       font-size: 0.82rem;
       font-weight: 800;
+    }
+
+    .access-guide-dialog {
+      width: min(100%, 480px);
+      padding: 22px;
+    }
+
+    .access-guide-badge {
+      display: inline-flex;
+      align-items: center;
+      min-height: 30px;
+      margin-bottom: 12px;
+      padding: 0 11px;
+      border-radius: 999px;
+      background: rgba(143, 36, 56, 0.1);
+      color: var(--accent);
+      font-size: 0.72rem;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .access-guide-title {
+      margin: 0;
+      color: #211310;
+      font-size: clamp(1.55rem, 6vw, 2rem);
+      font-weight: 900;
+      letter-spacing: -0.05em;
+      line-height: 1.2;
+    }
+
+    .access-guide-copy {
+      margin: 10px 0 18px;
+      color: #72584f;
+      font-size: 0.94rem;
+      font-weight: 700;
+      line-height: 1.65;
+    }
+
+    .access-guide-options {
+      display: grid;
+      gap: 10px;
+    }
+
+    .access-guide-option {
+      display: grid;
+      grid-template-columns: 34px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      min-height: 74px;
+      padding: 12px;
+      border: 1px solid rgba(113, 67, 50, 0.14);
+      border-radius: 18px;
+      background: rgba(255, 252, 248, 0.82);
+      color: var(--text);
+      text-align: left;
+    }
+
+    .access-guide-option.primary {
+      border-color: rgba(143, 36, 56, 0.24);
+      background: linear-gradient(135deg, rgba(143, 36, 56, 0.1), rgba(224, 177, 95, 0.12));
+    }
+
+    .access-guide-number {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: #efe1d3;
+      color: var(--accent-strong);
+      font-size: 0.84rem;
+      font-weight: 900;
+    }
+
+    .access-guide-option.primary .access-guide-number {
+      background: var(--accent);
+      color: #fffaf2;
+    }
+
+    .access-guide-option strong,
+    .access-guide-option small {
+      display: block;
+    }
+
+    .access-guide-option strong {
+      font-size: 0.94rem;
+      font-weight: 900;
+    }
+
+    .access-guide-option small {
+      margin-top: 3px;
+      color: var(--muted);
+      font-size: 0.74rem;
+      font-weight: 700;
+      line-height: 1.45;
+    }
+
+    .access-guide-arrow {
+      color: var(--accent);
+      font-size: 1.2rem;
+      font-weight: 900;
+    }
+
+    .access-guide-option:hover,
+    .access-guide-option:focus-visible {
+      border-color: rgba(143, 36, 56, 0.42);
+      box-shadow: 0 0 0 4px rgba(143, 36, 56, 0.08);
+      outline: none;
     }
 
     .stage {
@@ -1827,6 +1991,10 @@
         width: 100%;
       }
 
+      .lookup-heading {
+        align-items: flex-start;
+      }
+
       body.has-profile:not(.is-reference-open) .lookup-card {
         min-height: 0;
         padding: 7px 8px;
@@ -1844,6 +2012,15 @@
       .request-dialog {
         max-height: calc(100dvh - 20px);
         border-radius: 24px;
+      }
+
+      .access-guide-dialog {
+        padding: 18px;
+      }
+
+      .access-guide-option {
+        grid-template-columns: 32px minmax(0, 1fr) auto;
+        padding: 11px;
       }
 
       .app-frame {
@@ -2125,13 +2302,17 @@
       </div>
 
       <form class="lookup-card" id="lookupForm">
-        <p class="lookup-label">Staff Access</p>
-        <h3 class="lookup-title">Reference Code</h3>
+        <div class="lookup-heading">
+          <p class="lookup-label">Staff Access</p>
+          <span class="lookup-required">로그인 필요</span>
+        </div>
+        <h3 class="lookup-title">Reference Code로 로그인</h3>
+        <p class="lookup-copy"><strong>직원 코드를 입력해 로그인하세요.</strong><br />코드가 아직 없다면 아래에서 추가 요청을 보내주세요.</p>
         <div class="lookup-row">
           <input id="staffIdInput" name="staffId" type="text" autocomplete="off" placeholder="Reference code" />
-          <button class="lookup-button" type="submit">열기</button>
+          <button class="lookup-button" type="submit">로그인</button>
         </div>
-        <button class="lookup-request" id="requestAccessButton" type="button">추가 요청</button>
+        <button class="lookup-request" id="requestAccessButton" type="button">Reference Code가 없나요? · 추가 요청 보내기</button>
         <p class="lookup-status" id="lookupStatus">Loading...</p>
         <button class="lookup-change" id="changeReferenceButton" type="button" aria-expanded="false">코드 변경</button>
       </form>
@@ -2343,6 +2524,37 @@
       </nav>
     </section>
   </main>
+
+  <div class="request-modal" id="accessGuideModal" hidden aria-hidden="true">
+    <div class="request-dialog access-guide-dialog" role="dialog" aria-modal="true" aria-labelledby="accessGuideTitle" aria-describedby="accessGuideCopy">
+      <div class="request-head">
+        <div>
+          <span class="access-guide-badge">Noble Staff Access</span>
+          <h3 class="access-guide-title" id="accessGuideTitle">먼저 로그인이 필요해요</h3>
+        </div>
+        <button class="request-close" id="accessGuideCloseButton" type="button" aria-label="로그인 안내 닫기">×</button>
+      </div>
+      <p class="access-guide-copy" id="accessGuideCopy">Noble은 직원 전용 페이지입니다. 아래에서 본인에게 맞는 방법을 선택해 주세요.</p>
+      <div class="access-guide-options">
+        <button class="access-guide-option primary" id="accessGuideLoginButton" type="button">
+          <span class="access-guide-number">1</span>
+          <span>
+            <strong>Reference Code가 있어요</strong>
+            <small>직원 코드를 입력하고 바로 로그인합니다.</small>
+          </span>
+          <span class="access-guide-arrow" aria-hidden="true">→</span>
+        </button>
+        <button class="access-guide-option" id="accessGuideRequestButton" type="button">
+          <span class="access-guide-number">2</span>
+          <span>
+            <strong>Reference Code가 없어요</strong>
+            <small>본인 정보를 보내 관리자에게 등록을 요청합니다.</small>
+          </span>
+          <span class="access-guide-arrow" aria-hidden="true">→</span>
+        </button>
+      </div>
+    </div>
+  </div>
 
   <div class="request-modal" id="requestModal" hidden aria-hidden="true">
     <div class="request-dialog" role="dialog" aria-modal="true" aria-labelledby="requestModalTitle">
@@ -2566,6 +2778,10 @@
           "lookupStatus",
           "changeReferenceButton",
           "requestAccessButton",
+          "accessGuideModal",
+          "accessGuideCloseButton",
+          "accessGuideLoginButton",
+          "accessGuideRequestButton",
           "requestModal",
           "requestCloseButton",
           "requestForm",
@@ -3263,6 +3479,25 @@
         } catch (error) {
           // Local storage can be unavailable.
         }
+      }
+
+      function openAccessGuideModal() {
+        refs.accessGuideModal.hidden = false;
+        refs.accessGuideModal.setAttribute("aria-hidden", "false");
+        document.body.classList.add("modal-open");
+        window.setTimeout(() => refs.accessGuideLoginButton.focus(), 0);
+      }
+
+      function closeAccessGuideModal() {
+        refs.accessGuideModal.hidden = true;
+        refs.accessGuideModal.setAttribute("aria-hidden", "true");
+        document.body.classList.remove("modal-open");
+      }
+
+      function showAccessGuideForFirstEntry() {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("id") || getSavedRefCode()) return;
+        openAccessGuideModal();
       }
 
       function openRequestModal() {
@@ -4251,10 +4486,12 @@
           }
 
           renderAll();
+          showAccessGuideForFirstEntry();
         } catch (error) {
           console.error(error);
           state.loaded = false;
           resetProfileState("Could not load the sheet.");
+          showAccessGuideForFirstEntry();
         }
       }
 
@@ -4489,6 +4726,23 @@
 
         refs.requestAccessButton.addEventListener("click", openRequestModal);
 
+        refs.accessGuideCloseButton.addEventListener("click", closeAccessGuideModal);
+
+        refs.accessGuideLoginButton.addEventListener("click", () => {
+          closeAccessGuideModal();
+          refs.lookupForm.scrollIntoView({ behavior: "smooth", block: "center" });
+          window.setTimeout(() => refs.staffIdInput.focus(), 250);
+        });
+
+        refs.accessGuideRequestButton.addEventListener("click", () => {
+          closeAccessGuideModal();
+          openRequestModal();
+        });
+
+        refs.accessGuideModal.addEventListener("click", (event) => {
+          if (event.target === refs.accessGuideModal) closeAccessGuideModal();
+        });
+
         refs.requestCloseButton.addEventListener("click", closeRequestModal);
 
         refs.requestModal.addEventListener("click", (event) => {
@@ -4531,6 +4785,7 @@
 
         document.addEventListener("keydown", (event) => {
           if (event.key !== "Escape") return;
+          if (!refs.accessGuideModal.hidden) closeAccessGuideModal();
           if (!refs.requestModal.hidden) closeRequestModal();
           if (!refs.dateDetailModal.hidden) closeDateDetailModal();
           if (!refs.scheduleNoteModal.hidden) closeScheduleNoteModal();
