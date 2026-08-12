@@ -264,62 +264,12 @@
         inset 0 1px 0 rgba(255, 248, 236, 0.2);
     }
 
-    .lookup-heading {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-
-    .lookup-required {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      min-height: 30px;
-      padding: 0 11px;
-      border: 1px solid rgba(255, 222, 166, 0.26);
-      border-radius: 999px;
-      background: rgba(224, 177, 95, 0.16);
-      color: #ffe7b7;
-      font-size: 0.72rem;
-      font-weight: 900;
-      white-space: nowrap;
-    }
-
-    .lookup-required::before {
-      content: "";
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: #efc571;
-      box-shadow: 0 0 10px rgba(239, 197, 113, 0.72);
-    }
-
-    .lookup-label {
-      margin: 0;
-      color: rgba(255, 243, 231, 0.76);
-      font-size: 0.9rem;
-      font-weight: 800;
-    }
-
     .lookup-title {
       margin: 0;
       color: #fff7ef;
       font-size: 1.65rem;
       font-weight: 800;
       letter-spacing: -0.03em;
-    }
-
-    .lookup-copy {
-      margin: 0;
-      color: rgba(255, 243, 231, 0.84);
-      font-size: 0.92rem;
-      line-height: 1.65;
-    }
-
-    .lookup-copy strong {
-      color: #ffe0a4;
-      font-weight: 900;
     }
 
     .lookup-row {
@@ -408,10 +358,7 @@
       gap: 8px;
     }
 
-    body.has-profile:not(.is-reference-open) .lookup-label,
-    body.has-profile:not(.is-reference-open) .lookup-heading,
     body.has-profile:not(.is-reference-open) .lookup-title,
-    body.has-profile:not(.is-reference-open) .lookup-copy,
     body.has-profile:not(.is-reference-open) .lookup-row,
     body.has-profile:not(.is-reference-open) .lookup-request {
       display: none;
@@ -563,40 +510,23 @@
     }
 
     .access-guide-dialog {
+      position: relative;
       width: min(100%, 480px);
-      padding: 22px;
-    }
-
-    .access-guide-badge {
-      display: inline-flex;
-      align-items: center;
-      min-height: 30px;
-      margin-bottom: 12px;
-      padding: 0 11px;
-      border-radius: 999px;
-      background: rgba(143, 36, 56, 0.1);
-      color: var(--accent);
-      font-size: 0.72rem;
-      font-weight: 900;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-    }
-
-    .access-guide-title {
-      margin: 0;
-      color: #211310;
-      font-size: clamp(1.55rem, 6vw, 2rem);
-      font-weight: 900;
-      letter-spacing: -0.05em;
-      line-height: 1.2;
+      padding: 26px 22px 22px;
     }
 
     .access-guide-copy {
-      margin: 10px 0 18px;
+      margin: 0 42px 8px 0;
       color: #72584f;
       font-size: 0.94rem;
       font-weight: 700;
       line-height: 1.65;
+    }
+
+    .access-guide-close {
+      position: absolute;
+      top: 14px;
+      right: 14px;
     }
 
     .access-guide-options {
@@ -677,7 +607,7 @@
       display: flex;
       align-items: flex-start;
       gap: 8px;
-      margin: 14px 2px 0;
+      margin: 0 42px 18px 0;
       color: #72584f;
       font-size: 0.76rem;
       font-weight: 700;
@@ -2010,10 +1940,6 @@
         width: 100%;
       }
 
-      .lookup-heading {
-        align-items: flex-start;
-      }
-
       body.has-profile:not(.is-reference-open) .lookup-card {
         min-height: 0;
         padding: 7px 8px;
@@ -2325,12 +2251,7 @@
       </div>
 
       <form class="lookup-card" id="lookupForm">
-        <div class="lookup-heading">
-          <p class="lookup-label">Staff Access</p>
-          <span class="lookup-required">로그인 필요</span>
-        </div>
-        <h3 class="lookup-title">Reference Code 로그인</h3>
-        <p class="lookup-copy"><strong>코드가 있으면 로그인하세요.</strong><br />없다면 추가 요청을 보내주세요.</p>
+        <h3 class="lookup-title">Reference Code</h3>
         <div class="lookup-row">
           <input id="staffIdInput" name="staffId" type="text" autocomplete="off" placeholder="Reference code" />
           <button class="lookup-button" type="submit">로그인</button>
@@ -2549,15 +2470,10 @@
   </main>
 
   <div class="request-modal" id="accessGuideModal" hidden aria-hidden="true">
-    <div class="request-dialog access-guide-dialog" role="dialog" aria-modal="true" aria-labelledby="accessGuideTitle" aria-describedby="accessGuideCopy">
-      <div class="request-head">
-        <div>
-          <span class="access-guide-badge">Noble Staff Access</span>
-          <h3 class="access-guide-title" id="accessGuideTitle">로그인이 필요해요</h3>
-        </div>
-        <button class="request-close" id="accessGuideCloseButton" type="button" aria-label="로그인 안내 닫기">×</button>
-      </div>
+    <div class="request-dialog access-guide-dialog" role="dialog" aria-modal="true" aria-label="Noble staff access" aria-describedby="accessGuideCopy">
+      <button class="request-close access-guide-close" id="accessGuideCloseButton" type="button" aria-label="로그인 안내 닫기">×</button>
       <p class="access-guide-copy" id="accessGuideCopy">코드가 있으면 로그인하고, 없다면 추가 요청을 보내주세요.</p>
+      <p class="access-guide-tip"><strong>TIP</strong><span>Chrome 등 일반 브라우저에서 열면 다음 방문에도 로그인 정보가 유지됩니다.</span></p>
       <div class="access-guide-options">
         <button class="access-guide-option primary" id="accessGuideLoginButton" type="button">
           <span class="access-guide-number">1</span>
@@ -2576,7 +2492,6 @@
           <span class="access-guide-arrow" aria-hidden="true">→</span>
         </button>
       </div>
-      <p class="access-guide-tip"><strong>TIP</strong><span>Chrome 등 일반 브라우저에서 열면 다음 방문에도 로그인 정보가 유지됩니다.</span></p>
     </div>
   </div>
 
