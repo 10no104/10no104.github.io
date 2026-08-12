@@ -138,6 +138,43 @@
       appearance: none;
     }
 
+    .staff-auth-gate {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: linear-gradient(135deg, #17100d, #4b1822);
+    }
+
+    .staff-auth-gate[hidden] { display: none; }
+
+    .staff-auth-card {
+      width: min(420px, 100%);
+      padding: 28px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 22px;
+      background: rgba(24, 15, 12, 0.94);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.34);
+    }
+
+    .staff-auth-card h1 { margin: 0 0 6px; color: #fff; font-size: 1.55rem; }
+    .staff-auth-card p { margin: 0 0 18px; color: rgba(255, 255, 255, 0.7); }
+    .staff-auth-card label { display: grid; gap: 6px; margin-top: 12px; color: #f4e7d7; font-weight: 800; }
+    .staff-auth-card input {
+      width: 100%;
+      min-height: 46px;
+      padding: 0 13px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      font: inherit;
+    }
+    .staff-auth-card button { width: 100%; min-height: 46px; margin-top: 18px; }
+    .staff-auth-status { min-height: 1.4em; margin: 12px 0 0 !important; color: #ffd6d6 !important; font-size: 0.84rem; }
+
     .shift-start-gate[hidden] {
       display: none;
     }
@@ -5090,6 +5127,16 @@
   </style>
 </head>
 <body>
+  <section class="staff-auth-gate" id="staffAuthGate" aria-label="Staff sign in">
+    <form class="staff-auth-card" id="staffAuthForm">
+      <h1>Staff sign in</h1>
+      <p>Use the EHWA administrator account to open Queen.</p>
+      <label>Email<input id="staffAuthEmail" type="email" autocomplete="username" required /></label>
+      <label>Password<input id="staffAuthPassword" type="password" autocomplete="current-password" required /></label>
+      <button class="pill-btn primary" type="submit">Sign in</button>
+      <p class="staff-auth-status" id="staffAuthStatus" role="alert"></p>
+    </form>
+  </section>
   <button class="shift-start-gate" id="shiftStartGate" type="button" aria-label="Start shift and enable alerts">
     <strong>START SHIFT</strong>
     <span id="shiftStartMessage">Tap anywhere to enable order and reservation alerts</span>
@@ -5582,6 +5629,96 @@
     const AUTO_REMOVE_MUTATION_SPACING_MS = 200;
     let orderAlarmAudioContext = null;
     let orderAlarmIntervalHandle = null;
+    let staffSupabaseClient = null;
+    let staffSession = null;
+    let staffAppStarted = false;
+
+    function getStaffSupabaseClient() {
+      if (staffSupabaseClient) return staffSupabaseClient;
+      if (!window.supabase?.createClient) throw new Error("Supabase client did not load");
+      staffSupabaseClient = window.supabase.createClient(
+        SUPABASE_CONFIG.url,
+        SUPABASE_CONFIG.anonKey,
+        {
+          auth: {
+            storageKey: "ehwa_staff_supabase_auth",
+            persistSession: true,
+            autoRefreshToken: true,
+            detectSessionInUrl: false
+          }
+        }
+      );
+      staffSupabaseClient.auth.onAuthStateChange((_event, session) => {
+        staffSession = session;
+      });
+      return staffSupabaseClient;
+    }
+
+    async function verifyDiningAdmin(session) {
+      if (!session?.access_token) return false;
+      const response = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/rpc/is_dining_admin`, {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_CONFIG.anonKey,
+          Authorization: `Bearer ${session.access_token}`,
+          "Content-Type": "application/json"
+        },
+        body: "{}"
+      });
+      return response.ok && (await response.json()) === true;
+    }
+
+    async function requireStaffSession() {
+      const client = getStaffSupabaseClient();
+      const { data, error } = await client.auth.getSession();
+      if (error) throw error;
+      staffSession = data.session;
+      if (!staffSession?.access_token || !(await verifyDiningAdmin(staffSession))) {
+        throw new Error("Dining administrator access is required");
+      }
+      return staffSession;
+    }
+
+    async function getStaffApiHeaders({ json = false } = {}) {
+      const session = await requireStaffSession();
+      return {
+        apikey: SUPABASE_CONFIG.anonKey,
+        Authorization: `Bearer ${session.access_token}`,
+        ...(json ? { "Content-Type": "application/json" } : {})
+      };
+    }
+
+    async function startAuthorizedAdmin() {
+      if (staffAppStarted) return;
+      staffAppStarted = true;
+      document.getElementById("staffAuthGate").hidden = true;
+      state.reservationRefreshHandle = window.setInterval(
+        performAutoRefresh,
+        RESERVATION_REFRESH_MS
+      );
+      await bootstrapAdmin();
+      await startDiningRealtime();
+      startDiningSafetyRefresh();
+    }
+
+    async function initializeStaffAuth() {
+      const status = document.getElementById("staffAuthStatus");
+      try {
+        const client = getStaffSupabaseClient();
+        const { data, error } = await client.auth.getSession();
+        if (error) throw error;
+        staffSession = data.session;
+        if (staffSession && await verifyDiningAdmin(staffSession)) {
+          await startAuthorizedAdmin();
+          return;
+        }
+        if (staffSession) await client.auth.signOut();
+      } catch (error) {
+        console.error("Staff session check failed", error);
+        status.textContent = "Could not verify the staff session.";
+      }
+      document.getElementById("staffAuthGate").hidden = false;
+    }
 
     function getDeviceDateValue(value = new Date()) {
       const date = value instanceof Date ? value : new Date(value);
@@ -6284,14 +6421,6 @@
       return `${Math.floor(elapsedHours / 24)}d ago`;
     }
 
-    function getActiveQrSession(qrNumber) {
-      return state.qrSessions.find((session) => (
-        session.qr_number === qrNumber
-        && session.status === "active"
-        && session.table_code
-      )) || null;
-    }
-
     function getActiveTableSession(tableCode) {
       const normalizedTable = String(tableCode || "").trim().toLowerCase();
       return state.qrSessions.find((session) => (
@@ -6349,23 +6478,6 @@
       if (normalizedTable.startsWith("2")) return "second";
       if (normalizedTable.startsWith("P")) return "patio";
       return "first";
-    }
-
-    function findDiningTableMapZone(tableCode) {
-      const normalizedTable = String(tableCode || "").trim().toLowerCase();
-      for (const [zone, layout] of state.tableLayouts.entries()) {
-        if (layout.items.some((item) => (
-          item.type === "table"
-          && String(item.tableCode || "").trim().toLowerCase() === normalizedTable
-        ))) {
-          return zone;
-        }
-      }
-      return getDiningTableMapZone(tableCode);
-    }
-
-    function getDiningTableMapLayout(zone = state.activeTableMapZone) {
-      return state.tableLayouts.get(zone) || null;
     }
 
     function formatDiningQrList(partyQrs) {
@@ -7291,23 +7403,10 @@
       let succeeded = false;
 
       try {
-        const { url, anonKey } = SUPABASE_CONFIG;
-        const endpoint = `${url}/rest/v1/rpc/reset_dining_qr_session`;
-        const response = await fetch(endpoint, {
-          method: "POST",
-          headers: {
-            apikey: anonKey,
-            Authorization: `Bearer ${anonKey}`,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
-            p_qr_number: qrNumber
-          })
+        await callQueenDiningRpc("reset_dining_qr_session", {
+          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+          p_qr_number: qrNumber
         });
-        if (!response.ok) {
-          throw new Error(`Session end failed (${response.status}): ${await response.text()}`);
-        }
 
         const sessions = await fetchQrSessions();
         state.qrSessions = sessions;
@@ -7324,14 +7423,10 @@
     }
 
     async function callQueenDiningRpc(functionName, payload) {
-      const { url, anonKey } = SUPABASE_CONFIG;
+      const { url } = SUPABASE_CONFIG;
       const response = await fetch(`${url}/rest/v1/rpc/${functionName}`, {
         method: "POST",
-        headers: {
-          apikey: anonKey,
-          Authorization: `Bearer ${anonKey}`,
-          "Content-Type": "application/json"
-        },
+        headers: await getStaffApiHeaders({ json: true }),
         body: JSON.stringify(payload)
       });
       const responseText = await response.text();
@@ -8139,59 +8234,24 @@
     }
 
     async function fetchDiningRequests({ ids = [], limit = 1000 } = {}) {
-      const { url, anonKey } = SUPABASE_CONFIG;
-      if (!url || !anonKey) throw new Error("Missing Supabase configuration");
       const requestIds = [...new Set(ids.map(Number).filter(Number.isFinite))];
-      const endpoint = new URL(`${url}/rest/v1/${DINING_REQUESTS_TABLE}`);
-      endpoint.searchParams.set("select", "id,branch,table_code,qr_number,qr_session_id,party_id,guest_id,table_id,added_by,guest_count,kind,request_type,status,source,note,items,item_count,subtotal,tax,total,created_at,updated_at");
-      endpoint.searchParams.set("branch", `eq.${ADMIN_SHEET_CONFIG.branchLabel.toLowerCase()}`);
-      if (requestIds.length) endpoint.searchParams.set("id", `in.(${requestIds.join(",")})`);
-      endpoint.searchParams.set("order", "created_at.desc");
-      endpoint.searchParams.set("limit", String(Math.max(requestIds.length, limit)));
-      const headers = {
-        apikey: anonKey,
-        Authorization: `Bearer ${anonKey}`
-      };
-      let response = await fetch(endpoint.toString(), {
-        headers
+      const rows = await callQueenDiningRpc("get_dining_admin_requests", {
+        p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+        p_request_ids: requestIds.length ? requestIds : null,
+        p_index_only: false,
+        p_limit: Math.max(requestIds.length, limit)
       });
-      if (!response.ok) {
-        const responseText = await response.text();
-        const isLegacySchema = response.status === 400 && /qr_number|qr_session_id|party_id|guest_id|table_id|added_by/i.test(responseText);
-        if (!isLegacySchema) {
-          throw new Error(`Request queue failed (${response.status}): ${responseText}`);
-        }
-        endpoint.searchParams.set("select", "id,branch,table_code,guest_count,kind,request_type,status,source,note,items,item_count,subtotal,tax,total,created_at,updated_at");
-        response = await fetch(endpoint.toString(), {
-          headers
-        });
-      }
-      if (!response.ok) {
-        throw new Error(`Request queue failed (${response.status}): ${await response.text()}`);
-      }
-      return (await response.json()).map(normalizeDiningRequest);
+      return (Array.isArray(rows) ? rows : []).map(normalizeDiningRequest);
     }
 
     async function fetchQrSessions({ ids = [] } = {}) {
-      const { url, anonKey } = SUPABASE_CONFIG;
-      if (!url || !anonKey) throw new Error("Missing Supabase configuration");
       const sessionIds = [...new Set(ids.map(Number).filter(Number.isFinite))];
-      const endpoint = new URL(`${url}/rest/v1/${DINING_QR_SESSIONS_TABLE}`);
-      endpoint.searchParams.set("select", "id,branch,qr_number,table_code,status,started_at,ended_at,ended_reason,created_at,updated_at");
-      endpoint.searchParams.set("branch", `eq.${ADMIN_SHEET_CONFIG.branchLabel.toLowerCase()}`);
-      if (sessionIds.length) endpoint.searchParams.set("id", `in.(${sessionIds.join(",")})`);
-      endpoint.searchParams.set("order", "started_at.desc");
-      endpoint.searchParams.set("limit", String(Math.max(200, sessionIds.length)));
-      const response = await fetch(endpoint.toString(), {
-        headers: {
-          apikey: anonKey,
-          Authorization: `Bearer ${anonKey}`
-        }
+      const rows = await callQueenDiningRpc("get_dining_admin_qr_sessions", {
+        p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+        p_session_ids: sessionIds.length ? sessionIds : null,
+        p_limit: Math.max(200, sessionIds.length)
       });
-      if (!response.ok) {
-        throw new Error(`QR sessions failed (${response.status}): ${await response.text()}`);
-      }
-      return (await response.json()).map(normalizeQrSession);
+      return (Array.isArray(rows) ? rows : []).map(normalizeQrSession);
     }
 
     async function fetchDiningTableLayouts({ zones = [] } = {}) {
@@ -8204,10 +8264,7 @@
       if (layoutZones.length) endpoint.searchParams.set("zone", `in.(${layoutZones.join(",")})`);
       endpoint.searchParams.set("order", "zone.asc");
       const response = await fetch(endpoint.toString(), {
-        headers: {
-          apikey: anonKey,
-          Authorization: `Bearer ${anonKey}`
-        }
+        headers: await getStaffApiHeaders()
       });
       if (!response.ok) {
         throw new Error(`Table layouts failed (${response.status}): ${await response.text()}`);
@@ -8216,54 +8273,24 @@
     }
 
     async function fetchDiningAdminSnapshot() {
-      const { url, anonKey } = SUPABASE_CONFIG;
-      if (!url || !anonKey) throw new Error("Missing Supabase configuration");
-      const requestOptions = {
-        method: "POST",
-        headers: {
-          apikey: anonKey,
-          Authorization: `Bearer ${anonKey}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase()
-        })
-      };
-      const [response, partyQrResponse] = await Promise.all([
-        fetch(`${url}/rest/v1/rpc/get_dining_admin_snapshot`, requestOptions),
-        fetch(`${url}/rest/v1/rpc/get_active_dining_party_qrs`, requestOptions)
+      const payloadArgs = { p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase() };
+      const [payload, partyQrs] = await Promise.all([
+        callQueenDiningRpc("get_dining_admin_snapshot", payloadArgs),
+        callQueenDiningRpc("get_active_dining_party_qrs", payloadArgs)
       ]);
-      if (!response.ok) {
-        const error = new Error(`Party snapshot failed (${response.status}): ${await response.text()}`);
-        error.status = response.status;
-        throw error;
-      }
-      const payload = await response.json();
-      if (partyQrResponse.ok) {
-        payload.party_qrs = await partyQrResponse.json();
-        payload.qr_pool_available = true;
-      } else {
-        payload.party_qrs = [];
-        payload.qr_pool_available = false;
-      }
+      payload.party_qrs = Array.isArray(partyQrs) ? partyQrs : [];
+      payload.qr_pool_available = true;
       return normalizeDiningPartySnapshot(payload);
     }
 
     async function fetchDiningRequestIndex() {
-      const { url, anonKey } = SUPABASE_CONFIG;
-      if (!url || !anonKey) throw new Error("Missing Supabase configuration");
-      const endpoint = new URL(`${url}/rest/v1/${DINING_REQUESTS_TABLE}`);
-      endpoint.searchParams.set("select", "id,updated_at");
-      endpoint.searchParams.set("branch", `eq.${ADMIN_SHEET_CONFIG.branchLabel.toLowerCase()}`);
-      endpoint.searchParams.set("order", "created_at.desc");
-      endpoint.searchParams.set("limit", "1000");
-      const response = await fetch(endpoint.toString(), {
-        headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` }
+      const rows = await callQueenDiningRpc("get_dining_admin_requests", {
+        p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+        p_request_ids: null,
+        p_index_only: true,
+        p_limit: 1000
       });
-      if (!response.ok) {
-        throw new Error(`Request reconciliation failed (${response.status}): ${await response.text()}`);
-      }
-      return await response.json();
+      return Array.isArray(rows) ? rows : [];
     }
 
     function mergeDiningRequestRows(rows, { replaceIds = [] } = {}) {
@@ -8515,7 +8542,7 @@
       scheduleDiningRealtimeRefresh();
     }
 
-    function startDiningRealtime() {
+    async function startDiningRealtime() {
       if (state.diningRealtimeChannel) return;
       if (!window.supabase?.createClient) {
         console.error("Supabase Realtime client did not load; using 5-minute recovery sync.");
@@ -8524,22 +8551,14 @@
 
       try {
         const branch = ADMIN_SHEET_CONFIG.branchLabel.toLowerCase();
-        state.diningRealtimeClient = window.supabase.createClient(
-          SUPABASE_CONFIG.url,
-          SUPABASE_CONFIG.anonKey,
-          {
-            auth: {
-              persistSession: false,
-              autoRefreshToken: false,
-              detectSessionInUrl: false
-            }
-          }
-        );
+        const session = await requireStaffSession();
+        state.diningRealtimeClient = getStaffSupabaseClient();
+        await state.diningRealtimeClient.realtime.setAuth(session.access_token);
         state.diningRealtimeChannel = state.diningRealtimeClient
           .channel(`dining:${branch}`, {
             config: {
               broadcast: { self: false },
-              private: false
+              private: true
             }
           })
           .on(
@@ -8596,22 +8615,11 @@
       let didUpdate = false;
 
       try {
-        const { url, anonKey } = SUPABASE_CONFIG;
-        const endpoint = new URL(`${url}/rest/v1/${DINING_REQUESTS_TABLE}`);
-        endpoint.searchParams.set("id", `eq.${numericId}`);
-        const response = await fetch(endpoint.toString(), {
-          method: "PATCH",
-          headers: {
-            apikey: anonKey,
-            Authorization: `Bearer ${anonKey}`,
-            "Content-Type": "application/json",
-            Prefer: "return=minimal"
-          },
-          body: JSON.stringify({ status: nextStatus })
+        await callQueenDiningRpc("update_dining_request_status", {
+          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+          p_request_id: numericId,
+          p_status: nextStatus
         });
-        if (!response.ok) {
-          throw new Error(`Status update failed (${response.status}): ${await response.text()}`);
-        }
         const request = state.diningRequests.find((item) => item.id === numericId);
         if (request) request.status = nextStatus;
         didUpdate = true;
@@ -9111,7 +9119,13 @@
       form.target = "adminMutationFrame";
       form.style.display = "none";
 
-      Object.entries(fields).forEach(([key, value]) => {
+      const securedFields = {
+        ...fields,
+        ...(String(fields.action || "").toLowerCase() === "create"
+          ? {}
+          : { accessToken: staffSession?.access_token || "" })
+      };
+      Object.entries(securedFields).forEach(([key, value]) => {
         const input = document.createElement("input");
         input.type = "hidden";
         input.name = key;
@@ -10327,12 +10341,9 @@
       }
     });
 
-    state.reservationRefreshHandle = window.setInterval(
-      performAutoRefresh,
-      RESERVATION_REFRESH_MS
-    );
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) return;
+      if (!staffAppStarted) return;
       performAutoRefresh();
       queueDiningReconciliation();
     });
@@ -10342,10 +10353,33 @@
     });
 
     syncUnconfirmedRequestAlert();
-    bootstrapAdmin().finally(() => {
-      startDiningRealtime();
-      startDiningSafetyRefresh();
+    document.getElementById("staffAuthForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const status = document.getElementById("staffAuthStatus");
+      const submitButton = event.currentTarget.querySelector('button[type="submit"]');
+      status.textContent = "Signing in…";
+      submitButton.disabled = true;
+      try {
+        const { data, error } = await getStaffSupabaseClient().auth.signInWithPassword({
+          email: document.getElementById("staffAuthEmail").value.trim(),
+          password: document.getElementById("staffAuthPassword").value
+        });
+        if (error) throw error;
+        staffSession = data.session;
+        if (!(await verifyDiningAdmin(staffSession))) {
+          await getStaffSupabaseClient().auth.signOut();
+          throw new Error("This account is not an EHWA administrator.");
+        }
+        status.textContent = "";
+        await startAuthorizedAdmin();
+      } catch (error) {
+        console.error("Staff sign in failed", error);
+        status.textContent = error?.message || "Sign in failed.";
+      } finally {
+        submitButton.disabled = false;
+      }
     });
+    initializeStaffAuth();
   </script>
   <script>
     (() => {

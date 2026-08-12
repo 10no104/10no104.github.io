@@ -1047,9 +1047,51 @@
         display: block;
       }
     }
+    .staff-auth-gate {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: linear-gradient(135deg, #17100d, #4b1822);
+    }
+    .staff-auth-gate[hidden] { display: none; }
+    .staff-auth-card {
+      width: min(420px, 100%);
+      padding: 28px;
+      border-radius: 22px;
+      background: #211713;
+      color: #fff;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.34);
+    }
+    .staff-auth-card h1 { margin: 0 0 6px; }
+    .staff-auth-card p { color: rgba(255, 255, 255, 0.72); }
+    .staff-auth-card label { display: grid; gap: 6px; margin-top: 12px; font-weight: 800; }
+    .staff-auth-card input {
+      min-height: 46px;
+      padding: 0 13px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      font: inherit;
+    }
+    .staff-auth-card button { width: 100%; min-height: 46px; margin-top: 18px; }
+    .staff-auth-status { min-height: 1.4em; color: #ffd6d6 !important; font-size: 0.84rem; }
   </style>
 </head>
 <body>
+  <section class="staff-auth-gate" id="staffAuthGate" aria-label="Staff sign in">
+    <form class="staff-auth-card" id="staffAuthForm">
+      <h1>Staff sign in</h1>
+      <p>Use the EHWA administrator account to edit table layouts.</p>
+      <label>Email<input id="staffAuthEmail" type="email" autocomplete="username" required /></label>
+      <label>Password<input id="staffAuthPassword" type="password" autocomplete="current-password" required /></label>
+      <button class="header-button is-active" type="submit">Sign in</button>
+      <p class="staff-auth-status" id="staffAuthStatus" role="alert"></p>
+    </form>
+  </section>
   <header class="app-header">
     <div class="brand">
       <div class="brand-mark">T</div>
@@ -1140,6 +1182,7 @@
     </section>
   </main>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
   <script>
     const ADMIN_SHEET_CONFIG = {
       sheetId: "1xa9OZbctYnlbaAL8lKIgmefM5hvSw0Plk01lxp5G2fc",
@@ -1152,6 +1195,56 @@
       url: "https://pzhzdjsjfdzbzkhnaxmc.supabase.co",
       anonKey: "sb_publishable_3Ox2JIQXVLwusT-xzIMJ4g_YXTR5q8e"
     };
+    let staffSupabaseClient = null;
+    let staffSession = null;
+
+    function getStaffSupabaseClient() {
+      if (staffSupabaseClient) return staffSupabaseClient;
+      staffSupabaseClient = window.supabase.createClient(
+        SUPABASE_CONFIG.url,
+        SUPABASE_CONFIG.anonKey,
+        {
+          auth: {
+            storageKey: "ehwa_staff_supabase_auth",
+            persistSession: true,
+            autoRefreshToken: true,
+            detectSessionInUrl: false
+          }
+        }
+      );
+      staffSupabaseClient.auth.onAuthStateChange((_event, session) => {
+        staffSession = session;
+      });
+      return staffSupabaseClient;
+    }
+
+    async function verifyDiningAdmin(session) {
+      if (!session?.access_token) return false;
+      const response = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/rpc/is_dining_admin`, {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_CONFIG.anonKey,
+          Authorization: `Bearer ${session.access_token}`,
+          "Content-Type": "application/json"
+        },
+        body: "{}"
+      });
+      return response.ok && (await response.json()) === true;
+    }
+
+    async function getStaffHeaders({ json = false } = {}) {
+      const { data, error } = await getStaffSupabaseClient().auth.getSession();
+      if (error) throw error;
+      staffSession = data.session;
+      if (!staffSession || !(await verifyDiningAdmin(staffSession))) {
+        throw new Error("Dining administrator access is required");
+      }
+      return {
+        apikey: SUPABASE_CONFIG.anonKey,
+        Authorization: `Bearer ${staffSession.access_token}`,
+        ...(json ? { "Content-Type": "application/json" } : {})
+      };
+    }
 
     const TABLE_LAYOUTS_TABLE = "dining_table_layouts";
     const FLOOR_LABELS = {
@@ -1343,10 +1436,7 @@
       endpoint.searchParams.set("branch", `eq.${ADMIN_SHEET_CONFIG.branchLabel.toLowerCase()}`);
       endpoint.searchParams.set("order", "zone.asc");
       const response = await fetch(endpoint.toString(), {
-        headers: {
-          apikey: anonKey,
-          Authorization: `Bearer ${anonKey}`
-        }
+        headers: await getStaffHeaders()
       });
       if (!response.ok) {
         const body = await response.text();
@@ -1938,11 +2028,7 @@
         const { url, anonKey } = SUPABASE_CONFIG;
         const response = await fetch(`${url}/rest/v1/rpc/save_dining_table_layout`, {
           method: "POST",
-          headers: {
-            apikey: anonKey,
-            Authorization: `Bearer ${anonKey}`,
-            "Content-Type": "application/json"
-          },
+          headers: await getStaffHeaders({ json: true }),
           body: JSON.stringify({
             p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
             p_zone: state.zone,
@@ -2282,7 +2368,50 @@
       event.returnValue = "";
     });
 
-    bootstrap();
+    document.getElementById("staffAuthForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const status = document.getElementById("staffAuthStatus");
+      const submitButton = event.currentTarget.querySelector('button[type="submit"]');
+      status.textContent = "Signing in…";
+      submitButton.disabled = true;
+      try {
+        const { data, error } = await getStaffSupabaseClient().auth.signInWithPassword({
+          email: document.getElementById("staffAuthEmail").value.trim(),
+          password: document.getElementById("staffAuthPassword").value
+        });
+        if (error) throw error;
+        staffSession = data.session;
+        if (!(await verifyDiningAdmin(staffSession))) {
+          await getStaffSupabaseClient().auth.signOut();
+          throw new Error("This account is not an EHWA administrator.");
+        }
+        document.getElementById("staffAuthGate").hidden = true;
+        await bootstrap();
+      } catch (error) {
+        console.error("Staff sign in failed", error);
+        status.textContent = error?.message || "Sign in failed.";
+      } finally {
+        submitButton.disabled = false;
+      }
+    });
+
+    (async () => {
+      try {
+        const { data, error } = await getStaffSupabaseClient().auth.getSession();
+        if (error) throw error;
+        staffSession = data.session;
+        if (staffSession && await verifyDiningAdmin(staffSession)) {
+          document.getElementById("staffAuthGate").hidden = true;
+          await bootstrap();
+          return;
+        }
+        if (staffSession) await getStaffSupabaseClient().auth.signOut();
+      } catch (error) {
+        console.error("Staff session check failed", error);
+        document.getElementById("staffAuthStatus").textContent = "Could not verify the staff session.";
+      }
+      document.getElementById("staffAuthGate").hidden = false;
+    })();
   </script>
 </body>
 </html>

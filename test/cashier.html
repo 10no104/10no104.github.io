@@ -342,6 +342,7 @@
   </main>
 
   <script src="./vendor/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
   <script>
     const SUPABASE_CONFIG = {
       url: "https://pzhzdjsjfdzbzkhnaxmc.supabase.co",
@@ -356,6 +357,30 @@
       const candidate = Number.parseInt(new URLSearchParams(window.location.search).get("qr") || "", 10);
       return Number.isInteger(candidate) && candidate >= 1 && candidate <= 10 ? candidate : null;
     })();
+    let guestSupabaseClient = null;
+
+    async function getGuestSession() {
+      if (!guestSupabaseClient) {
+        guestSupabaseClient = window.supabase.createClient(
+          SUPABASE_CONFIG.url,
+          SUPABASE_CONFIG.anonKey,
+          {
+            auth: {
+              storageKey: "ehwa_guest_supabase_auth",
+              persistSession: true,
+              autoRefreshToken: true,
+              detectSessionInUrl: false
+            }
+          }
+        );
+      }
+      const { data: existing, error: sessionError } = await guestSupabaseClient.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (existing.session) return existing.session;
+      const { data, error } = await guestSupabaseClient.auth.signInAnonymously();
+      if (error) throw error;
+      return data.session;
+    }
 
     function escapeHtml(value = "") {
       return String(value)
@@ -385,7 +410,16 @@
     function readGuestId() {
       try {
         const legacyKey = `${STORAGE_PREFIX}:${branch}`;
-        const storageKeys = qrNumber ? [`${legacyKey}:qr-${qrNumber}`, legacyKey] : [legacyKey];
+        const scopedKeys = Object.keys(window.localStorage)
+          .filter((key) => key.startsWith(`${legacyKey}:qr-`))
+          .sort((left, right) => {
+            const leftValue = JSON.parse(window.localStorage.getItem(left) || "null");
+            const rightValue = JSON.parse(window.localStorage.getItem(right) || "null");
+            return String(rightValue?.expires_at || "").localeCompare(String(leftValue?.expires_at || ""));
+          });
+        const storageKeys = qrNumber
+          ? [`${legacyKey}:qr-${qrNumber}`, legacyKey]
+          : [...scopedKeys, legacyKey];
         for (const key of storageKeys) {
           const stored = JSON.parse(window.localStorage.getItem(key) || "null");
           const guestId = String(stored?.guest_id || "");
@@ -399,20 +433,19 @@
 
     async function lookupBill() {
       const guestId = readGuestId();
-      const displayCode = new URLSearchParams(window.location.search).get("guest");
-      if (!guestId && !displayCode) return null;
       const { url, anonKey } = SUPABASE_CONFIG;
+      const session = await getGuestSession();
       const response = await fetch(`${url}/rest/v1/rpc/lookup_dining_guest_bill`, {
         method: "POST",
         headers: {
           apikey: anonKey,
-          Authorization: `Bearer ${anonKey}`,
+          Authorization: `Bearer ${session.access_token}`,
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
           p_branch: branch,
-          p_guest_id: displayCode ? null : guestId,
-          p_display_code: displayCode ? String(displayCode).trim().toUpperCase() : null
+          p_guest_id: guestId,
+          p_display_code: null
         })
       });
       if (!response.ok) {

@@ -1,4 +1,7 @@
 const SPREADSHEET_ID = "1xa9OZbctYnlbaAL8lKIgmefM5hvSw0Plk01lxp5G2fc";
+const SUPABASE_URL = "https://pzhzdjsjfdzbzkhnaxmc.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_3Ox2JIQXVLwusT-xzIMJ4g_YXTR5q8e";
+const ALLOWED_SHEETS = ["Downtown Reservation"];
 
 const COLUMN = {
   timestamp: 1,
@@ -18,6 +21,7 @@ function doPost(e) {
   try {
     const params = normalizeParams_(e);
     const action = (params.action || "").trim().toLowerCase();
+    if (action !== "create") requireDiningAdmin_(params.accessToken);
 
     switch (action) {
       case "create":
@@ -223,10 +227,30 @@ function normalizeParams_(e) {
 function getSheet_(sheetName) {
   const name = getText_(sheetName);
   if (!name) throw new Error("Missing sheetName");
+  if (ALLOWED_SHEETS.indexOf(name) === -1) throw new Error("Sheet is not allowed: " + name);
   const spreadsheet = SpreadsheetApp.openById(SPREADSHEET_ID);
   const sheet = spreadsheet.getSheetByName(name);
   if (!sheet) throw new Error("Sheet not found: " + name);
   return sheet;
+}
+
+function requireDiningAdmin_(accessToken) {
+  const token = getText_(accessToken);
+  if (!token) throw new Error("Staff authentication is required");
+
+  const response = UrlFetchApp.fetch(SUPABASE_URL + "/rest/v1/rpc/is_dining_admin", {
+    method: "post",
+    contentType: "application/json",
+    headers: {
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+      Authorization: "Bearer " + token
+    },
+    payload: "{}",
+    muteHttpExceptions: true
+  });
+  if (response.getResponseCode() !== 200 || response.getContentText().trim() !== "true") {
+    throw new Error("Dining administrator access is required");
+  }
 }
 
 function getRowNumber_(value) {
