@@ -187,6 +187,18 @@
       text-align: right;
     }
 
+    .total-panel-breakdown {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      flex: 1;
+    }
+
+    .total-panel-breakdown > div:not(:first-child) strong {
+      font-size: clamp(1.25rem, 5vw, 2rem);
+      letter-spacing: -0.04em;
+    }
+
     .order-list {
       display: grid;
       gap: 9px;
@@ -492,7 +504,11 @@
           .map((table) => table.table_code)
           .filter(Boolean)
       ));
-      const status = String(guest.status || "ACTIVE").toUpperCase();
+      const ledgerEnabled = bill.ledger_enabled === true;
+      const remaining = Number(bill.remaining || 0);
+      const status = ledgerEnabled && remaining <= 0
+        ? "PAID"
+        : String(guest.status || "ACTIVE").toUpperCase();
 
       root.innerHTML = `
         <section class="bill-card">
@@ -505,7 +521,13 @@
             </div>
           </div>
           <div class="total-panel">
-            <div><span>Current total</span><strong>${escapeHtml(formatMoney(bill.total))}</strong></div>
+            <div class="total-panel-breakdown">
+              <div><span>Total</span><strong>${escapeHtml(formatMoney(bill.total))}</strong></div>
+              ${ledgerEnabled ? `
+                <div><span>Paid</span><strong>${escapeHtml(formatMoney(bill.paid))}</strong></div>
+                <div><span>Remaining</span><strong>${escapeHtml(formatMoney(bill.remaining))}</strong></div>
+              ` : ""}
+            </div>
             <small>${orders.length} order${orders.length === 1 ? "" : "s"}<br />Tax included</small>
           </div>
           <div class="order-list">

@@ -77,6 +77,10 @@ as $$
   select private.is_dining_admin();
 $$;
 
+revoke all on function private.is_dining_admin() from public, anon, authenticated;
+revoke all on function private.assert_dining_admin() from public, anon, authenticated;
+revoke all on function private.assert_dining_guest_owner(text, uuid) from public, anon, authenticated;
+
 -- Preserve the already-tested implementations behind authenticated wrappers.
 do $$
 begin
@@ -182,7 +186,7 @@ begin
       raise exception 'One or more menu quantities are invalid';
     end if;
 
-    select item.id, item.branches, item.category, item.name_ko, item.name_en,
+    select item.id, item.branches, item.category, item.label, item.name_ko, item.name_en,
            item.price, item.is_available
       into base_menu
       from menu.menu_items as item
@@ -205,7 +209,7 @@ begin
       raise exception 'A selected menu variant is invalid';
     end if;
 
-    select item.id, item.branches, item.category, item.name_ko, item.name_en,
+    select item.id, item.branches, item.category, item.label, item.name_ko, item.name_en,
            item.price, item.is_available
       into effective_menu
       from menu.menu_items as item
@@ -217,6 +221,25 @@ begin
        );
     if not found then
       raise exception 'A selected menu variant is unavailable';
+    end if;
+
+    if effective_id <> base_id and not (
+      (
+        lower(base_menu.category) = 'fried-chicken'
+        and lower(effective_menu.category) = 'fried-chicken'
+        and (coalesce(base_menu.name_ko, '') || ' ' || coalesce(base_menu.name_en, ''))
+          ~* '순살[[:space:]]*(후라이드|양념|간장)[[:space:]]*치킨|crispy boneless (fried|sweet[[:space:]]*&?[[:space:]]*spicy|soy sauce) chicken'
+        and (coalesce(effective_menu.name_ko, '') || ' ' || coalesce(effective_menu.name_en, ''))
+          ~* '순살[[:space:]]*(후라이드|양념|간장)[[:space:]]*치킨|crispy boneless (fried|sweet[[:space:]]*&?[[:space:]]*spicy|soy sauce) chicken'
+      )
+      or (
+        lower(base_menu.category) = 'drink'
+        and lower(effective_menu.category) = 'drink'
+        and lower(trim(coalesce(base_menu.label, ''))) = 'soju'
+        and lower(trim(coalesce(effective_menu.label, ''))) = 'soju'
+      )
+    ) then
+      raise exception 'A selected menu variant does not belong to this menu';
     end if;
 
     addon_total := 0;
@@ -257,6 +280,8 @@ begin
 
         if addon_price > 0 then
           if lower(base_menu.category) <> 'rice-cakes'
+            or (coalesce(base_menu.name_ko, '') || ' ' || coalesce(base_menu.name_en, ''))
+              !~* '떡볶이|tteokbokki'
             or addon_key = any(seen_addons)
           then
             raise exception 'Invalid paid customization';
@@ -288,6 +313,8 @@ begin
 end;
 $$;
 
+revoke all on function private.normalize_dining_order_items(text, jsonb) from public, anon, authenticated;
+
 create or replace function public.resolve_dining_guest(
   p_branch text,
   p_qr_number integer,
@@ -302,6 +329,7 @@ set search_path = ''
 as $$
 declare
   current_user_id uuid := (select auth.uid());
+  owned_guest_id uuid := p_guest_id;
   resolved jsonb;
   resolved_guest_id uuid;
 begin
@@ -309,26 +337,21 @@ begin
     raise exception using errcode = '42501', message = 'Guest authentication is required';
   end if;
 
-  -- One-time adoption keeps already-open tabs working through this migration.
-  if p_guest_id is not null then
-    update public.dining_guests
-       set auth_user_id = current_user_id
-     where id = p_guest_id
-       and branch = lower(trim(p_branch))
-       and auth_user_id is null;
-
-    if exists (
-      select 1 from public.dining_guests as guest
-      where guest.id = p_guest_id
-        and guest.branch = lower(trim(p_branch))
-        and guest.auth_user_id <> current_user_id
-    ) then
-      raise exception using errcode = '42501', message = 'Guest does not belong to this device';
-    end if;
+  -- Reuse only a Guest already bound to this Auth user. A stale, legacy, or
+  -- foreign UUID is treated as no Guest so the implementation creates a new,
+  -- isolated bill instead of allowing the caller to claim an existing bill.
+  if owned_guest_id is not null and not exists (
+    select 1
+    from public.dining_guests as guest
+    where guest.id = owned_guest_id
+      and guest.branch = lower(trim(p_branch))
+      and guest.auth_user_id = current_user_id
+  ) then
+    owned_guest_id := null;
   end if;
 
   resolved := public.dining_impl_resolve_guest(
-    p_branch, p_qr_number, p_guest_id, p_device_info, p_current_page
+    p_branch, p_qr_number, owned_guest_id, p_device_info, p_current_page
   );
   resolved_guest_id := (resolved->>'guest_id')::uuid;
 
@@ -840,9 +863,13 @@ begin
   return private.is_dining_admin() or exists (
     select 1
     from public.dining_guests as guest
+    join public.dining_parties as party on party.id = guest.party_id
     where guest.auth_user_id = (select auth.uid())
       and guest.branch = topic_branch
       and guest.party_id = topic_party_id
+      and guest.status = 'ACTIVE'
+      and guest.expires_at > now()
+      and party.status = 'ACTIVE'
   );
 end;
 $$;
@@ -850,7 +877,8 @@ $$;
 revoke all on function private.can_receive_dining_topic(text) from public, anon, authenticated;
 grant execute on function private.can_receive_dining_topic(text) to authenticated;
 
-alter table realtime.messages enable row level security;
+-- Supabase owns realtime.messages and keeps RLS enabled. Re-running ALTER TABLE
+-- as the project postgres role fails with "must be owner of table messages".
 drop policy if exists dining_broadcasts_are_scoped on realtime.messages;
 create policy dining_broadcasts_are_scoped
 on realtime.messages

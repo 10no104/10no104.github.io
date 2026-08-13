@@ -1084,11 +1084,10 @@
 <body>
   <section class="staff-auth-gate" id="staffAuthGate" aria-label="Staff sign in">
     <form class="staff-auth-card" id="staffAuthForm">
-      <h1>Staff sign in</h1>
-      <p>Use the EHWA administrator account to edit table layouts.</p>
-      <label>Email<input id="staffAuthEmail" type="email" autocomplete="username" required /></label>
-      <label>Password<input id="staffAuthPassword" type="password" autocomplete="current-password" required /></label>
-      <button class="header-button is-active" type="submit">Sign in</button>
+      <h1>Staff PIN</h1>
+      <p>Enter your 6-digit EHWA staff PIN to edit table layouts.</p>
+      <label>6-digit PIN<input id="staffAuthPin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required /></label>
+      <button class="header-button is-active" type="submit">Open Table</button>
       <p class="staff-auth-status" id="staffAuthStatus" role="alert"></p>
     </form>
   </section>
@@ -1103,6 +1102,7 @@
     <div class="header-actions">
       <a class="header-link" href="./queen.html">Open Queen</a>
       <button class="header-button is-active" id="modeToggle" type="button">Edit mode</button>
+      <button class="header-button" id="staffLogoutBtn" type="button">Log out</button>
     </div>
   </header>
 
@@ -1195,6 +1195,7 @@
       url: "https://pzhzdjsjfdzbzkhnaxmc.supabase.co",
       anonKey: "sb_publishable_3Ox2JIQXVLwusT-xzIMJ4g_YXTR5q8e"
     };
+    const STAFF_PIN_LOGIN_URL = `${SUPABASE_CONFIG.url}/functions/v1/dining-staff-pin-login`;
     let staffSupabaseClient = null;
     let staffSession = null;
 
@@ -1227,9 +1228,53 @@
           Authorization: `Bearer ${session.access_token}`,
           "Content-Type": "application/json"
         },
-        body: "{}"
+        body: JSON.stringify({ p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase() })
       });
       return response.ok && (await response.json()) === true;
+    }
+
+    async function signOutStaffSession() {
+      const client = getStaffSupabaseClient();
+      try {
+        await client.rpc("end_dining_staff_session");
+      } catch (error) {
+        console.warn("Could not revoke the staff PIN session", error);
+      }
+      await client.auth.signOut({ scope: "local" });
+      staffSession = null;
+    }
+
+    async function signInWithStaffPin(pin) {
+      const response = await fetch(STAFF_PIN_LOGIN_URL, {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_CONFIG.anonKey,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ pin })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload?.error || "Staff PIN sign-in failed");
+      }
+
+      const client = getStaffSupabaseClient();
+      const { data, error } = await client.auth.verifyOtp({
+        token_hash: payload.token_hash,
+        type: payload.token_type || "email"
+      });
+      if (error) throw error;
+      staffSession = data.session;
+
+      const { data: activation, error: activationError } = await client.rpc(
+        "activate_dining_staff_session",
+        { p_challenge: payload.challenge }
+      );
+      if (activationError || !activation?.ok || !(await verifyDiningAdmin(staffSession))) {
+        await signOutStaffSession();
+        throw activationError || new Error("This PIN is not allowed to open Table.");
+      }
+      return staffSession;
     }
 
     async function getStaffHeaders({ json = false } = {}) {
@@ -2372,26 +2417,37 @@
       event.preventDefault();
       const status = document.getElementById("staffAuthStatus");
       const submitButton = event.currentTarget.querySelector('button[type="submit"]');
+      const pinInput = document.getElementById("staffAuthPin");
+      const pin = pinInput.value.replace(/\D/g, "");
+      if (!/^\d{6}$/.test(pin)) {
+        status.textContent = "Enter a 6-digit PIN.";
+        pinInput.focus();
+        return;
+      }
       status.textContent = "Signing in…";
       submitButton.disabled = true;
       try {
-        const { data, error } = await getStaffSupabaseClient().auth.signInWithPassword({
-          email: document.getElementById("staffAuthEmail").value.trim(),
-          password: document.getElementById("staffAuthPassword").value
-        });
-        if (error) throw error;
-        staffSession = data.session;
-        if (!(await verifyDiningAdmin(staffSession))) {
-          await getStaffSupabaseClient().auth.signOut();
-          throw new Error("This account is not an EHWA administrator.");
-        }
+        await signInWithStaffPin(pin);
         document.getElementById("staffAuthGate").hidden = true;
         await bootstrap();
       } catch (error) {
         console.error("Staff sign in failed", error);
         status.textContent = error?.message || "Sign in failed.";
+        pinInput.value = "";
+        pinInput.focus();
       } finally {
         submitButton.disabled = false;
+      }
+    });
+    document.getElementById("staffAuthPin").addEventListener("input", (event) => {
+      event.currentTarget.value = event.currentTarget.value.replace(/\D/g, "").slice(0, 6);
+    });
+    document.getElementById("staffLogoutBtn").addEventListener("click", async (event) => {
+      event.currentTarget.disabled = true;
+      try {
+        await signOutStaffSession();
+      } finally {
+        window.location.reload();
       }
     });
 
@@ -2405,7 +2461,7 @@
           await bootstrap();
           return;
         }
-        if (staffSession) await getStaffSupabaseClient().auth.signOut();
+        if (staffSession) await getStaffSupabaseClient().auth.signOut({ scope: "local" });
       } catch (error) {
         console.error("Staff session check failed", error);
         document.getElementById("staffAuthStatus").textContent = "Could not verify the staff session.";

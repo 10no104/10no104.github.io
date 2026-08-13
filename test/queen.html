@@ -220,6 +220,29 @@
       align-items: center;
       justify-content: flex-end;
       gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .business-day-control {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 7px 5px 11px;
+      border: 1px solid rgba(113, 88, 60, 0.14);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.82);
+    }
+
+    .business-day-control strong {
+      color: #5f2731;
+      font-size: 0.72rem;
+      white-space: nowrap;
+    }
+
+    .business-day-control .pill-btn {
+      min-height: 34px;
+      padding: 7px 11px;
+      font-size: 0.68rem;
     }
 
     .order-alert-bar {
@@ -2271,6 +2294,79 @@
       gap: 7px;
     }
 
+    .payment-ledger-summary {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin: 0 0 12px;
+    }
+
+    .payment-ledger-summary > div {
+      padding: 10px;
+      border: 1px solid rgba(113, 88, 60, 0.13);
+      border-radius: 13px;
+      background: #fffaf4;
+    }
+
+    .payment-ledger-summary span,
+    .payment-ledger-summary strong {
+      display: block;
+    }
+
+    .payment-ledger-summary span {
+      color: #7b6756;
+      font-size: 0.64rem;
+      font-weight: 850;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .payment-ledger-summary strong {
+      margin-top: 3px;
+      color: #4f2730;
+      font-size: 1rem;
+    }
+
+    .payment-allocation-list {
+      display: grid;
+      gap: 8px;
+    }
+
+    .payment-allocation-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(100px, 0.55fr);
+      gap: 10px;
+      align-items: center;
+      padding: 10px 12px;
+      border: 1px solid rgba(113, 88, 60, 0.13);
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.9);
+    }
+
+    .payment-allocation-row small {
+      display: block;
+      margin-top: 3px;
+      color: #7b6756;
+    }
+
+    .payment-allocation-row input {
+      width: 100%;
+      min-height: 40px;
+      padding: 8px 10px;
+      border: 1px solid rgba(113, 88, 60, 0.2);
+      border-radius: 10px;
+      background: #fff;
+      color: #34251d;
+      text-align: right;
+      font-weight: 800;
+    }
+
+    .payment-ledger-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
     .online-grid,
     .note-grid {
       display: grid;
@@ -4052,7 +4148,428 @@
     }
 
     #tableOrderHistoryModal .table-modal {
-      width: min(700px, 100%);
+      width: min(820px, 100%);
+    }
+
+    #tableOrderHistoryModal .table-modal.is-audit {
+      width: min(1040px, 100%);
+    }
+
+    .staff-order-panel,
+    .party-ledger-panel {
+      display: grid;
+      gap: 10px;
+      margin: 12px 0;
+      padding: 12px;
+      border: 1px solid rgba(113, 88, 60, 0.13);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.76);
+    }
+
+    .staff-order-panel h4,
+    .party-ledger-panel h4 {
+      margin: 0;
+      color: #4f2730;
+      font-size: 0.8rem;
+    }
+
+    .staff-order-launch {
+      width: 100%;
+      min-height: 48px;
+      border: 0;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #7b1f2f, #a85a46);
+      color: #fff;
+      font: inherit;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .staff-order-panel-head,
+    .staff-order-cart-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .staff-order-panel-head button,
+    .staff-order-cart-head button {
+      border: 0;
+      background: transparent;
+      color: #7b1f2f;
+      font: inherit;
+      font-size: 0.72rem;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .staff-order-search {
+      width: 100%;
+      min-height: 44px;
+      padding: 9px 12px;
+      border: 1px solid rgba(113, 88, 60, 0.2);
+      border-radius: 11px;
+      background: #fff;
+      color: #34251d;
+      font: inherit;
+    }
+
+    .staff-order-categories {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: thin;
+    }
+
+    .staff-order-category {
+      flex: 0 0 auto;
+      min-height: 32px;
+      padding: 0 10px;
+      border: 1px solid rgba(113, 88, 60, 0.15);
+      border-radius: 999px;
+      background: #fff;
+      color: #675143;
+      font-size: 0.68rem;
+      font-weight: 850;
+      cursor: pointer;
+    }
+
+    .staff-order-category.is-active {
+      border-color: transparent;
+      background: #6f5542;
+      color: #fff;
+    }
+
+    .staff-order-results {
+      display: grid;
+      gap: 5px;
+      max-height: 250px;
+      overflow-y: auto;
+    }
+
+    .staff-order-result {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+      min-height: 49px;
+      padding: 7px 9px;
+      border: 1px solid rgba(113, 88, 60, 0.11);
+      border-radius: 11px;
+      background: #fffaf4;
+    }
+
+    .staff-order-result-copy strong,
+    .staff-order-result-copy small {
+      display: block;
+    }
+
+    .staff-order-result-copy strong {
+      color: #39291f;
+      font-size: 0.78rem;
+    }
+
+    .staff-order-result-copy small {
+      margin-top: 2px;
+      color: #806e60;
+      font-size: 0.65rem;
+    }
+
+    .staff-order-stepper {
+      display: grid;
+      grid-template-columns: 34px 28px 34px;
+      align-items: center;
+      text-align: center;
+      font-size: 0.75rem;
+      font-weight: 900;
+    }
+
+    .staff-order-stepper button {
+      min-height: 34px;
+      border: 0;
+      border-radius: 9px;
+      background: #6f5542;
+      color: #fff;
+      font: inherit;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .staff-order-stepper button:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .staff-order-result-count {
+      margin: 0;
+      color: #806e60;
+      font-size: 0.65rem;
+      font-weight: 800;
+    }
+
+    .staff-order-cart {
+      display: grid;
+      gap: 8px;
+      padding-top: 9px;
+      border-top: 1px solid rgba(113, 88, 60, 0.12);
+    }
+
+    .staff-order-cart-items {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      color: #5f4537;
+      font-size: 0.68rem;
+      font-weight: 850;
+    }
+
+    .staff-order-cart-items span {
+      padding: 5px 7px;
+      border-radius: 999px;
+      background: #f2e7db;
+    }
+
+    .staff-order-fields {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 76px;
+      gap: 8px;
+    }
+
+    .staff-order-fields select,
+    .staff-order-fields input,
+    .party-ledger-item input {
+      width: 100%;
+      min-height: 40px;
+      padding: 8px 10px;
+      border: 1px solid rgba(113, 88, 60, 0.2);
+      border-radius: 10px;
+      background: #fff;
+      color: #34251d;
+      font: inherit;
+    }
+
+    .staff-order-note {
+      grid-column: 1 / -1;
+    }
+
+    .staff-order-panel .party-pay-btn,
+    .party-ledger-panel .party-pay-btn {
+      justify-self: end;
+    }
+
+    .party-ledger-items {
+      display: grid;
+      gap: 8px;
+    }
+
+    .party-ledger-item {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: center;
+      padding: 10px;
+      border: 1px solid rgba(113, 88, 60, 0.12);
+      border-radius: 12px;
+      background: #fffaf4;
+    }
+
+    .party-ledger-item-copy {
+      min-width: 0;
+    }
+
+    .party-ledger-item-copy strong,
+    .party-ledger-item-copy small {
+      display: block;
+    }
+
+    .party-ledger-item-copy small {
+      margin-top: 3px;
+      color: #7b6756;
+      font-size: 0.68rem;
+    }
+
+    .party-ledger-item-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .party-ledger-item-actions input {
+      width: 68px;
+      text-align: center;
+    }
+
+    .party-ledger-item-actions button {
+      min-height: 36px;
+      padding: 0 9px;
+      border: 0;
+      border-radius: 9px;
+      background: #6f5542;
+      color: #fff;
+      font-weight: 850;
+      cursor: pointer;
+    }
+
+    .party-ledger-item-actions button.is-danger {
+      background: #8d3042;
+    }
+
+    .party-ledger-item-actions button:disabled {
+      cursor: not-allowed;
+      opacity: 0.48;
+    }
+
+    .party-ledger-lock {
+      color: #8d3042;
+      font-size: 0.68rem;
+      font-weight: 850;
+    }
+
+    .party-ledger-status {
+      display: inline-flex;
+      margin-left: 5px;
+      padding: 3px 6px;
+      border-radius: 999px;
+      background: #e9efe9;
+      color: #36654b;
+      font-size: 0.6rem;
+      font-weight: 900;
+      text-transform: uppercase;
+    }
+
+    .dining-audit-panel {
+      display: grid;
+      gap: 10px;
+      margin: 12px 0 18px;
+    }
+
+    .dining-audit-section {
+      border: 1px solid rgba(113, 88, 60, 0.14);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.82);
+      overflow: hidden;
+    }
+
+    .dining-audit-section > summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      color: #422e25;
+      font-size: 0.78rem;
+      font-weight: 900;
+      cursor: pointer;
+      list-style: none;
+    }
+
+    .dining-audit-section > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .dining-audit-section > summary small {
+      color: #806e60;
+      font-size: 0.64rem;
+    }
+
+    .dining-audit-body {
+      display: grid;
+      gap: 8px;
+      padding: 0 12px 12px;
+    }
+
+    .dining-audit-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 7px;
+    }
+
+    .dining-audit-fact,
+    .dining-audit-row,
+    .dining-audit-timeline-row {
+      padding: 9px 10px;
+      border-radius: 10px;
+      background: #f7f0e8;
+    }
+
+    .dining-audit-fact span,
+    .dining-audit-fact strong,
+    .dining-audit-row small,
+    .dining-audit-row strong,
+    .dining-audit-timeline-row small,
+    .dining-audit-timeline-row strong,
+    .dining-audit-timeline-row span {
+      display: block;
+    }
+
+    .dining-audit-fact span,
+    .dining-audit-row small,
+    .dining-audit-timeline-row small {
+      color: #806e60;
+      font-size: 0.62rem;
+      font-weight: 750;
+    }
+
+    .dining-audit-fact strong,
+    .dining-audit-row strong,
+    .dining-audit-timeline-row strong {
+      margin-top: 2px;
+      color: #3f2d24;
+      font-size: 0.75rem;
+    }
+
+    .dining-audit-timeline-row {
+      display: grid;
+      grid-template-columns: 126px minmax(0, 1fr);
+      gap: 10px;
+    }
+
+    .dining-audit-timeline-row span {
+      margin-top: 3px;
+      color: #675143;
+      font-size: 0.68rem;
+    }
+
+    .dining-audit-order {
+      border: 1px solid rgba(113, 88, 60, 0.11);
+      border-radius: 11px;
+      background: #fffaf4;
+    }
+
+    .dining-audit-order > summary {
+      padding: 10px;
+      cursor: pointer;
+      font-size: 0.73rem;
+      font-weight: 900;
+    }
+
+    .dining-audit-order-body {
+      display: grid;
+      gap: 7px;
+      padding: 0 9px 9px;
+    }
+
+    .dining-audit-json {
+      overflow-wrap: anywhere;
+      color: #675143;
+      font-size: 0.63rem;
+    }
+
+    @media (max-width: 620px) {
+      .party-ledger-item {
+        grid-template-columns: 1fr;
+      }
+
+      .party-ledger-item-actions {
+        justify-content: flex-end;
+      }
+
+      .dining-audit-timeline-row {
+        grid-template-columns: 1fr;
+        gap: 3px;
+      }
     }
     .table-modal .pill-btn {
       min-height: 46px;
@@ -5129,11 +5646,10 @@
 <body>
   <section class="staff-auth-gate" id="staffAuthGate" aria-label="Staff sign in">
     <form class="staff-auth-card" id="staffAuthForm">
-      <h1>Staff sign in</h1>
-      <p>Use the EHWA administrator account to open Queen.</p>
-      <label>Email<input id="staffAuthEmail" type="email" autocomplete="username" required /></label>
-      <label>Password<input id="staffAuthPassword" type="password" autocomplete="current-password" required /></label>
-      <button class="pill-btn primary" type="submit">Sign in</button>
+      <h1>Staff PIN</h1>
+      <p>Enter your 6-digit EHWA staff PIN to open Queen.</p>
+      <label>6-digit PIN<input id="staffAuthPin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required /></label>
+      <button class="pill-btn primary" type="submit">Open Queen</button>
       <p class="staff-auth-status" id="staffAuthStatus" role="alert"></p>
     </form>
   </section>
@@ -5167,7 +5683,13 @@
         </div>
       </div>
       <div class="topbar-actions">
+        <div class="business-day-control" id="businessDayControl">
+          <strong id="businessDayStatus">Business Day · checking</strong>
+          <button class="pill-btn primary" id="openBusinessDayBtn" type="button" hidden>Open Day</button>
+          <button class="pill-btn" id="closeBusinessDayBtn" type="button" hidden>Close Day</button>
+        </div>
         <a class="pill-btn" href="./menu/?qr=1&amp;store=downtown">Open Guest Menu</a>
+        <button class="pill-btn" id="staffLogoutBtn" type="button">Log out</button>
       </div>
     </header>
 
@@ -5523,6 +6045,10 @@
         <button class="modal-close" id="closeTableOrderHistoryModal" type="button">×</button>
       </div>
       <div class="table-order-guest-splits" id="tableOrderGuestSplits"></div>
+      <div id="tableOrderPaymentSummary"></div>
+      <div id="tableManualOrderPanel"></div>
+      <div id="tableOrderLedgerPanel"></div>
+      <div id="tableOrderAuditPanel"></div>
       <div class="table-order-history-list" id="tableOrderHistoryList">
         <p class="table-option-empty">No orders yet.</p>
       </div>
@@ -5589,6 +6115,7 @@
       url: "https://pzhzdjsjfdzbzkhnaxmc.supabase.co",
       anonKey: "sb_publishable_3Ox2JIQXVLwusT-xzIMJ4g_YXTR5q8e"
     };
+    const STAFF_PIN_LOGIN_URL = `${SUPABASE_CONFIG.url}/functions/v1/dining-staff-pin-login`;
     const DINING_REQUESTS_TABLE = "dining_requests";
     const DINING_QR_SESSIONS_TABLE = "dining_qr_sessions";
     const DINING_TABLE_LAYOUTS_TABLE = "dining_table_layouts";
@@ -5663,9 +6190,53 @@
           Authorization: `Bearer ${session.access_token}`,
           "Content-Type": "application/json"
         },
-        body: "{}"
+        body: JSON.stringify({ p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase() })
       });
       return response.ok && (await response.json()) === true;
+    }
+
+    async function signOutStaffSession() {
+      const client = getStaffSupabaseClient();
+      try {
+        await client.rpc("end_dining_staff_session");
+      } catch (error) {
+        console.warn("Could not revoke the staff PIN session", error);
+      }
+      await client.auth.signOut({ scope: "local" });
+      staffSession = null;
+    }
+
+    async function signInWithStaffPin(pin) {
+      const response = await fetch(STAFF_PIN_LOGIN_URL, {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_CONFIG.anonKey,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ pin })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload?.error || "Staff PIN sign-in failed");
+      }
+
+      const client = getStaffSupabaseClient();
+      const { data, error } = await client.auth.verifyOtp({
+        token_hash: payload.token_hash,
+        type: payload.token_type || "email"
+      });
+      if (error) throw error;
+      staffSession = data.session;
+
+      const { data: activation, error: activationError } = await client.rpc(
+        "activate_dining_staff_session",
+        { p_challenge: payload.challenge }
+      );
+      if (activationError || !activation?.ok || !(await verifyDiningAdmin(staffSession))) {
+        await signOutStaffSession();
+        throw activationError || new Error("This PIN is not allowed to open Queen.");
+      }
+      return staffSession;
     }
 
     async function requireStaffSession() {
@@ -5696,6 +6267,7 @@
         performAutoRefresh,
         RESERVATION_REFRESH_MS
       );
+      await refreshBusinessDay();
       await bootstrapAdmin();
       await startDiningRealtime();
       startDiningSafetyRefresh();
@@ -5712,7 +6284,7 @@
           await startAuthorizedAdmin();
           return;
         }
-        if (staffSession) await client.auth.signOut();
+        if (staffSession) await client.auth.signOut({ scope: "local" });
       } catch (error) {
         console.error("Staff session check failed", error);
         status.textContent = "Could not verify the staff session.";
@@ -5778,6 +6350,11 @@
       partySetupSaving: false,
       selectedPartyTableCodes: new Set(),
       guestLookupBusy: false,
+      guestLookupBill: null,
+      paymentSaving: false,
+      businessDay: null,
+      businessDayBusy: false,
+      businessDayError: "",
       activeTableReservation: null,
       selectedTableAssignments: [],
       pendingRemoveReservation: null,
@@ -5802,6 +6379,24 @@
       tableOrderHistoryPartyId: null,
       tableOrderHistoryPartyTableCodes: [],
       tableOrderHistoryPartyGuests: [],
+      tableOrderBalance: null,
+      tableOrderBalanceBusy: false,
+      staffMenuItems: [],
+      staffMenuLoaded: false,
+      staffMenuBusy: false,
+      staffMenuError: "",
+      staffManualOrderOpen: false,
+      staffMenuQuery: "",
+      staffMenuCategory: "All",
+      staffManualCart: {},
+      staffManualNote: "",
+      staffManualOrderSaving: false,
+      adjustmentSavingIds: new Set(),
+      partyPaymentSaving: false,
+      tableOrderAudit: null,
+      tableOrderAuditPartyId: null,
+      tableOrderAuditBusy: false,
+      tableOrderAuditError: "",
       tableOrderHistoryCheckoutComplete: false,
       tableOrderHistoryDetailMode: false,
       tableSessionEnding: false,
@@ -7195,7 +7790,12 @@
       const list = document.getElementById("tableOrderHistoryList");
       const detailButton = document.getElementById("toggleTableOrderHistoryDetails");
       const endButton = document.getElementById("endTableSessionFromHistory");
-      if (!tableCode || !title || !meta || !list || !detailButton || !endButton) return;
+      const paymentSummary = document.getElementById("tableOrderPaymentSummary");
+      const manualOrderPanel = document.getElementById("tableManualOrderPanel");
+      const ledgerPanel = document.getElementById("tableOrderLedgerPanel");
+      const auditPanel = document.getElementById("tableOrderAuditPanel");
+      if (!tableCode || !title || !meta || !list || !detailButton || !endButton
+        || !paymentSummary || !manualOrderPanel || !ledgerPanel || !auditPanel) return;
 
       const tableRecord = getDiningTableRecord(tableCode);
       const activeParty = tableRecord?.current_party_id ? getDiningParty(tableRecord.current_party_id) : null;
@@ -7233,26 +7833,40 @@
           : `Table ${tableCode} Current Order`;
       meta.textContent = state.partyActionError || sessionLabel;
       meta.classList.toggle("is-error", Boolean(state.partyActionError));
+      document.querySelector("#tableOrderHistoryModal .table-modal")?.classList.toggle("is-audit", isDetailMode);
+      paymentSummary.innerHTML = activeParty && !isDetailMode
+        ? state.tableOrderBalanceBusy && !state.tableOrderBalance
+          ? '<p class="table-option-empty">Loading payment ledger…</p>'
+          : renderLedgerSummary(state.tableOrderBalance)
+        : "";
+      manualOrderPanel.innerHTML = activeParty && !isDetailMode
+        ? renderStaffManualOrderPanel(activeParty, tableCode)
+        : "";
+      ledgerPanel.innerHTML = activeParty && !isDetailMode && !state.tableOrderBalanceBusy
+        ? renderPartyLedgerPanel(state.tableOrderBalance)
+        : "";
+      auditPanel.innerHTML = isDetailMode
+        ? renderDiningPartyAuditPanel(state.tableOrderAudit)
+        : "";
 
       if (isDetailMode) {
-        list.innerHTML = history.length
-          ? history.map((request) => renderTableOrderHistoryEntry(request, {
-              activePartyId: activeParty?.id || null,
-              activeSessionId: activeSession?.id || null
-            })).join("")
-          : '<p class="table-option-empty">No order history in this view yet.</p>';
-        renderTableOrderGuestSplits(history, partyId, { activeParty });
+        list.innerHTML = "";
+        document.getElementById("tableOrderGuestSplits").innerHTML = "";
       } else {
         list.innerHTML = renderCurrentTableOrderSummary(currentRequests);
         document.getElementById("tableOrderGuestSplits").innerHTML = "";
       }
-      detailButton.hidden = history.length === 0;
-      detailButton.textContent = isDetailMode ? "Current order" : "View details";
+      detailButton.hidden = !partyId;
+      detailButton.textContent = isDetailMode ? "Back to Table" : "Details";
       endButton.hidden = state.tableOrderHistoryCheckoutComplete || (!activeParty && !activeSession);
-      endButton.disabled = state.tableSessionEnding;
+      endButton.disabled = state.tableSessionEnding
+        || Boolean(activeParty && (state.tableOrderBalanceBusy || Number(state.tableOrderBalance?.remaining || 0) > 0));
+      const remainingAmount = Number(state.tableOrderBalance?.remaining || 0);
       endButton.textContent = state.tableSessionEnding
-        ? "Ending…"
-        : "Payment complete · End session";
+        ? "Closing…"
+        : activeParty && state.tableOrderBalance?.ledger_enabled && remainingAmount > 0
+          ? `Close Table · ${formatRequestMoney(remainingAmount)} remaining`
+          : "Close Table";
     }
 
     function openTableOrderHistoryModal(tableCode, { detailMode = false } = {}) {
@@ -7272,6 +7886,10 @@
       state.tableOrderHistoryPartyGuests = activeParty
         ? getDiningPartyGuests(activeParty.id).map((guest) => ({ ...guest }))
         : [];
+      state.tableOrderBalance = null;
+      state.tableOrderAudit = null;
+      state.tableOrderAuditPartyId = null;
+      state.tableOrderAuditError = "";
       state.tableOrderHistoryCheckoutComplete = false;
       state.tableOrderHistoryDetailMode = detailMode;
       state.tableOrderHistoryScope = partyTableCodes.length > 1 ? "party" : "table";
@@ -7280,6 +7898,11 @@
       modal?.classList.add("is-open");
       modal?.setAttribute("aria-hidden", "false");
       window.setTimeout(() => document.getElementById("dismissTableOrderHistory")?.focus(), 0);
+      if (activeParty?.id) {
+        loadTableOrderBalance(activeParty.id);
+        loadDiningStaffMenu();
+        if (detailMode) loadDiningPartyAudit(activeParty.id);
+      }
     }
 
     function openPartyCheckout(partyId) {
@@ -7296,6 +7919,16 @@
       state.tableOrderHistoryPartyId = null;
       state.tableOrderHistoryPartyTableCodes = [];
       state.tableOrderHistoryPartyGuests = [];
+      state.tableOrderBalance = null;
+      state.staffManualOrderOpen = false;
+      state.staffMenuQuery = "";
+      state.staffMenuCategory = "All";
+      state.staffManualCart = {};
+      state.staffManualNote = "";
+      state.tableOrderAudit = null;
+      state.tableOrderAuditPartyId = null;
+      state.tableOrderAuditBusy = false;
+      state.tableOrderAuditError = "";
       state.tableOrderHistoryCheckoutComplete = false;
       state.tableOrderHistoryDetailMode = false;
       const modal = document.getElementById("tableOrderHistoryModal");
@@ -7438,6 +8071,760 @@
       return responseText ? JSON.parse(responseText) : null;
     }
 
+    function renderBusinessDayControl() {
+      const status = document.getElementById("businessDayStatus");
+      const openButton = document.getElementById("openBusinessDayBtn");
+      const closeButton = document.getElementById("closeBusinessDayBtn");
+      if (!status || !openButton || !closeButton) return;
+      const day = state.businessDay;
+      if (state.businessDayError) {
+        status.textContent = state.businessDayError;
+      } else if (day?.id) {
+        const remaining = Number(day.total || 0) - Number(day.paid || 0);
+        status.textContent = `Business Day ${day.business_date} · ${formatRequestMoney(Math.max(remaining, 0))} remaining`;
+      } else {
+        status.textContent = "Business Day · CLOSED";
+      }
+      openButton.hidden = Boolean(day?.id);
+      closeButton.hidden = !day?.id;
+      openButton.disabled = state.businessDayBusy;
+      closeButton.disabled = state.businessDayBusy || Number(day?.active_party_count || 0) > 0;
+      openButton.textContent = state.businessDayBusy ? "Opening…" : "Open Day";
+      closeButton.textContent = state.businessDayBusy ? "Closing…" : "Close Day";
+    }
+
+    async function refreshBusinessDay() {
+      try {
+        state.businessDay = await callQueenDiningRpc("get_current_dining_business_day", {
+          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase()
+        });
+        state.businessDayError = "";
+      } catch (error) {
+        console.error("Business Day refresh failed", error);
+        state.businessDay = null;
+        state.businessDayError = /PGRST202|schema cache|function.*not found/i.test(String(error?.message || ""))
+          ? "Business Day migration required"
+          : "Business Day unavailable";
+      }
+      renderBusinessDayControl();
+      return state.businessDay;
+    }
+
+    async function openBusinessDay() {
+      if (state.businessDayBusy || state.businessDay?.id) return;
+      state.businessDayBusy = true;
+      state.businessDayError = "";
+      renderBusinessDayControl();
+      try {
+        state.businessDay = await callQueenDiningRpc("open_dining_business_day", {
+          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+          p_business_date: null
+        });
+      } catch (error) {
+        console.error("Business Day open failed", error);
+        state.businessDayError = /BUSINESS_DAY_ALREADY_OPEN/i.test(String(error?.message || ""))
+          ? "Business Day is already open"
+          : "Business Day could not be opened";
+        await refreshBusinessDay();
+      } finally {
+        state.businessDayBusy = false;
+        renderBusinessDayControl();
+      }
+    }
+
+    async function closeBusinessDay() {
+      if (state.businessDayBusy || !state.businessDay?.id) return;
+      if (!window.confirm(`Close Business Day ${state.businessDay.business_date}? Every Party, QR, and balance must already be closed.`)) return;
+      state.businessDayBusy = true;
+      state.businessDayError = "";
+      renderBusinessDayControl();
+      try {
+        await callQueenDiningRpc("close_dining_business_day", {
+          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+          p_business_day_id: Number(state.businessDay.id)
+        });
+        state.businessDay = null;
+      } catch (error) {
+        console.error("Business Day close failed", error);
+        state.businessDayError = "Close every Party, QR, and remaining balance first";
+      } finally {
+        state.businessDayBusy = false;
+        renderBusinessDayControl();
+      }
+    }
+
+    function createPaymentIdempotencyKey() {
+      if (typeof crypto?.randomUUID === "function") return crypto.randomUUID();
+      return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (character) => {
+        const random = Math.floor(Math.random() * 16);
+        const value = character === "x" ? random : ((random & 3) | 8);
+        return value.toString(16);
+      });
+    }
+
+    function renderLedgerSummary(balance) {
+      if (!balance?.ledger_enabled) return "";
+      return `
+        <div class="payment-ledger-summary" aria-label="Payment ledger totals">
+          <div><span>Total</span><strong>${escapeHtml(formatRequestMoney(balance.total))}</strong></div>
+          <div><span>Paid</span><strong>${escapeHtml(formatRequestMoney(balance.paid))}</strong></div>
+          <div><span>Remaining</span><strong>${escapeHtml(formatRequestMoney(balance.remaining))}</strong></div>
+        </div>
+      `;
+    }
+
+    function normalizeStaffMenuSearch(value = "") {
+      return String(value || "")
+        .normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]+/g, " ")
+        .trim();
+    }
+
+    function getFilteredStaffMenuItems() {
+      const queryParts = normalizeStaffMenuSearch(state.staffMenuQuery).split(/\s+/).filter(Boolean);
+      const category = String(state.staffMenuCategory || "All");
+      return state.staffMenuItems.filter((item) => {
+        if (category !== "All" && String(item.category || "Uncategorized") !== category) return false;
+        if (!queryParts.length) return true;
+        const haystack = normalizeStaffMenuSearch([
+          item.name_ko,
+          item.name_en,
+          item.romanized_name,
+          item.label,
+          item.category,
+          item.tags
+        ].filter(Boolean).join(" "));
+        return queryParts.every((part) => haystack.includes(part));
+      });
+    }
+
+    function renderStaffMenuResultRows() {
+      const items = getFilteredStaffMenuItems();
+      const visibleItems = items.slice(0, 60);
+      const rows = visibleItems.length ? visibleItems.map((item) => {
+        const quantity = Math.max(0, Number(state.staffManualCart[String(item.id)] || 0));
+        const primaryName = item.name_ko || item.name_en || `Menu ${item.id}`;
+        const secondaryNames = [item.name_en, item.romanized_name]
+          .filter((name, index, values) => name && name !== primaryName && values.indexOf(name) === index);
+        return `
+          <div class="staff-order-result" data-staff-menu-row="${escapeHtml(item.id)}">
+            <div class="staff-order-result-copy">
+              <strong>${escapeHtml(primaryName)} · ${escapeHtml(formatRequestMoney(item.price))}</strong>
+              <small>${escapeHtml(secondaryNames.join(" · ") || item.category || "Menu")}</small>
+            </div>
+            <div class="staff-order-stepper" aria-label="Quantity for ${escapeHtml(primaryName)}">
+              <button type="button" data-staff-menu-decrement="${escapeHtml(item.id)}"
+                ${quantity <= 0 || state.staffManualOrderSaving ? "disabled" : ""}>−</button>
+              <span>${escapeHtml(quantity)}</span>
+              <button type="button" data-staff-menu-increment="${escapeHtml(item.id)}"
+                ${quantity >= 50 || state.staffManualOrderSaving ? "disabled" : ""}>+</button>
+            </div>
+          </div>
+        `;
+      }).join("") : '<p class="table-option-empty">No menu matches this search.</p>';
+      return {
+        rows,
+        count: `${items.length} match${items.length === 1 ? "" : "es"}${items.length > visibleItems.length ? " · refine search" : ""}`
+      };
+    }
+
+    function refreshStaffMenuSearchResults() {
+      const result = renderStaffMenuResultRows();
+      const rows = document.getElementById("staffManualMenuResults");
+      const count = document.getElementById("staffManualMenuResultCount");
+      if (rows) rows.innerHTML = result.rows;
+      if (count) count.textContent = result.count;
+    }
+
+    function renderStaffManualOrderPanel(activeParty, tableCode) {
+      if (!activeParty?.id) return "";
+      if (!state.staffManualOrderOpen) {
+        return `
+          <section class="staff-order-panel" aria-label="Staff manual order">
+            <button class="staff-order-launch" type="button" data-open-staff-order="true">+ Add Order</button>
+          </section>
+        `;
+      }
+      if (state.staffMenuBusy && !state.staffMenuLoaded) {
+        return '<div class="staff-order-panel"><div class="staff-order-panel-head"><h4>Add Order</h4><button type="button" data-close-staff-order="true">Done</button></div><p class="table-option-empty">Loading staff menu…</p></div>';
+      }
+      if (state.staffMenuError) {
+        return `<div class="staff-order-panel"><div class="staff-order-panel-head"><h4>Add Order</h4><button type="button" data-close-staff-order="true">Done</button></div><p class="table-option-empty">${escapeHtml(state.staffMenuError)}</p></div>`;
+      }
+      const menuItems = state.staffMenuItems;
+      if (!menuItems.length) {
+        return '<div class="staff-order-panel"><div class="staff-order-panel-head"><h4>Add Order</h4><button type="button" data-close-staff-order="true">Done</button></div><p class="table-option-empty">No available menu items.</p></div>';
+      }
+      const categories = ["All", ...new Set(menuItems.map((item) => String(item.category || "Uncategorized")))];
+      const result = renderStaffMenuResultRows();
+      const cartItems = Object.entries(state.staffManualCart)
+        .map(([menuId, quantity]) => ({
+          item: menuItems.find((entry) => String(entry.id) === menuId),
+          quantity: Math.max(0, Number(quantity || 0))
+        }))
+        .filter((entry) => entry.item && entry.quantity > 0);
+      const cartQuantity = cartItems.reduce((sum, entry) => sum + entry.quantity, 0);
+      const cartSubtotal = cartItems.reduce((sum, entry) => sum + (Number(entry.item.price || 0) * entry.quantity), 0);
+      return `
+        <section class="staff-order-panel" aria-label="Staff manual order">
+          <div class="staff-order-panel-head">
+            <h4>+ Add Order · Table ${escapeHtml(tableCode)}</h4>
+            <button type="button" data-close-staff-order="true">Done</button>
+          </div>
+          <input class="staff-order-search" id="staffManualMenuSearch" type="search"
+            value="${escapeHtml(state.staffMenuQuery)}" placeholder="Search Korean, English, or pronunciation"
+            autocomplete="off" aria-label="Search staff menu" />
+          <div class="staff-order-categories" aria-label="Menu categories">
+            ${categories.map((category) => `
+              <button class="staff-order-category ${category === state.staffMenuCategory ? "is-active" : ""}"
+                type="button" data-staff-menu-category="${escapeHtml(category)}">${escapeHtml(category)}</button>
+            `).join("")}
+          </div>
+          <p class="staff-order-result-count" id="staffManualMenuResultCount">${escapeHtml(result.count)}</p>
+          <div class="staff-order-results" id="staffManualMenuResults">${result.rows}</div>
+          <div class="staff-order-cart">
+            <div class="staff-order-cart-head">
+              <h4>${escapeHtml(cartQuantity)} queued · ${escapeHtml(formatRequestMoney(cartSubtotal))} menu subtotal</h4>
+              ${cartQuantity ? '<button type="button" data-clear-staff-order="true">Clear</button>' : ""}
+            </div>
+            ${cartItems.length ? `<div class="staff-order-cart-items">${cartItems.map(({ item, quantity }) => `
+              <span>${escapeHtml(quantity)}× ${escapeHtml(item.name_ko || item.name_en || `Menu ${item.id}`)}</span>
+            `).join("")}</div>` : ""}
+            <input class="staff-order-note" id="staffManualNote" type="text" maxlength="1000"
+              value="${escapeHtml(state.staffManualNote)}" placeholder="Optional order note"
+              aria-label="Manual order note" ${state.staffManualOrderSaving ? "disabled" : ""} />
+            <button class="party-pay-btn" type="button" data-submit-staff-order="true"
+              ${state.staffManualOrderSaving || !cartQuantity ? "disabled" : ""}>
+              ${state.staffManualOrderSaving ? "Adding…" : `Add ${cartQuantity || ""} item${cartQuantity === 1 ? "" : "s"}`}
+            </button>
+          </div>
+        </section>
+      `;
+    }
+
+    function renderPartyLedgerPanel(balance) {
+      if (!balance?.ledger_enabled) return "";
+      const items = Array.isArray(balance.items) ? balance.items : [];
+      const payableItems = items.filter((item) => Number(item.remaining || 0) > 0);
+      return `
+        <section class="party-ledger-panel" aria-label="Current item quantities and payment allocations">
+          <h4>Current items · unpaid items only can be adjusted</h4>
+          <div class="party-ledger-items">
+            ${items.length ? items.map((item) => {
+              const itemId = Number(item.order_item_id);
+              const quantity = Math.max(0, Number(item.quantity || 0));
+              const originalQuantity = Math.max(quantity, Number(item.original_quantity || quantity));
+              const paid = Number(item.paid || 0);
+              const isLocked = paid > 0 || item.locked === true;
+              const isSaving = state.adjustmentSavingIds.has(itemId);
+              const sourceLabel = item.added_by === "staff" || item.source === "staff-manual" ? "Staff" : "Guest";
+              const itemStatus = String(item.status || "new").toUpperCase();
+              return `
+                <div class="party-ledger-item" data-ledger-order-item="${escapeHtml(itemId)}">
+                  <div class="party-ledger-item-copy">
+                    <strong>${escapeHtml(item.name_ko || item.name_en || `Item ${itemId}`)} · ${escapeHtml(formatRequestMoney(item.total))}<span class="party-ledger-status">${escapeHtml(itemStatus)}</span></strong>
+                    <small>${escapeHtml(sourceLabel)}${item.guest_id ? ` ${escapeHtml(String(item.guest_id).slice(0, 6).toUpperCase())}` : ""} · Original ${escapeHtml(originalQuantity)} → Current ${escapeHtml(quantity)} · ${escapeHtml(formatRequestMoney(paid))} paid · ${escapeHtml(formatRequestMoney(item.remaining))} remaining</small>
+                  </div>
+                  ${quantity > 0 && !isLocked ? `
+                    <div class="party-ledger-item-actions">
+                      <input type="number" inputmode="numeric" min="0" max="${escapeHtml(Math.max(quantity - 1, 0))}"
+                        value="${escapeHtml(Math.max(quantity - 1, 0))}" data-adjust-quantity-input="${escapeHtml(itemId)}"
+                        aria-label="New quantity for ${escapeHtml(item.name_en || item.name_ko || `Item ${itemId}`)}"
+                        ${isSaving ? "disabled" : ""} />
+                      <input type="text" maxlength="240" data-adjust-reason-input="${escapeHtml(itemId)}"
+                        aria-label="Adjustment reason for ${escapeHtml(item.name_en || item.name_ko || `Item ${itemId}`)}"
+                        placeholder="Reason (optional)" ${isSaving ? "disabled" : ""} />
+                      <button type="button" data-adjust-order-item="${escapeHtml(itemId)}" ${isSaving ? "disabled" : ""}>Adjust</button>
+                      <button class="is-danger" type="button" data-cancel-order-item="${escapeHtml(itemId)}" ${isSaving ? "disabled" : ""}>Cancel</button>
+                    </div>
+                  ` : isLocked ? `<span class="party-ledger-lock">Payment locked · ${escapeHtml(formatRequestMoney(paid))} allocated</span>` : '<span class="party-ledger-lock">Canceled</span>'}
+                </div>
+              `;
+            }).join("") : '<p class="table-option-empty">No order items yet.</p>'}
+          </div>
+          ${payableItems.length ? `
+            <h4>Record Party payment</h4>
+            <div class="payment-allocation-list">
+              ${payableItems.map((item) => `
+                <label class="payment-allocation-row">
+                  <span>
+                    <strong>${escapeHtml(item.name_en || item.name_ko || `Item ${item.order_item_id}`)}</strong>
+                    <small>${escapeHtml(formatRequestMoney(item.paid))} paid · ${escapeHtml(formatRequestMoney(item.remaining))} remaining</small>
+                  </span>
+                  <input type="number" inputmode="decimal" min="0"
+                    max="${escapeHtml(Number(item.remaining || 0).toFixed(2))}" step="0.01"
+                    value="${escapeHtml(Number(item.remaining || 0).toFixed(2))}"
+                    data-party-payment-order-item-id="${escapeHtml(item.order_item_id)}"
+                    aria-label="Party payment for ${escapeHtml(item.name_en || item.name_ko || `Item ${item.order_item_id}`)}"
+                    ${state.partyPaymentSaving ? "disabled" : ""} />
+                </label>
+              `).join("")}
+            </div>
+            <button class="party-pay-btn" type="button" data-record-party-payment="true"
+              ${state.partyPaymentSaving ? "disabled" : ""}>
+              ${state.partyPaymentSaving ? "Recording…" : "Record selected Party payment"}
+            </button>
+          ` : ""}
+        </section>
+      `;
+    }
+
+    function formatDiningAuditTime(value) {
+      if (value === null || value === undefined || value === "") return "—";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return value ? String(value) : "—";
+      return new Intl.DateTimeFormat("en-US", {
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        second: "2-digit"
+      }).format(date);
+    }
+
+    function getDiningAuditGuest(audit, guestId) {
+      return (Array.isArray(audit?.guests) ? audit.guests : [])
+        .find((guest) => String(guest.id) === String(guestId));
+    }
+
+    function getDiningAuditActorLabel(audit, {
+      authUserId = null,
+      credentialId = null,
+      guestId = null,
+      fallback = "Staff"
+    } = {}) {
+      if (guestId) {
+        const guest = getDiningAuditGuest(audit, guestId);
+        return guest?.display_code ? `Guest ${guest.display_code}` : `Guest ${String(guestId).slice(0, 6).toUpperCase()}`;
+      }
+      const actors = Array.isArray(audit?.actors) ? audit.actors : [];
+      const actor = actors.find((entry) => (
+        credentialId && String(entry.credential_id) === String(credentialId)
+      ) || (
+        authUserId && String(entry.auth_user_id) === String(authUserId)
+      ));
+      if (actor?.label) return actor.label;
+      if (credentialId) return `Staff #${credentialId}`;
+      return fallback;
+    }
+
+    function renderDiningAuditJson(value) {
+      if (value == null) return "";
+      const text = typeof value === "string" ? value : JSON.stringify(value);
+      return escapeHtml(text === "{}" ? "" : text);
+    }
+
+    function renderDiningPartyAuditTimeline(audit) {
+      const itemsById = new Map((audit.order_items || []).map((item) => [Number(item.id), item]));
+      const requestsById = new Map((audit.requests || []).map((request) => [Number(request.id), request]));
+      const allocationsByPayment = new Map();
+      (audit.allocations || []).forEach((allocation) => {
+        const paymentId = Number(allocation.payment_id);
+        allocationsByPayment.set(paymentId, [...(allocationsByPayment.get(paymentId) || []), allocation]);
+      });
+      const timeline = [];
+
+      (audit.requests || []).forEach((request) => {
+        const sourceIsStaff = request.source === "staff-manual" || request.added_by === "staff";
+        const actor = sourceIsStaff
+          ? getDiningAuditActorLabel(audit, {
+              authUserId: request.created_by_staff_auth_user_id,
+              credentialId: request.created_by_staff_credential_id
+            })
+          : getDiningAuditActorLabel(audit, { guestId: request.guest_id, fallback: "Guest" });
+        timeline.push({
+          time: request.created_at,
+          title: `${sourceIsStaff ? "Staff Manual" : "Guest QR"} order #${request.id}`,
+          detail: `${actor} · Table ${request.table_code || "—"} · ${request.item_count || 0} item${Number(request.item_count) === 1 ? "" : "s"} · ${formatRequestMoney(request.total)}`
+        });
+      });
+
+      (audit.order_events || []).filter((event) => event.event_type !== "CREATED").forEach((event) => {
+        const request = requestsById.get(Number(event.request_id));
+        const previousStatus = event.previous_value?.status;
+        const nextStatus = event.next_value?.status;
+        const statusChange = previousStatus || nextStatus ? `${previousStatus || "—"} → ${nextStatus || "—"}` : "";
+        timeline.push({
+          time: event.created_at,
+          title: `${String(event.event_type || "EVENT").replaceAll("_", " ")} · Order #${event.request_id}`,
+          detail: [
+            event.actor ? String(event.actor).replace(/^./, (letter) => letter.toUpperCase()) : "System",
+            request?.table_code ? `Table ${request.table_code}` : "",
+            statusChange,
+            event.note
+          ].filter(Boolean).join(" · ")
+        });
+      });
+
+      (audit.adjustments || []).forEach((adjustment) => {
+        const item = itemsById.get(Number(adjustment.order_item_id));
+        const actor = getDiningAuditActorLabel(audit, {
+          authUserId: adjustment.adjusted_by_auth_user_id,
+          credentialId: adjustment.adjusted_by_credential_id
+        });
+        timeline.push({
+          time: adjustment.created_at,
+          title: `${Number(adjustment.quantity_after) === 0 ? "Item canceled" : "Quantity adjusted"} · ${item?.name_ko || item?.name_en || `Item #${adjustment.order_item_id}`}`,
+          detail: `${actor} · ${adjustment.quantity_before} → ${adjustment.quantity_after}${adjustment.reason ? ` · ${adjustment.reason}` : ""}`
+        });
+      });
+
+      (audit.payments || []).forEach((payment) => {
+        const recorder = getDiningAuditActorLabel(audit, {
+          authUserId: payment.recorded_by_auth_user_id,
+          credentialId: payment.recorded_by_credential_id
+        });
+        const payer = payment.payer_guest_id
+          ? getDiningAuditActorLabel(audit, { guestId: payment.payer_guest_id })
+          : "Party / Cashier";
+        const allocationText = (allocationsByPayment.get(Number(payment.id)) || []).map((allocation) => {
+          const item = itemsById.get(Number(allocation.order_item_id));
+          return `${item?.name_ko || item?.name_en || `Item #${allocation.order_item_id}`} ${formatRequestMoney(allocation.amount)}`;
+        }).join(" · ");
+        timeline.push({
+          time: payment.created_at,
+          title: `Payment #${payment.id} · ${formatRequestMoney(payment.amount)}`,
+          detail: `${payer} · recorded by ${recorder}${allocationText ? ` · ${allocationText}` : ""}`
+        });
+      });
+
+      return timeline.sort((left, right) => new Date(left.time) - new Date(right.time)).map((entry) => `
+        <div class="dining-audit-timeline-row">
+          <small>${escapeHtml(formatDiningAuditTime(entry.time))}</small>
+          <div><strong>${escapeHtml(entry.title)}</strong><span>${escapeHtml(entry.detail)}</span></div>
+        </div>
+      `).join("") || '<p class="table-option-empty">No audit timeline entries.</p>';
+    }
+
+    function renderDiningPartyAuditOrders(audit) {
+      const allItems = Array.isArray(audit.order_items) ? audit.order_items : [];
+      const allAdjustments = Array.isArray(audit.adjustments) ? audit.adjustments : [];
+      const allAllocations = Array.isArray(audit.allocations) ? audit.allocations : [];
+      return (audit.requests || []).map((request) => {
+        const items = allItems.filter((item) => Number(item.request_id) === Number(request.id));
+        const sourceIsStaff = request.source === "staff-manual" || request.added_by === "staff";
+        const actor = sourceIsStaff
+          ? getDiningAuditActorLabel(audit, {
+              authUserId: request.created_by_staff_auth_user_id,
+              credentialId: request.created_by_staff_credential_id
+            })
+          : getDiningAuditActorLabel(audit, { guestId: request.guest_id, fallback: "Guest" });
+        return `
+          <details class="dining-audit-order">
+            <summary>Order #${escapeHtml(request.id)} · ${escapeHtml(sourceIsStaff ? "Staff Manual" : "Guest QR")} · ${escapeHtml(formatRequestMoney(request.total))} · ${escapeHtml(String(request.status || "new").toUpperCase())}</summary>
+            <div class="dining-audit-order-body">
+              <div class="dining-audit-grid">
+                <div class="dining-audit-fact"><span>Ordered by</span><strong>${escapeHtml(actor)}</strong></div>
+                <div class="dining-audit-fact"><span>Ordered at</span><strong>${escapeHtml(formatDiningAuditTime(request.created_at))}</strong></div>
+                <div class="dining-audit-fact"><span>Table / QR</span><strong>${escapeHtml(request.table_code || "—")} / ${request.qr_number ? `QR ${String(request.qr_number).padStart(2, "0")}` : "Staff"}</strong></div>
+                <div class="dining-audit-fact"><span>Original → Current</span><strong>${escapeHtml(formatRequestMoney(request.original_total))} → ${escapeHtml(formatRequestMoney(request.total))}</strong></div>
+              </div>
+              ${request.note ? `<div class="dining-audit-row"><small>Order note</small><strong>${escapeHtml(request.note)}</strong></div>` : ""}
+              ${items.map((item) => {
+                const adjustments = allAdjustments.filter((entry) => Number(entry.order_item_id) === Number(item.id));
+                const allocations = allAllocations.filter((entry) => Number(entry.order_item_id) === Number(item.id));
+                return `
+                  <div class="dining-audit-row">
+                    <small>Item #${escapeHtml(item.id)} · ${escapeHtml(String(item.status || "new").toUpperCase())}${item.payment_locked ? " · PAYMENT LOCKED" : ""}</small>
+                    <strong>${escapeHtml(item.name_ko || item.name_en || `Item ${item.id}`)} · Original ${escapeHtml(item.original_quantity)} ${Number(item.adjustment_quantity) ? `(${Number(item.adjustment_quantity)})` : ""} → Current ${escapeHtml(item.current_quantity)}</strong>
+                    <div class="dining-audit-json">Original ${escapeHtml(formatRequestMoney(item.original_total))} · Adjusted ${escapeHtml(formatRequestMoney(item.adjustment_total))} · Current ${escapeHtml(formatRequestMoney(item.current_total))} · Paid ${escapeHtml(formatRequestMoney(item.paid))} · Remaining ${escapeHtml(formatRequestMoney(item.remaining))}</div>
+                    ${adjustments.map((entry) => `<div class="dining-audit-json">${escapeHtml(formatDiningAuditTime(entry.created_at))} · ${escapeHtml(getDiningAuditActorLabel(audit, { authUserId: entry.adjusted_by_auth_user_id, credentialId: entry.adjusted_by_credential_id }))} · ${escapeHtml(entry.quantity_before)} → ${escapeHtml(entry.quantity_after)}${entry.reason ? ` · ${escapeHtml(entry.reason)}` : ""}</div>`).join("")}
+                    ${allocations.map((entry) => `<div class="dining-audit-json">Allocation #${escapeHtml(entry.id)} · Payment #${escapeHtml(entry.payment_id)} · ${escapeHtml(formatRequestMoney(entry.amount))} · ${escapeHtml(formatDiningAuditTime(entry.created_at))}</div>`).join("")}
+                  </div>
+                `;
+              }).join("") || '<p class="table-option-empty">No item rows.</p>'}
+            </div>
+          </details>
+        `;
+      }).join("") || '<p class="table-option-empty">No requests for this Party.</p>';
+    }
+
+    function renderDiningPartyAuditPanel(audit) {
+      if (state.tableOrderAuditBusy && !audit) {
+        return '<div class="dining-audit-panel"><p class="table-option-empty">Loading complete Party audit…</p></div>';
+      }
+      if (state.tableOrderAuditError) {
+        return `<div class="dining-audit-panel"><p class="table-option-empty">${escapeHtml(state.tableOrderAuditError)}</p></div>`;
+      }
+      if (!audit?.party) {
+        return '<div class="dining-audit-panel"><p class="table-option-empty">No Party audit is available.</p></div>';
+      }
+      const party = audit.party;
+      const day = audit.business_day || {};
+      const balance = audit.balance || {};
+      const tables = Array.isArray(audit.tables) ? audit.tables : [];
+      const qrs = Array.isArray(audit.qrs) ? audit.qrs : [];
+      const sessions = Array.isArray(audit.qr_sessions) ? audit.qr_sessions : [];
+      const guests = Array.isArray(audit.guests) ? audit.guests : [];
+      const guestEvents = Array.isArray(audit.guest_events) ? audit.guest_events : [];
+      const itemsById = new Map((audit.order_items || []).map((item) => [Number(item.id), item]));
+      return `
+        <div class="dining-audit-panel" aria-label="Dining Party audit">
+          <details class="dining-audit-section" open>
+            <summary><span>Session overview</span><small>Business Day · Party · Table · QR · totals</small></summary>
+            <div class="dining-audit-body">
+              <div class="dining-audit-grid">
+                <div class="dining-audit-fact"><span>Business Day</span><strong>#${escapeHtml(day.id || party.business_day_id || "—")} · ${escapeHtml(day.business_date || "—")} · ${escapeHtml(day.status || "—")}</strong></div>
+                <div class="dining-audit-fact"><span>Dining Session / Party</span><strong>#${escapeHtml(party.id)} · ${escapeHtml(party.status)}</strong></div>
+                <div class="dining-audit-fact"><span>Table history</span><strong>${escapeHtml(tables.map((entry) => entry.table_code).filter(Boolean).join(" + ") || "—")}</strong></div>
+                <div class="dining-audit-fact"><span>QR history</span><strong>${escapeHtml(qrs.map((entry) => `QR ${String(entry.qr_number).padStart(2, "0")}`).join(" · ") || "—")}</strong></div>
+                <div class="dining-audit-fact"><span>Total</span><strong>${escapeHtml(formatRequestMoney(balance.total))}</strong></div>
+                <div class="dining-audit-fact"><span>Paid</span><strong>${escapeHtml(formatRequestMoney(balance.paid))}</strong></div>
+                <div class="dining-audit-fact"><span>Remaining</span><strong>${escapeHtml(formatRequestMoney(balance.remaining))}</strong></div>
+                <div class="dining-audit-fact"><span>Opened / Closed</span><strong>${escapeHtml(formatDiningAuditTime(party.created_at))} / ${party.closed_at ? escapeHtml(formatDiningAuditTime(party.closed_at)) : "Active"}</strong></div>
+              </div>
+              ${tables.map((entry) => `<div class="dining-audit-row"><small>Table ${escapeHtml(entry.table_code)} · table_id ${escapeHtml(entry.table_id)}</small><strong>${escapeHtml(formatDiningAuditTime(entry.joined_at))} → ${entry.left_at ? escapeHtml(formatDiningAuditTime(entry.left_at)) : "Active"}</strong></div>`).join("")}
+              ${qrs.map((entry) => `<div class="dining-audit-row"><small>QR ${escapeHtml(String(entry.qr_number).padStart(2, "0"))} · table_id ${escapeHtml(entry.table_id)}</small><strong>${escapeHtml(formatDiningAuditTime(entry.assigned_at))} → ${entry.released_at ? escapeHtml(formatDiningAuditTime(entry.released_at)) : "Active"}</strong></div>`).join("")}
+              ${sessions.map((entry) => `<div class="dining-audit-row"><small>QR Session #${escapeHtml(entry.id)} · ${escapeHtml(entry.status)}</small><strong>${escapeHtml(formatDiningAuditTime(entry.started_at))} → ${entry.ended_at ? escapeHtml(formatDiningAuditTime(entry.ended_at)) : "Active"}${entry.ended_reason ? ` · ${escapeHtml(entry.ended_reason)}` : ""}</strong></div>`).join("")}
+            </div>
+          </details>
+          <details class="dining-audit-section" open>
+            <summary><span>Audit timeline</span><small>Order → adjustment → status → payment</small></summary>
+            <div class="dining-audit-body">${renderDiningPartyAuditTimeline(audit)}</div>
+          </details>
+          <details class="dining-audit-section">
+            <summary><span>Orders & items</span><small>${escapeHtml((audit.requests || []).length)} requests · ${escapeHtml((audit.order_items || []).length)} item rows</small></summary>
+            <div class="dining-audit-body">${renderDiningPartyAuditOrders(audit)}</div>
+          </details>
+          <details class="dining-audit-section">
+            <summary><span>Payments & allocations</span><small>${escapeHtml((audit.payments || []).length)} payments · ${escapeHtml((audit.allocations || []).length)} allocations</small></summary>
+            <div class="dining-audit-body">
+              ${(audit.payments || []).map((payment) => {
+                const allocations = (audit.allocations || []).filter((entry) => Number(entry.payment_id) === Number(payment.id));
+                const recorder = getDiningAuditActorLabel(audit, { authUserId: payment.recorded_by_auth_user_id, credentialId: payment.recorded_by_credential_id });
+                const payer = payment.payer_guest_id ? getDiningAuditActorLabel(audit, { guestId: payment.payer_guest_id }) : "Party / Cashier";
+                return `<div class="dining-audit-row"><small>Payment #${escapeHtml(payment.id)} · ${escapeHtml(payment.payment_method)} · ${escapeHtml(formatDiningAuditTime(payment.created_at))}</small><strong>${escapeHtml(formatRequestMoney(payment.amount))} · ${escapeHtml(payer)} · recorded by ${escapeHtml(recorder)}</strong>${allocations.map((entry) => { const item = itemsById.get(Number(entry.order_item_id)); return `<div class="dining-audit-json">Allocation #${escapeHtml(entry.id)} · ${escapeHtml(item?.name_ko || item?.name_en || `Item #${entry.order_item_id}`)} · ${escapeHtml(formatRequestMoney(entry.amount))}</div>`; }).join("")}</div>`;
+              }).join("") || '<p class="table-option-empty">No payments recorded.</p>'}
+            </div>
+          </details>
+          <details class="dining-audit-section">
+            <summary><span>Guests & devices</span><small>${escapeHtml(guests.length)} guests · ${escapeHtml(guestEvents.length)} guest events</small></summary>
+            <div class="dining-audit-body">
+              ${guests.map((guest) => {
+                const device = guest.device_info || {};
+                const events = guestEvents.filter((entry) => String(entry.guest_id) === String(guest.id));
+                return `<div class="dining-audit-row"><small>Guest ${escapeHtml(guest.display_code)} · ${escapeHtml(guest.status)} · ${escapeHtml(guest.id)}</small><strong>Created ${escapeHtml(formatDiningAuditTime(guest.created_at))} · Last seen ${escapeHtml(formatDiningAuditTime(guest.last_seen_at))}</strong><div class="dining-audit-json">Device ${escapeHtml(device.deviceId || "—")} · ${escapeHtml(device.platform || "—")} · ${escapeHtml(device.screen || "—")} · ${escapeHtml(device.language || "—")} · ${escapeHtml(device.timezone || "—")}</div><div class="dining-audit-json">Page ${escapeHtml(guest.current_page || "—")} · Auth ${escapeHtml(guest.auth_user_id || "—")}</div>${events.map((entry) => `<div class="dining-audit-json">${escapeHtml(formatDiningAuditTime(entry.created_at))} · ${escapeHtml(entry.event_type)}${Object.keys(entry.detail || {}).length ? ` · ${renderDiningAuditJson(entry.detail)}` : ""}</div>`).join("")}</div>`;
+              }).join("") || '<p class="table-option-empty">No guests recorded.</p>'}
+            </div>
+          </details>
+          <details class="dining-audit-section">
+            <summary><span>Raw status events</span><small>${escapeHtml((audit.order_events || []).length)} append-only events</small></summary>
+            <div class="dining-audit-body">
+              ${(audit.order_events || []).map((event) => `<div class="dining-audit-row"><small>${escapeHtml(formatDiningAuditTime(event.created_at))} · Order #${escapeHtml(event.request_id)}${event.order_item_id ? ` · Item #${escapeHtml(event.order_item_id)}` : ""}</small><strong>${escapeHtml(event.event_type)} · ${escapeHtml(event.actor || "system")}${event.note ? ` · ${escapeHtml(event.note)}` : ""}</strong><div class="dining-audit-json">${renderDiningAuditJson(event.previous_value)} → ${renderDiningAuditJson(event.next_value)}</div></div>`).join("") || '<p class="table-option-empty">No status events recorded.</p>'}
+            </div>
+          </details>
+        </div>
+      `;
+    }
+
+    async function loadDiningPartyAudit(partyId, { force = false } = {}) {
+      const numericPartyId = Number(partyId);
+      if (!Number.isFinite(numericPartyId) || state.tableOrderAuditBusy) return null;
+      if (!force && state.tableOrderAuditPartyId === numericPartyId && state.tableOrderAudit) return state.tableOrderAudit;
+      state.tableOrderAuditBusy = true;
+      state.tableOrderAuditError = "";
+      if (state.tableOrderAuditPartyId !== numericPartyId) state.tableOrderAudit = null;
+      state.tableOrderAuditPartyId = numericPartyId;
+      renderTableOrderHistoryModal();
+      try {
+        const audit = await callQueenDiningRpc("get_dining_party_audit", {
+          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+          p_party_id: numericPartyId
+        });
+        if (state.tableOrderHistoryPartyId === numericPartyId) state.tableOrderAudit = audit;
+        return audit;
+      } catch (error) {
+        console.error("Dining Party audit load failed", error);
+        if (state.tableOrderHistoryPartyId === numericPartyId) {
+          state.tableOrderAuditError = "Complete Party audit could not be loaded.";
+        }
+        return null;
+      } finally {
+        state.tableOrderAuditBusy = false;
+        renderTableOrderHistoryModal();
+      }
+    }
+
+    async function loadDiningStaffMenu() {
+      if (state.staffMenuBusy || state.staffMenuLoaded) return state.staffMenuItems;
+      state.staffMenuBusy = true;
+      state.staffMenuError = "";
+      renderTableOrderHistoryModal();
+      try {
+        const rows = await callQueenDiningRpc("get_dining_staff_menu", {
+          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase()
+        });
+        state.staffMenuItems = (Array.isArray(rows) ? rows : []).map((item) => ({
+          ...item,
+          id: Number(item.id),
+          price: Number(item.price || 0)
+        })).filter((item) => Number.isFinite(item.id));
+        state.staffMenuLoaded = true;
+      } catch (error) {
+        console.error("Staff menu load failed", error);
+        state.staffMenuError = "Staff menu could not be loaded.";
+      } finally {
+        state.staffMenuBusy = false;
+        renderTableOrderHistoryModal();
+      }
+      return state.staffMenuItems;
+    }
+
+    async function submitDiningStaffOrder() {
+      const partyId = Number(state.tableOrderHistoryPartyId);
+      const tableCode = String(state.tableOrderHistoryTableCode || "").trim();
+      const items = Object.entries(state.staffManualCart)
+        .map(([menuId, quantity]) => ({
+          menuId: `menu-${Number(menuId)}`,
+          quantity: Math.max(1, Math.min(50, Number.parseInt(quantity, 10) || 1))
+        }))
+        .filter((item) => /^menu-\d+$/.test(item.menuId));
+      if (!Number.isFinite(partyId) || !tableCode || !items.length || state.staffManualOrderSaving) return;
+      state.staffManualOrderSaving = true;
+      state.partyActionError = "";
+      renderTableOrderHistoryModal();
+      try {
+        const result = await callQueenDiningRpc("submit_dining_staff_order", {
+          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+          p_party_id: partyId,
+          p_table_code: tableCode,
+          p_note: state.staffManualNote,
+          p_items: items,
+          p_idempotency_key: createPaymentIdempotencyKey()
+        });
+        if (result?.request?.id) {
+          const normalized = normalizeDiningRequest(result.request);
+          state.diningRequests = [normalized, ...state.diningRequests.filter((request) => request.id !== normalized.id)];
+        }
+        state.tableOrderBalance = result?.balance || await loadTableOrderBalance(partyId);
+        state.staffManualCart = {};
+        state.staffManualNote = "";
+        state.tableOrderAudit = null;
+        state.tableOrderAuditPartyId = null;
+        await refreshBusinessDay();
+      } catch (error) {
+        console.error("Staff manual order failed", error);
+        state.partyActionError = "The staff order was not added. Check the active session and try again.";
+      } finally {
+        state.staffManualOrderSaving = false;
+        renderDiningRequests();
+        renderTableOrderHistoryModal();
+      }
+    }
+
+    async function adjustDiningOrderItem(orderItemId, newQuantity, reason = "") {
+      const itemId = Number(orderItemId);
+      const quantity = Number.parseInt(newQuantity, 10);
+      if (!Number.isFinite(itemId) || !Number.isInteger(quantity) || quantity < 0 || state.adjustmentSavingIds.has(itemId)) return;
+      const normalizedReason = String(reason || "").trim().slice(0, 240);
+      state.adjustmentSavingIds.add(itemId);
+      state.partyActionError = "";
+      renderTableOrderHistoryModal();
+      try {
+        const result = await callQueenDiningRpc("adjust_dining_order_item", {
+          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+          p_order_item_id: itemId,
+          p_new_quantity: quantity,
+          p_reason: normalizedReason,
+          p_idempotency_key: createPaymentIdempotencyKey()
+        });
+        state.tableOrderBalance = result?.balance || state.tableOrderBalance;
+        state.tableOrderAudit = null;
+        state.tableOrderAuditPartyId = null;
+        await refreshDiningRequests({ manual: true });
+        await refreshBusinessDay();
+      } catch (error) {
+        console.error("Order Item adjustment failed", error);
+        state.partyActionError = /PAID_ORDER_ITEM_LOCKED/i.test(String(error?.message || ""))
+          ? "This item is payment locked and cannot be changed."
+          : "The item quantity was not changed. Refresh and try again.";
+      } finally {
+        state.adjustmentSavingIds.delete(itemId);
+        renderDiningRequests();
+        renderTableOrderHistoryModal();
+      }
+    }
+
+    async function recordSelectedPartyPayment() {
+      const partyId = Number(state.tableOrderHistoryPartyId);
+      if (!Number.isFinite(partyId) || state.partyPaymentSaving) return;
+      const allocations = [...document.querySelectorAll("[data-party-payment-order-item-id]")]
+        .map((input) => ({
+          orderItemId: Number(input.dataset.partyPaymentOrderItemId),
+          amount: Number(input.value || 0)
+        }))
+        .filter((allocation) => Number.isFinite(allocation.orderItemId) && allocation.amount > 0);
+      if (!allocations.length) {
+        state.partyActionError = "Enter at least one Party payment amount.";
+        renderTableOrderHistoryModal();
+        return;
+      }
+      state.partyPaymentSaving = true;
+      state.partyActionError = "";
+      renderTableOrderHistoryModal();
+      try {
+        const result = await recordDiningPayment({ partyId, allocations });
+        state.tableOrderBalance = result?.balance || await loadTableOrderBalance(partyId);
+        state.tableOrderAudit = null;
+        state.tableOrderAuditPartyId = null;
+        await refreshBusinessDay();
+      } catch (error) {
+        console.error("Party payment failed", error);
+        state.partyActionError = /EXCEEDS_REMAINING/i.test(String(error?.message || ""))
+          ? "The remaining balance changed. Refresh and try again."
+          : "The Party payment was not recorded.";
+      } finally {
+        state.partyPaymentSaving = false;
+        renderDiningRequests();
+        renderTableOrderHistoryModal();
+      }
+    }
+
+    async function loadTableOrderBalance(partyId) {
+      const numericPartyId = Number(partyId);
+      if (!Number.isFinite(numericPartyId)) return null;
+      state.tableOrderBalanceBusy = true;
+      renderTableOrderHistoryModal();
+      try {
+        const balance = await callQueenDiningRpc("get_dining_party_balance", {
+          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+          p_party_id: numericPartyId
+        });
+        if (state.tableOrderHistoryPartyId === numericPartyId) {
+          state.tableOrderBalance = balance;
+          renderTableOrderHistoryModal();
+        }
+        return balance;
+      } catch (error) {
+        console.error("Party balance load failed", error);
+        if (state.tableOrderHistoryPartyId === numericPartyId) state.tableOrderBalance = null;
+        return null;
+      } finally {
+        state.tableOrderBalanceBusy = false;
+        if (state.tableOrderHistoryPartyId === numericPartyId) renderTableOrderHistoryModal();
+      }
+    }
+
+    async function recordDiningPayment({ partyId, payerGuestId = null, allocations }) {
+      const normalizedAllocations = (Array.isArray(allocations) ? allocations : [])
+        .map((allocation) => ({
+          orderItemId: Number(allocation.orderItemId),
+          amount: Number(Number(allocation.amount).toFixed(2))
+        }))
+        .filter((allocation) => Number.isFinite(allocation.orderItemId) && allocation.amount > 0);
+      if (!normalizedAllocations.length) throw new Error("Enter at least one payment amount");
+      return callQueenDiningRpc("record_dining_payment", {
+        p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+        p_party_id: Number(partyId),
+        p_payer_guest_id: payerGuestId || null,
+        p_payment_method: "cashier",
+        p_idempotency_key: createPaymentIdempotencyKey(),
+        p_allocations: normalizedAllocations
+      });
+    }
+
     function isTableAvailableForPartySelection(tableCode) {
       const tableRecord = getDiningTableRecord(tableCode);
       return Boolean(
@@ -7505,6 +8892,10 @@
       state.partyActionError = "";
       renderQrAssignmentOptions();
       try {
+        const currentBusinessDay = state.businessDay || await refreshBusinessDay();
+        if (!currentBusinessDay?.id) {
+          throw new Error("BUSINESS_DAY_NOT_OPEN");
+        }
         await callQueenDiningRpc("configure_dining_party_qrs", {
           p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
           p_table_codes: tableCodes,
@@ -7517,9 +8908,11 @@
         state.selectedPartyTableCodes = new Set();
       } catch (error) {
         console.error("Party setup failed", error);
-        state.partyActionError = /PGRST202|schema cache/i.test(String(error?.message || ""))
-          ? "Run test/dining-complete-setup.sql in Supabase, then try again."
-          : "The session was not started. Check that the table and QR are still available.";
+        state.partyActionError = /BUSINESS_DAY_NOT_OPEN/i.test(String(error?.message || ""))
+          ? "Open the Business Day before activating a table."
+          : /PGRST202|schema cache/i.test(String(error?.message || ""))
+            ? "Run test/dining-complete-setup.sql in Supabase, then try again."
+            : "The session was not started. Check that the table and QR are still available.";
       } finally {
         state.partySetupSaving = false;
       }
@@ -7578,16 +8971,37 @@
             .map((partyTable) => partyTable.table_code)
             .filter(Boolean)
         : [tableCode];
+      const displayedRemaining = Number(state.tableOrderBalance?.remaining || 0);
       const shouldEnd = window.confirm(activeParty
-        ? `Confirm payment for Table ${partyTableCodes.join(" + ")} and end this session? ${partyQrs.length || "Its"} QR code${partyQrs.length === 1 ? "" : "s"} will turn off. The next activation starts with an empty guest history.`
-        : `Confirm payment for Table ${tableCode} and end this session? QR ${String(activeSession.qr_number).padStart(2, "0")} will turn off.`);
+        ? displayedRemaining > 0
+          ? `Table ${partyTableCodes.join(" + ")} still has ${formatRequestMoney(displayedRemaining)} remaining. Close is blocked until payment is fully allocated.`
+          : `Close paid Table ${partyTableCodes.join(" + ")}? ${partyQrs.length || "Its"} QR code${partyQrs.length === 1 ? "" : "s"} will turn off. The next activation starts with an empty guest history.`
+        : `Close Table ${tableCode}? QR ${String(activeSession.qr_number).padStart(2, "0")} will turn off.`);
       if (!shouldEnd) return;
 
       state.tableSessionEnding = true;
       renderTableOrderHistoryModal();
-      const succeeded = activeParty
-        ? await closeDiningParty(activeParty.id)
-        : await endQrSession(activeSession.qr_number);
+      let succeeded = false;
+      try {
+        if (activeParty) {
+          const balance = await loadTableOrderBalance(activeParty.id);
+          const remaining = Number(balance?.remaining || 0);
+          if (remaining > 0) {
+            throw new Error(`PARTY_HAS_REMAINING_BALANCE:${remaining.toFixed(2)}`);
+          }
+          succeeded = await closeDiningParty(activeParty.id);
+        } else {
+          succeeded = await endQrSession(activeSession.qr_number);
+        }
+      } catch (error) {
+        console.error("Checkout payment failed", error);
+        const errorMessage = String(error?.message || "");
+        state.partyActionError = /PARTY_HAS_REMAINING_BALANCE/i.test(errorMessage)
+          ? "Close blocked · record the full remaining payment first."
+          : /EXCEEDS_REMAINING|IDEMPOTENCY|BALANCE/i.test(errorMessage)
+            ? "The balance changed. Review the current ledger and try again."
+          : "Payment was not recorded. The session remains open.";
+      }
       state.tableSessionEnding = false;
       if (succeeded) {
         closeTableOrderHistoryModal();
@@ -7626,6 +9040,7 @@
       const result = document.getElementById("guestLookupResult");
       const meta = document.getElementById("guestLookupMeta");
       if (!result || !meta) return;
+      state.guestLookupBill = bill || null;
       const guest = bill?.guest;
       if (!guest) {
         result.innerHTML = '<div class="table-option-empty">Guest not found.</div>';
@@ -7634,7 +9049,12 @@
       const orders = Array.isArray(bill.orders) ? bill.orders : [];
       const normalizedOrders = orders.map((order) => normalizeDiningRequest(order));
       const tables = Array.isArray(bill.tables) ? bill.tables : [];
-      const status = String(guest.status || "ACTIVE").toUpperCase();
+      const ledgerItems = Array.isArray(bill.items) ? bill.items : [];
+      const ledgerEnabled = bill.ledger_enabled === true;
+      const remaining = Number(bill.remaining || 0);
+      const status = ledgerEnabled && remaining <= 0
+        ? "PAID"
+        : String(guest.status || "ACTIVE").toUpperCase();
       meta.textContent = `Guest ${guest.display_code} · ${tables.map((table) => table.table_code).join(" + ") || "No tables"}`;
       result.innerHTML = `
         <div class="guest-lookup-total">
@@ -7647,10 +9067,78 @@
           showTable: true,
           totalOverride: bill.total
         })}
-        ${status === "ACTIVE" ? `
-          <button class="party-pay-btn" type="button" data-mark-guest-paid="${escapeHtml(guest.display_code)}">Mark Guest paid</button>
+        ${renderLedgerSummary(bill)}
+        ${ledgerEnabled && remaining > 0 ? `
+          <div class="payment-allocation-list" aria-label="Item payment allocations">
+            ${ledgerItems.filter((item) => Number(item.remaining || 0) > 0).map((item) => `
+              <label class="payment-allocation-row">
+                <span>
+                  <strong>${escapeHtml(item.name_en || item.name_ko || `Item ${item.order_item_id}`)}</strong>
+                  <small>${escapeHtml(formatRequestMoney(item.paid))} paid · ${escapeHtml(formatRequestMoney(item.remaining))} remaining</small>
+                </span>
+                <input
+                  type="number"
+                  inputmode="decimal"
+                  min="0"
+                  max="${escapeHtml(Number(item.remaining || 0).toFixed(2))}"
+                  step="0.01"
+                  value="${escapeHtml(Number(item.remaining || 0).toFixed(2))}"
+                  data-payment-order-item-id="${escapeHtml(item.order_item_id)}"
+                  aria-label="Payment for ${escapeHtml(item.name_en || item.name_ko || `Item ${item.order_item_id}`)}"
+                />
+              </label>
+            `).join("")}
+          </div>
+          <div class="payment-ledger-actions">
+            <button class="party-pay-btn" type="button" data-record-selected-payment="true" ${state.paymentSaving ? "disabled" : ""}>
+              ${state.paymentSaving ? "Recording…" : "Record selected payment"}
+            </button>
+          </div>
+        ` : ""}
+        ${ledgerEnabled && remaining <= 0 && String(guest.status || "ACTIVE").toUpperCase() === "ACTIVE" ? `
+          <button class="party-pay-btn" type="button" data-mark-guest-paid="${escapeHtml(guest.display_code)}">Complete Guest checkout</button>
         ` : ""}
       `;
+    }
+
+    async function recordSelectedGuestPayment() {
+      const bill = state.guestLookupBill;
+      const guest = bill?.guest;
+      if (!guest || state.paymentSaving || bill?.ledger_enabled !== true) return;
+      const inputs = [...document.querySelectorAll("#guestLookupResult [data-payment-order-item-id]")];
+      const allocations = inputs.map((input) => ({
+        orderItemId: Number(input.dataset.paymentOrderItemId),
+        amount: Number(input.value || 0)
+      })).filter((allocation) => allocation.amount > 0);
+      if (!allocations.length) {
+        state.partyActionError = "Enter at least one payment amount.";
+        return;
+      }
+      state.paymentSaving = true;
+      renderGuestLookupBill(bill);
+      try {
+        await recordDiningPayment({
+          partyId: bill.party_id,
+          payerGuestId: guest.id,
+          allocations
+        });
+        await lookupDiningGuestBill(guest.display_code);
+        if (state.tableOrderHistoryPartyId === Number(bill.party_id)) {
+          await loadTableOrderBalance(bill.party_id);
+        }
+      } catch (error) {
+        console.error("Guest payment failed", error);
+        const result = document.getElementById("guestLookupResult");
+        if (result) {
+          const message = /EXCEEDS_REMAINING/i.test(String(error?.message || ""))
+            ? "The remaining balance changed. Refresh and try again."
+            : "Payment was not recorded. Check the amounts and try again.";
+          result.insertAdjacentHTML("afterbegin", `<p class="table-option-empty">${escapeHtml(message)}</p>`);
+        }
+      } finally {
+        state.paymentSaving = false;
+        if (state.guestLookupBill) renderGuestLookupBill(state.guestLookupBill);
+      }
     }
 
     async function lookupDiningGuestBill(displayCode) {
@@ -8415,6 +9903,10 @@
         }
 
         renderDiningRequests();
+        if (state.tableOrderHistoryDetailMode && state.tableOrderHistoryPartyId) {
+          loadDiningPartyAudit(state.tableOrderHistoryPartyId, { force: true })
+            .catch((error) => console.error("Party audit recovery refresh failed", error));
+        }
       } finally {
         state.diningRefreshInFlight = false;
         if (refreshButton) refreshButton.disabled = false;
@@ -8495,6 +9987,10 @@
           console.error("Scoped dining refresh failed", result.reason);
         });
         renderDiningRequests();
+        if (state.tableOrderHistoryDetailMode && state.tableOrderHistoryPartyId) {
+          loadDiningPartyAudit(state.tableOrderHistoryPartyId, { force: true })
+            .catch((error) => console.error("Party audit Realtime refresh failed", error));
+        }
       } finally {
         state.diningRealtimeFlushInFlight = false;
         if (hasPendingDiningRealtimeRefresh()) scheduleDiningRealtimeRefresh();
@@ -8528,6 +10024,24 @@
         const zone = String(change.zone || "").trim();
         if (zone) state.diningRealtimePendingLayoutZones.add(zone);
         else state.diningRealtimeNeedsLayoutRefresh = true;
+      } else if (entity === "dining_business_days") {
+        refreshBusinessDay().catch((error) => console.error("Business Day Realtime refresh failed", error));
+        return;
+      } else if (["dining_payments", "dining_order_item_adjustments"].includes(entity)) {
+        state.diningRealtimeNeedsPartyRefresh = true;
+        if (entity === "dining_order_item_adjustments") state.diningRealtimeNeedsRequestReconcile = true;
+        const partyId = Number(change.party_id);
+        refreshBusinessDay().catch((error) => console.error("Ledger total refresh failed", error));
+        if (Number.isFinite(partyId) && partyId === state.tableOrderHistoryPartyId) {
+          loadTableOrderBalance(partyId).catch((error) => console.error("Ledger Realtime refresh failed", error));
+        }
+        const openGuestCode = state.guestLookupBill?.guest?.display_code;
+        if (
+          openGuestCode
+          && document.getElementById("guestLookupModal")?.classList.contains("is-open")
+        ) {
+          lookupDiningGuestBill(openGuestCode).catch((error) => console.error("Guest ledger refresh failed", error));
+        }
       } else if ([
         "dining_parties",
         "dining_tables",
@@ -8622,6 +10136,8 @@
         });
         const request = state.diningRequests.find((item) => item.id === numericId);
         if (request) request.status = nextStatus;
+        state.tableOrderAudit = null;
+        state.tableOrderAuditPartyId = null;
         didUpdate = true;
         state.requestLoadError = false;
         state.requestActionError = "";
@@ -10178,10 +11694,15 @@
     });
 
     document.getElementById("guestLookupResult").addEventListener("click", (event) => {
+      const paymentButton = event.target.closest("[data-record-selected-payment]");
+      if (paymentButton) {
+        recordSelectedGuestPayment();
+        return;
+      }
       const paidButton = event.target.closest("[data-mark-guest-paid]");
       if (!paidButton) return;
       const guestCode = paidButton.dataset.markGuestPaid;
-      if (window.confirm(`Mark Guest ${guestCode} as PAID?`)) {
+      if (window.confirm(`Complete checkout for Guest ${guestCode}? The payment ledger must already be fully allocated.`)) {
         markDiningGuestPaid(guestCode);
       }
     });
@@ -10223,6 +11744,76 @@
     document.getElementById("toggleTableOrderHistoryDetails").addEventListener("click", () => {
       state.tableOrderHistoryDetailMode = !state.tableOrderHistoryDetailMode;
       renderTableOrderHistoryModal();
+      if (state.tableOrderHistoryDetailMode && state.tableOrderHistoryPartyId) {
+        loadDiningPartyAudit(state.tableOrderHistoryPartyId);
+      }
+    });
+    document.getElementById("tableManualOrderPanel").addEventListener("input", (event) => {
+      if (event.target.id === "staffManualMenuSearch") {
+        state.staffMenuQuery = event.target.value;
+        refreshStaffMenuSearchResults();
+      } else if (event.target.id === "staffManualNote") {
+        state.staffManualNote = event.target.value;
+      }
+    });
+    document.getElementById("tableManualOrderPanel").addEventListener("click", (event) => {
+      if (event.target.closest("[data-open-staff-order]")) {
+        state.staffManualOrderOpen = true;
+        renderTableOrderHistoryModal();
+        window.setTimeout(() => document.getElementById("staffManualMenuSearch")?.focus(), 0);
+        return;
+      }
+      if (event.target.closest("[data-close-staff-order]")) {
+        state.staffManualOrderOpen = false;
+        renderTableOrderHistoryModal();
+        return;
+      }
+      const categoryButton = event.target.closest("[data-staff-menu-category]");
+      if (categoryButton) {
+        state.staffMenuCategory = categoryButton.dataset.staffMenuCategory || "All";
+        renderTableOrderHistoryModal();
+        return;
+      }
+      const incrementButton = event.target.closest("[data-staff-menu-increment]");
+      const decrementButton = event.target.closest("[data-staff-menu-decrement]");
+      if (incrementButton || decrementButton) {
+        const menuId = String((incrementButton || decrementButton).dataset.staffMenuIncrement
+          || (incrementButton || decrementButton).dataset.staffMenuDecrement || "");
+        const currentQuantity = Math.max(0, Number(state.staffManualCart[menuId] || 0));
+        const nextQuantity = incrementButton
+          ? Math.min(50, currentQuantity + 1)
+          : Math.max(0, currentQuantity - 1);
+        if (nextQuantity) state.staffManualCart[menuId] = nextQuantity;
+        else delete state.staffManualCart[menuId];
+        renderTableOrderHistoryModal();
+        return;
+      }
+      if (event.target.closest("[data-clear-staff-order]")) {
+        state.staffManualCart = {};
+        renderTableOrderHistoryModal();
+        return;
+      }
+      if (event.target.closest("[data-submit-staff-order]")) submitDiningStaffOrder();
+    });
+    document.getElementById("tableOrderLedgerPanel").addEventListener("click", (event) => {
+      const paymentButton = event.target.closest("[data-record-party-payment]");
+      if (paymentButton) {
+        recordSelectedPartyPayment();
+        return;
+      }
+      const cancelButton = event.target.closest("[data-cancel-order-item]");
+      if (cancelButton) {
+        const itemId = cancelButton.dataset.cancelOrderItem;
+        const reasonInput = document.querySelector(`[data-adjust-reason-input="${CSS.escape(itemId)}"]`);
+        adjustDiningOrderItem(itemId, 0, reasonInput?.value);
+        return;
+      }
+      const adjustButton = event.target.closest("[data-adjust-order-item]");
+      if (!adjustButton) return;
+      const itemId = adjustButton.dataset.adjustOrderItem;
+      const input = document.querySelector(`[data-adjust-quantity-input="${CSS.escape(itemId)}"]`);
+      const reasonInput = document.querySelector(`[data-adjust-reason-input="${CSS.escape(itemId)}"]`);
+      adjustDiningOrderItem(itemId, input?.value, reasonInput?.value);
     });
     document.getElementById("tableOrderGuestSplits").addEventListener("click", (event) => {
       const paidButton = event.target.closest("[data-mark-guest-paid]");
@@ -10232,6 +11823,8 @@
         markDiningGuestPaid(guestCode);
       }
     });
+    document.getElementById("openBusinessDayBtn")?.addEventListener("click", openBusinessDay);
+    document.getElementById("closeBusinessDayBtn")?.addEventListener("click", closeBusinessDay);
     document.getElementById("tableOrderHistoryModal").addEventListener("click", (event) => {
       if (event.target === event.currentTarget) closeTableOrderHistoryModal();
     });
@@ -10357,26 +11950,37 @@
       event.preventDefault();
       const status = document.getElementById("staffAuthStatus");
       const submitButton = event.currentTarget.querySelector('button[type="submit"]');
+      const pinInput = document.getElementById("staffAuthPin");
+      const pin = pinInput.value.replace(/\D/g, "");
+      if (!/^\d{6}$/.test(pin)) {
+        status.textContent = "Enter a 6-digit PIN.";
+        pinInput.focus();
+        return;
+      }
       status.textContent = "Signing in…";
       submitButton.disabled = true;
       try {
-        const { data, error } = await getStaffSupabaseClient().auth.signInWithPassword({
-          email: document.getElementById("staffAuthEmail").value.trim(),
-          password: document.getElementById("staffAuthPassword").value
-        });
-        if (error) throw error;
-        staffSession = data.session;
-        if (!(await verifyDiningAdmin(staffSession))) {
-          await getStaffSupabaseClient().auth.signOut();
-          throw new Error("This account is not an EHWA administrator.");
-        }
+        await signInWithStaffPin(pin);
         status.textContent = "";
         await startAuthorizedAdmin();
       } catch (error) {
         console.error("Staff sign in failed", error);
         status.textContent = error?.message || "Sign in failed.";
+        pinInput.value = "";
+        pinInput.focus();
       } finally {
         submitButton.disabled = false;
+      }
+    });
+    document.getElementById("staffAuthPin").addEventListener("input", (event) => {
+      event.currentTarget.value = event.currentTarget.value.replace(/\D/g, "").slice(0, 6);
+    });
+    document.getElementById("staffLogoutBtn").addEventListener("click", async (event) => {
+      event.currentTarget.disabled = true;
+      try {
+        await signOutStaffSession();
+      } finally {
+        window.location.reload();
       }
     });
     initializeStaffAuth();

@@ -5053,8 +5053,8 @@
     }
 
     function isCurrentDeviceOrder(request) {
-      if (!currentGuest?.guest_id) return true;
-      return !request.guest_id || request.guest_id === currentGuest.guest_id;
+      if (!currentGuest?.guest_id) return false;
+      return request.guest_id === currentGuest.guest_id;
     }
 
     function renderFinalBill() {
@@ -5388,7 +5388,9 @@
         "dining_guests",
         "dining_party_qrs",
         "dining_party_tables",
-        "dining_tables"
+        "dining_tables",
+        "dining_payments",
+        "dining_order_item_adjustments"
       ].includes(entity)) {
         diningRealtimePendingSession = true;
       } else {

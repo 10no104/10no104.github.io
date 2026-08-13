@@ -1,0 +1,2 @@
+[functions.dining-staff-pin-login]
+verify_jwt = false
