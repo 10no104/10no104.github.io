@@ -2652,9 +2652,9 @@
       const date = item.date ? formatDateLabel(item.date) : "";
       const time = item.time || "";
       const reservationParts = [date, time].filter(Boolean).join(" at ");
-      return reservationParts
-        ? `${greeting} this is EHWA ${branch}. We are contacting you about your reservation on ${reservationParts}.`
-        : `${greeting} this is EHWA ${branch}. We are contacting you about your reservation.`;
+return reservationParts
+  ? `${greeting} this is EHWA ${branch}. We're reaching out to confirm your reservation for ${reservationParts}. If any adjustments are needed, please let us know.`
+  : `${greeting} this is EHWA ${branch}. We're reaching out to confirm your reservation. If any adjustments are needed, please let us know.`;
     }
 
     function renderPhoneLinks(value = "", item = {}) {
