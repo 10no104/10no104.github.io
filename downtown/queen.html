@@ -2646,15 +2646,18 @@
     }
 
     function buildReservationSmsMessage(item = {}) {
-      const branch = ADMIN_SHEET_CONFIG.branchLabel || "EHWA";
-      const name = String(item.name || "").trim();
-      const greeting = name ? `Hi ${name},` : "Hi,";
-      const date = item.date ? formatDateLabel(item.date) : "";
-      const time = item.time || "";
-      const reservationParts = [date, time].filter(Boolean).join(" at ");
-return reservationParts
-  ? `${greeting} this is EHWA ${branch}. We're reaching out to confirm your reservation for ${reservationParts}. If any adjustments are needed, please let us know.`
-  : `${greeting} this is EHWA ${branch}. We're reaching out to confirm your reservation. If any adjustments are needed, please let us know.`;
+  const branch = ADMIN_SHEET_CONFIG.branchLabel || "EHWA";
+  const name = String(item.name || "").trim();
+  const greeting = name ? `Hi ${name},` : "Hi,";
+  const date = item.date ? formatDateLabel(item.date) : "";
+  const time = item.time || "";
+  const reservationParts = [date, time].filter(Boolean).join(" at ");
+
+  const message = reservationParts
+    ? `${greeting} this is EHWA ${branch}. We're reaching out to confirm your reservation for ${reservationParts}. If any adjustments are needed, please let us know.`
+    : `${greeting} this is EHWA ${branch}. We're reaching out to confirm your reservation. If any adjustments are needed, please let us know.`;
+
+  return `${message}\n\n\nPlease reply "YES" to confirm your reservation. Your reservation will only be confirmed once we receive your reply.`;
     }
 
     function renderPhoneLinks(value = "", item = {}) {
