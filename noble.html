@@ -3165,14 +3165,22 @@
         return [record.day, dateLabel].filter(Boolean).join(" ");
       }
 
-      function formatTinyRecordDate(record) {
-        if (record.dateObj) {
-          return `${formatScheduleDay(record.dateObj)} ${record.dateObj.getMonth() + 1}/${record.dateObj.getDate()}`;
-        }
-        const parsed = parseKoreanMonthDay(record.date);
-        return parsed ? `${record.day || "-"} ${parsed.month}/${parsed.day}` : record.date;
-      }
+      
+function formatTinyRecordDate(record) {
+  const parsed = parseKoreanMonthDay(record.date);
+  const weekday = String(record.day || "").trim();
 
+  if (parsed) {
+    return `${weekday || (record.dateObj ? formatScheduleDay(record.dateObj) : "-")} ${parsed.month}/${parsed.day}`;
+  }
+
+  if (record.dateObj) {
+    return `${weekday || formatScheduleDay(record.dateObj)} ${record.dateObj.getMonth() + 1}/${record.dateObj.getDate()}`;
+  }
+
+  return record.date;
+}
+      
       function formatRecordBranch(record) {
         return record.branch || DEFAULT_BRANCH;
       }
