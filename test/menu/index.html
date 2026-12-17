@@ -3117,6 +3117,23 @@
         padding-inline: 13px;
       }
     }
+
+    /* Start in browse mode, including while the QR is being verified. */
+    body.menu-page:not(.ordering-enabled) {
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    body:not(.ordering-enabled) .to-top {
+      bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .bottom-nav-badge[hidden],
+    body:not(.ordering-enabled) .bottom-nav,
+    body:not(.ordering-enabled) .order-only,
+    body:not(.ordering-enabled) .menu-detail-add,
+    body:not(.ordering-enabled) .menu-detail-sheet:has(.menu-detail-gallery.is-menu-set) > .menu-detail-footer {
+      display: none;
+    }
   </style>
 </head>
 <body class="menu-page">
@@ -3342,6 +3359,7 @@
     const DINING_DEVICE_STORAGE_KEY = "ehwa_dining_device_id";
     const DINING_REALTIME_DEBOUNCE_MS = 250;
     const DINING_RECONCILE_MS = 5 * 60 * 1000;
+    const QR_ACTIVATION_CHECK_MS = 15000;
     const SHEET_CONFIG = {
       sheetId: "1xa9OZbctYnlbaAL8lKIgmefM5hvSw0Plk01lxp5G2fc",
       gid: "1100419696"
@@ -3406,6 +3424,7 @@
 
     let allMenus = [];
     let cartItems = [];
+    let orderGuestId = null;
     let selectedCategory = "All";
     let selectedSubcategory = "All";
     let selectedDietaryTags = new Set();
@@ -4847,6 +4866,13 @@
     }
 
     function applyResolvedDiningGuest(resolvedGuest) {
+      // A QR can be reassigned between two checks, without an inactive response.
+      if (orderGuestId !== resolvedGuest?.guest_id) {
+        orderGuestId = resolvedGuest?.guest_id;
+        cartItems = [];
+        document.getElementById("orderStatus").textContent = "";
+        if (isServerModalOpen) closeServerModal();
+      }
       guestPartyConflict = null;
       currentGuest = resolvedGuest;
       currentQrSession = resolvedGuest ? {
@@ -4873,6 +4899,12 @@
           p_device_info: getGuestDeviceInfo(),
           p_current_page: `${window.location.pathname}${window.location.search}`.slice(0, 300)
         });
+        if (resolved && (
+          Number(resolved.qr_number) !== currentQrNumber || !resolved.guest_id
+          || resolved.party_status !== "ACTIVE" || resolved.guest_status !== "ACTIVE"
+        )) {
+          throw new Error("No active guest for this QR");
+        }
         diningPartyArchitectureAvailable = true;
         applyResolvedDiningGuest(resolved);
         return resolved;
@@ -5138,6 +5170,16 @@
       const message = document.getElementById("guestSessionMessage");
       const billLink = document.getElementById("guestBillLink");
       const canOrder = hasActiveDiningSession();
+      const modeChanged = document.body.classList.contains("ordering-enabled") !== canOrder;
+      document.body.classList.toggle("ordering-enabled", canOrder);
+      if (modeChanged && selectedMenuDetailId) {
+        const item = allMenus.find((candidate) => getMenuId(candidate) === selectedMenuDetailId);
+        if (item) renderMenuDetailCustomizations(item);
+      }
+      if (!canOrder) {
+        if (isServerModalOpen) closeServerModal();
+        if (document.body.classList.contains("is-detail-view")) setActiveSection("menuSection");
+      }
       if (!panel || !number || !title || !message) return;
 
       number.textContent = currentQrNumber ? String(currentQrNumber).padStart(2, "0") : "--";
@@ -5533,10 +5575,12 @@
     }
 
     async function requireActiveQrSession() {
-      if (!currentQrNumber) throw new Error("A numbered QR link is required");
+      if (!hasActiveDiningSession()) throw new Error("This QR is not active");
+      const guestId = currentGuest.guest_id;
       try {
         const resolvedGuest = await resolveDiningGuest();
         if (!resolvedGuest || !currentQrSession) throw new Error("This QR is not active");
+        if (resolvedGuest.guest_id !== guestId) throw new Error("The table session changed");
         qrSessionLoadError = false;
         syncQrSessionUi();
         return currentQrSession;
@@ -5548,6 +5592,9 @@
         currentQrSession = null;
         currentGuest = null;
         guestSessionRequests = [];
+        partySessionRequests = [];
+        partyRequestsInitialized = false;
+        stopDiningRealtime();
         qrSessionLoadError = false;
         syncQrSessionUi();
         throw error;
@@ -6010,7 +6057,7 @@
               <div class="menu-price-box">
                 <div class="menu-price price">${escapeHtml(formatMenuCardPrice(item))}</div>
                 <div class="menu-card-actions">
-                  <button class="menu-add-btn" data-menu-id="${escapeHtml(getMenuId(item))}" type="button">View &amp; add</button>
+                  <button class="menu-add-btn" data-menu-id="${escapeHtml(getMenuId(item))}" type="button"><span>View<span class="order-only"> &amp; add</span></span></button>
                 </div>
               </div>
             </article>
@@ -6305,7 +6352,7 @@
     function renderMenuDetailCustomizations(item) {
       const container = document.getElementById("menuDetailCustomizations");
       if (!container) return;
-      const allGroups = getMenuCustomizations(item);
+      const allGroups = hasActiveDiningSession() ? getMenuCustomizations(item) : [];
       const galleryFlavorGroup = allGroups.find((group) => (
         isFlavorCustomizationGroup(group) && group.options.some((option) => option.imageUrl)
       ));
@@ -6490,9 +6537,7 @@
       }
       if (missingRequiredAddOn && addOnDetails) addOnDetails.open = true;
       addButton.disabled = !canOrder || missingRequired;
-      addButton.textContent = !canOrder
-        ? "QR not active"
-        : (missingRequired ? "Choose options" : `Add · ${formatCurrency(itemTotal)}`);
+      addButton.textContent = missingRequired ? "Choose options" : `Add · ${formatCurrency(itemTotal)}`;
     }
 
     function setupMenuDetail() {
@@ -6650,37 +6695,29 @@
       });
     }
 
+    function setActiveSection(sectionId) {
+      if (sectionId !== "menuSection" && !hasActiveDiningSession()) return;
+      document.querySelectorAll(".page-section").forEach((section) => {
+        section.classList.toggle("is-active-section", section.id === sectionId);
+      });
+      document.querySelectorAll("#bottomNav [data-section-target]").forEach((button) => {
+        const active = button.dataset.sectionTarget === sectionId;
+        button.classList.toggle("is-active", active);
+        if (active) button.setAttribute("aria-current", "page");
+        else button.removeAttribute("aria-current");
+      });
+      document.body.classList.toggle("is-detail-view", sectionId !== "menuSection");
+    }
+
     function setupSectionNavigation() {
-      const nav = document.getElementById("bottomNav");
-      if (!nav) return;
-      const buttons = [...nav.querySelectorAll("[data-section-target]")];
-      const sections = buttons
-        .map((button) => document.getElementById(button.dataset.sectionTarget || ""))
-        .filter(Boolean);
-
-      const setActive = (sectionId) => {
-        sections.forEach((section) => {
-          section.classList.toggle("is-active-section", section.id === sectionId);
-        });
-        buttons.forEach((button) => {
-          const active = button.dataset.sectionTarget === sectionId;
-          button.classList.toggle("is-active", active);
-          if (active) button.setAttribute("aria-current", "page");
-          else button.removeAttribute("aria-current");
-        });
-        document.body.classList.toggle("is-detail-view", sectionId !== "menuSection");
-      };
-
-      buttons.forEach((button) => {
+      document.querySelectorAll("#bottomNav [data-section-target]").forEach((button) => {
         button.addEventListener("click", () => {
-          const section = document.getElementById(button.dataset.sectionTarget || "");
-          if (!section) return;
-          setActive(section.id);
+          setActiveSection(button.dataset.sectionTarget);
           window.scrollTo({ top: 0, behavior: "smooth" });
         });
       });
 
-      setActive("menuSection");
+      setActiveSection("menuSection");
     }
 
     function setupStickyHeaderState() {
@@ -6787,8 +6824,20 @@
       setupSectionNavigation();
       setupOrderForm();
 
-      await ensureDiningAuth();
-      const qrSessionPromise = refreshQrSession();
+      // Public menu loading must not depend on guest authentication.
+      if (currentQrNumber) {
+        refreshQrSession();
+        // Unassigned QR codes have no party channel to announce activation.
+        window.setInterval(() => {
+          if (!document.hidden && !hasActiveDiningSession() && !guestPartyConflict) {
+            refreshQrSession();
+          }
+        }, QR_ACTIVATION_CHECK_MS);
+        document.addEventListener("visibilitychange", () => {
+          if (!document.hidden) queueDiningReconciliation();
+        });
+        window.addEventListener("beforeunload", stopDiningRealtime);
+      }
       try {
         const remoteMenus = await fetchMenusFromSupabase();
         if (remoteMenus.length) allMenus = prepareMenuFlavorFamilies(remoteMenus);
@@ -6802,18 +6851,9 @@
       renderMenu();
       renderOrderSummary();
 
-      await qrSessionPromise;
-      syncQrSessionUi();
-
       document.getElementById("guestOrdersRefresh").addEventListener("click", () => {
         refreshQrSession({ manual: true });
       });
-
-      document.addEventListener("visibilitychange", () => {
-        if (!document.hidden) queueDiningReconciliation();
-      });
-      window.addEventListener("beforeunload", stopDiningRealtime);
-      await startDiningRealtime();
     }
 
     bootstrap();
