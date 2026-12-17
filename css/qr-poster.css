@@ -1,0 +1,363 @@
+:root {
+  --gold: #c99a47;
+  --gold-soft: rgba(201, 154, 71, 0.5);
+  --ivory: #f4eadc;
+}
+
+.poster-frame {
+  position: relative;
+  width: var(--poster-preview-width);
+  aspect-ratio: 1 / 2;
+  padding: 4px 2px;
+  border: 1px solid rgba(201, 154, 71, 0.6);
+  background: linear-gradient(145deg, rgba(39, 20, 16, 0.94), rgba(9, 5, 4, 0.98));
+  box-shadow: 0 24px 72px rgba(0, 0, 0, 0.52), inset 0 0 0 1px rgba(255, 232, 188, 0.08);
+}
+
+.poster-frame::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1px solid rgba(201, 154, 71, 0.22);
+  pointer-events: none;
+}
+
+.poster {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  container-type: inline-size;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(circle at 50% 38%, rgba(96, 21, 18, 0.26), transparent 26%),
+    radial-gradient(circle at 72% 72%, rgba(92, 12, 18, 0.18), transparent 22%),
+    linear-gradient(180deg, #140b09 0%, #100807 48%, #120707 100%);
+  box-shadow: 0 3.6cqw 9.6cqw rgba(0, 0, 0, 0.36);
+  --brand-mark-width: clamp(20px, 10.5cqw, 34px);
+  --brand-title-size: clamp(0.7rem, 5.3cqw, 1.05rem);
+}
+
+.poster--front {
+  background:
+    radial-gradient(ellipse at 50% 7%, rgba(220, 72, 45, 0.44), rgba(132, 24, 32, 0.16) 36%, transparent 62%),
+    radial-gradient(circle at 10% 0%, rgba(126, 19, 31, 0.58), transparent 36%),
+    linear-gradient(180deg, #50141b 0%, #2a0d12 22%, #110807 54%, #120707 100%);
+}
+
+.poster::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    url("../assets/pattern.webp") center top / 82% auto repeat;
+  opacity: 0.36;
+  mix-blend-mode: screen;
+  filter: saturate(1.2) brightness(0.84) sepia(0.3);
+  z-index: -3;
+}
+
+.poster--front::before {
+  inset: 0 0 auto;
+  height: 67%;
+  mask-image: linear-gradient(180deg, #000 0 70%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, #000 0 70%, transparent 100%);
+}
+
+.poster::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 35%, transparent 0 28%, rgba(0, 0, 0, 0.18) 58%, rgba(0, 0, 0, 0.44) 100%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.16), transparent 24%, transparent 72%, rgba(0, 0, 0, 0.36)),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.16), transparent 18%, transparent 84%, rgba(0, 0, 0, 0.14));
+  pointer-events: none;
+  z-index: 9;
+}
+
+.poster-shadow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 22% 80%, rgba(128, 24, 40, 0.18), transparent 22%),
+    radial-gradient(circle at 80% 64%, rgba(104, 10, 18, 0.12), transparent 20%);
+  z-index: 0;
+}
+
+.brand {
+  position: absolute;
+  top: 2.4%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 0;
+  width: 84%;
+  z-index: 13;
+  text-align: center;
+}
+
+.brand-mark {
+  width: var(--brand-mark-width);
+  height: auto;
+  filter: drop-shadow(0 3cqw 5.4cqw rgba(0, 0, 0, 0.34));
+}
+
+.brand-name {
+  margin-top: 0.9cqw;
+  color: var(--ivory);
+  font-family: "Pretendard", "Noto Sans KR", system-ui, sans-serif;
+  font-size: var(--brand-title-size);
+  line-height: 0.95;
+  letter-spacing: 0.22em;
+  font-weight: 500;
+  text-shadow: 0 1.8cqw 5.4cqw rgba(0, 0, 0, 0.36);
+}
+
+.brand-location {
+  margin-top: 0.6cqw;
+  color: rgba(244, 234, 220, 0.7);
+  font-size: clamp(0.38rem, 2.8cqw, 0.58rem);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 0.82;
+}
+
+.qr-wrap {
+  position: absolute;
+  top: 16.8%;
+  left: 50%;
+  width: 72%;
+  transform: translateX(-50%);
+  z-index: 13;
+}
+
+.qr-frame {
+  position: relative;
+  padding: 3.5%;
+  background:
+    linear-gradient(180deg, rgba(21, 13, 10, 0.72), rgba(15, 10, 8, 0.84));
+  border: 0.3cqw solid rgba(199, 155, 66, 0.74);
+  box-shadow:
+    inset 0 0 0 0.3cqw rgba(199, 155, 66, 0.2),
+    0 6cqw 12cqw rgba(0, 0, 0, 0.24);
+}
+
+.qr-frame::before,
+.qr-frame::after {
+  content: "";
+  position: absolute;
+  inset: -2.7cqw;
+  border: 0.3cqw solid rgba(199, 155, 66, 0.8);
+  clip-path: polygon(
+    0 0, 12% 0, 12% 2.4cqw, 2.4cqw 2.4cqw, 2.4cqw 12%, 0 12%,
+    0 88%, 2.4cqw 88%, 2.4cqw calc(100% - 2.4cqw), 12% calc(100% - 2.4cqw), 12% 100%, 0 100%,
+    88% 100%, 88% calc(100% - 2.4cqw), calc(100% - 2.4cqw) calc(100% - 2.4cqw), calc(100% - 2.4cqw) 88%, 100% 88%,
+    100% 12%, calc(100% - 2.4cqw) 12%, calc(100% - 2.4cqw) 2.4cqw, 88% 2.4cqw, 88% 0, 100% 0
+  );
+  pointer-events: none;
+}
+
+.qr-frame::after {
+  inset: -4.5cqw;
+  opacity: 0.5;
+}
+
+.qr-paper {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 4%;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.78), rgba(250, 243, 228, 0.92)),
+    linear-gradient(180deg, rgba(255, 250, 242, 0.96), rgba(250, 241, 225, 0.96)),
+    url("../assets/@UnSiBcGoZXjyPzA.webp") center / cover;
+  box-shadow:
+    inset 0 0 0 0.3cqw rgba(73, 49, 24, 0.08),
+    0 0 5.4cqw rgba(255, 246, 232, 0.1);
+}
+
+.qr-paper img {
+  position: relative;
+  z-index: 1;
+}
+
+.qr-paper img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: contrast(1.02);
+}
+
+.caption {
+  position: absolute;
+  top: 59.2%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 0;
+  color: var(--gold);
+  text-align: center;
+  z-index: 13;
+}
+
+.caption-title {
+  display: flex;
+  align-items: center;
+  gap: 2.4cqw;
+  white-space: nowrap;
+  font-family: "Noto Sans KR", system-ui, sans-serif;
+  font-size: clamp(0.42rem, 3.47cqw, 0.72rem);
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  text-shadow: 0 0.9cqw 3cqw rgba(0, 0, 0, 0.34);
+}
+
+.caption-title::before,
+.caption-title::after {
+  content: "";
+  width: 9cqw;
+  height: 1.8cqw;
+  background:
+    linear-gradient(90deg, transparent, var(--gold-soft)),
+    linear-gradient(90deg, transparent, transparent 42%, var(--gold) 42%, var(--gold) 58%, transparent 58%);
+  mask:
+    linear-gradient(90deg, transparent 0 12%, #000 12% 88%, transparent 88%),
+    radial-gradient(circle at 18% 50%, #000 0 1.2cqw, transparent 1.5cqw),
+    radial-gradient(circle at 82% 50%, #000 0 1.2cqw, transparent 1.5cqw);
+  mask-composite: add;
+  opacity: 0.95;
+}
+
+.caption-title::after {
+  transform: scaleX(-1);
+}
+
+.cloud-band {
+  position: absolute;
+  left: -10%;
+  bottom: 7%;
+  width: 120%;
+  height: 18%;
+  object-fit: cover;
+  object-position: center 48%;
+  opacity: 0.2;
+  filter: brightness(0.58) saturate(0.74) sepia(0.26) drop-shadow(0 0.9cqw 1.8cqw rgba(0, 0, 0, 0.38));
+  mix-blend-mode: screen;
+  mask-image: linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.gwanghwamun-scene {
+  position: absolute;
+  left: -10%;
+  bottom: 1.5%;
+  width: 120%;
+  height: 29%;
+  object-fit: cover;
+  object-position: center 57%;
+  opacity: 0.9;
+  filter: grayscale(0.03) sepia(0.5) saturate(1.36) brightness(1.02) contrast(1.12);
+  mix-blend-mode: screen;
+  mask-image: linear-gradient(180deg, transparent 0%, transparent 14%, #000 32%, #000 82%, transparent 100%);
+  pointer-events: none;
+  z-index: 10;
+}
+
+.petal-drift {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 14;
+}
+
+.petal-drift span {
+  position: absolute;
+  display: block;
+  width: 3.6cqw;
+  height: 6cqw;
+  border-radius: 100% 0 100% 0;
+  background: linear-gradient(135deg, #d04a72, #8e1746);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.24);
+  opacity: 0.72;
+}
+
+.petal-drift .petal-six {
+  top: 62%;
+  left: 50%;
+  transform: rotate(64deg) scale(0.58);
+  opacity: 0.58;
+}
+
+.petal-drift .petal-ten {
+  top: 67%;
+  left: 10%;
+  transform: rotate(52deg) scale(0.46);
+  opacity: 0.46;
+}
+
+.petal-drift .petal-eleven {
+  top: 64%;
+  left: 30%;
+  transform: rotate(-58deg) scale(0.48);
+  opacity: 0.52;
+}
+
+.petal-drift .petal-twelve {
+  top: 70.5%;
+  left: 46%;
+  transform: rotate(31deg) scale(0.56);
+  opacity: 0.58;
+}
+
+.petal-drift .petal-one {
+  top: 13.2%;
+  left: 3.5%;
+  transform: rotate(28deg) scale(0.58);
+  opacity: 0.58;
+}
+
+.petal-drift .petal-two {
+  top: 14.2%;
+  right: 3.5%;
+  transform: rotate(-34deg) scale(0.54);
+  opacity: 0.54;
+}
+
+.petal-drift .petal-three {
+  top: 11.5%;
+  left: 7%;
+  transform: rotate(46deg) scale(0.38);
+  opacity: 0.44;
+}
+
+.ground {
+  position: absolute;
+  left: -4%;
+  right: 0;
+  bottom: -9%;
+  height: 34%;
+  background:
+    radial-gradient(circle at 22% 38%, rgba(255, 255, 255, 0.05), transparent 18%),
+    radial-gradient(circle at 43% 20%, rgba(255, 255, 255, 0.02), transparent 16%),
+    linear-gradient(180deg, rgba(17, 11, 10, 0), rgba(12, 7, 7, 0.72) 42%, rgba(5, 3, 3, 0.95));
+  z-index: 1;
+}
+
+.woman {
+  position: absolute;
+  left: auto;
+  right: 1.5%;
+  bottom: 1%;
+  width: 43%;
+  filter: drop-shadow(-5.4cqw 6.6cqw 9cqw rgba(0, 0, 0, 0.4));
+  z-index: 12;
+}

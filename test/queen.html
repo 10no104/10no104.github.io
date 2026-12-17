@@ -2468,18 +2468,21 @@
     .qr-assignment-options {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 10px;
-      margin: 18px 0;
+      gap: 6px;
+      margin: 12px 0;
+      max-height: 45vh;
+      overflow-y: auto;
+      overscroll-behavior: contain;
     }
 
     .qr-assignment-option {
-      min-height: 64px;
+      min-height: 44px;
       border: 1px solid rgba(123, 31, 47, 0.16);
       border-radius: 16px;
       background: #fffaf3;
       color: #5f2631;
       font: inherit;
-      font-size: 1rem;
+      font-size: 0.875rem;
       font-weight: 900;
       cursor: pointer;
     }
@@ -5352,7 +5355,7 @@
       }
 
       .qr-assignment-options {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(60px, 1fr));
       }
 
       .table-map-title-row,
@@ -6101,6 +6104,7 @@
     </div>
   </div>
 
+  <script src="./qr-numbers.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
   <script>
     const ADMIN_SHEET_CONFIG = {
@@ -6119,7 +6123,6 @@
     const DINING_REQUESTS_TABLE = "dining_requests";
     const DINING_QR_SESSIONS_TABLE = "dining_qr_sessions";
     const DINING_TABLE_LAYOUTS_TABLE = "dining_table_layouts";
-    const DINING_QR_COUNT = 10;
     const TABLE_MAP_ZONE_ORDER = ["first", "second", "patio"];
     const TABLE_MAP_ZONE_META = {
       first: {

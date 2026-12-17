@@ -1,0 +1,77 @@
+.qr-picker {
+  width: min(610px, 94vw);
+  padding: clamp(14px, 4vw, 24px);
+  border: none;
+  border-radius: 18px;
+  background: #fffcf7;
+  color: #2d1a17;
+}
+
+.qr-picker::backdrop { background: #1c110ec2; }
+.qr-picker h2 { margin: 0; font-size: 1.125rem; }
+
+.picker-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.picker-row > :first-child { margin-right: auto; }
+
+.picker-row button {
+  padding: 10px 14px;
+  border: 1px solid #d6c8b9;
+  border-radius: 8px;
+  background: transparent;
+  color: #782438;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.picker-grid {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 6px;
+  margin: 16px 0;
+  padding: 3px;
+  max-height: 58dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.picker-grid label { position: relative; cursor: pointer; }
+.picker-grid label:has([value="cashier"]) { grid-column: 1 / -1; }
+.picker-grid input { position: absolute; opacity: 0; }
+
+.picker-grid span {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border: 1px solid #d6c8b9;
+  border-radius: 8px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.picker-grid label:hover span { border-color: #782438; }
+.picker-grid input:focus-visible + span { outline: 2px solid #b67b14; outline-offset: 1px; }
+.picker-grid input:checked + span,
+.picker-row .picker-submit {
+  border-color: #782438;
+  background: #782438;
+  color: white;
+}
+
+.picker-row .picker-submit:disabled { opacity: 0.45; cursor: default; }
+.picker-row output { font-size: 0.875rem; font-weight: 700; }
+
+@media (max-width: 580px) {
+  .picker-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+@media print {
+  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .qr-picker, .skip-print { display: none !important; }
+}

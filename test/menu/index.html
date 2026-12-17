@@ -3321,6 +3321,7 @@
   </div>
   <div class="request-toast" id="requestToast" role="status" aria-live="polite"></div>
 
+  <script src="../qr-numbers.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
   <script>
     /**
@@ -4637,11 +4638,6 @@
         .filter((item) => item.quantity > 0);
 
       renderOrderSummary();
-    }
-
-    function normalizeQrNumber(value) {
-      const qrNumber = Number.parseInt(String(value || ""), 10);
-      return Number.isInteger(qrNumber) && qrNumber >= 1 && qrNumber <= 10 ? qrNumber : null;
     }
 
     function getDiningBranch() {

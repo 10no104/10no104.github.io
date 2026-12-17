@@ -353,6 +353,7 @@
     </section>
   </main>
 
+  <script src="./qr-numbers.js"></script>
   <script src="./vendor/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
   <script>
@@ -365,10 +366,7 @@
       const candidate = new URLSearchParams(window.location.search).get("store") || "downtown";
       return /^[a-z0-9_-]{1,40}$/.test(candidate) ? candidate : "downtown";
     })();
-    const qrNumber = (() => {
-      const candidate = Number.parseInt(new URLSearchParams(window.location.search).get("qr") || "", 10);
-      return Number.isInteger(candidate) && candidate >= 1 && candidate <= 10 ? candidate : null;
-    })();
+    const qrNumber = normalizeQrNumber(new URLSearchParams(window.location.search).get("qr"));
     let guestSupabaseClient = null;
 
     async function getGuestSession() {

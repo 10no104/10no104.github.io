@@ -44,7 +44,7 @@ create table if not exists public.dining_tables (
   constraint dining_tables_code_check
     check (char_length(trim(table_code)) between 1 and 40),
   constraint dining_tables_qr_check
-    check (qr_number is null or qr_number between 1 and 10),
+    check (qr_number is null or qr_number between 1 and 40),
   constraint dining_tables_branch_code_unique
     unique (branch, table_code)
 );
@@ -375,7 +375,7 @@ begin
   if normalized_table_code is null or char_length(normalized_table_code) not between 1 and 40 then
     raise exception 'Invalid table code';
   end if;
-  if p_qr_number is null or p_qr_number not between 1 and 10 then
+  if p_qr_number is null or p_qr_number not between 1 and 40 then
     raise exception 'Invalid QR number';
   end if;
 
@@ -732,7 +732,7 @@ begin
   if normalized_branch is null or normalized_branch !~ '^[a-z0-9_-]{1,40}$' then
     raise exception 'Invalid branch';
   end if;
-  if p_qr_number is null or p_qr_number not between 1 and 10 then
+  if p_qr_number is null or p_qr_number not between 1 and 40 then
     raise exception 'Invalid QR number';
   end if;
   if jsonb_typeof(safe_device_info) <> 'object'
@@ -957,7 +957,7 @@ begin
   if p_guest_id is null then
     raise exception 'Guest is required';
   end if;
-  if p_qr_number is null or p_qr_number not between 1 and 10 then
+  if p_qr_number is null or p_qr_number not between 1 and 40 then
     raise exception 'Invalid QR number';
   end if;
   if normalized_kind is null or normalized_kind not in ('order', 'service') then
@@ -1751,7 +1751,7 @@ with check (
     )
     or
     (
-      qr_number between 1 and 10
+      qr_number between 1 and 40
       and qr_session_id is not null
       and exists (
         select 1

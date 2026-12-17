@@ -45,7 +45,7 @@ begin
   if normalized_branch is null or normalized_branch !~ '^[a-z0-9_-]{1,40}$' then
     raise exception 'Invalid branch';
   end if;
-  if p_qr_number is null or p_qr_number not between 1 and 10 then
+  if p_qr_number is null or p_qr_number not between 1 and 40 then
     raise exception 'Invalid QR number';
   end if;
   if jsonb_typeof(safe_device_info) <> 'object'
@@ -358,7 +358,7 @@ begin
   if normalized_branch is null or normalized_branch !~ '^[a-z0-9_-]{1,40}$' then
     raise exception 'Invalid branch';
   end if;
-  if p_qr_number is null or p_qr_number not between 1 and 10 then
+  if p_qr_number is null or p_qr_number not between 1 and 40 then
     raise exception 'Invalid QR number';
   end if;
 
