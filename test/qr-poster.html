@@ -3,24 +3,28 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Downtown 메뉴 QR 포스터 | EHWA</title>
+  <title>EHWA 메뉴 QR 포스터</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/qr-poster.css" />
   <link rel="stylesheet" href="./qr-poster.css" />
-  <link rel="stylesheet" href="./qr-print.css" />
+  <link rel="stylesheet" href="./qr-print.css?v=20261217-1" />
 </head>
 <body>
   <header>
     <div>
-      <p class="location">EHWA &nbsp; / &nbsp; DOWNTOWN</p>
+      <p class="location">EHWA &nbsp; / &nbsp; <span data-store-label></span></p>
       <h1>메뉴 QR 포스터</h1>
+      <div class="store-switch" role="group" aria-label="인쇄할 지점">
+        <a href="?store=downtown" data-store="downtown">Downtown</a>
+        <a href="?store=uptown" data-store="uptown">Uptown</a>
+      </div>
       <p>6 × 12 cm 포스터 · A4 용지에 실제 크기(100%)로 인쇄하세요.</p>
       <p>컬러 출력은 인쇄 설정에서 컬러를 선택하고 배경 그래픽을 켜 주세요.</p>
     </div>
     <nav aria-label="QR 도구">
-      <a href="./qr.html">QR 카드</a>
+      <a href="./qr.html" data-qr-format>QR 카드</a>
       <button id="printAll" type="button" disabled>전체 인쇄</button>
       <button id="chooseQr" type="button" aria-haspopup="dialog" disabled>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
@@ -48,10 +52,10 @@
   </template>
 
   <script src="./vendor/qrcode.min.js"></script>
-  <script src="./qr-numbers.js"></script>
-  <script src="./dining-qr.js"></script>
-  <script src="./qr-print.js"></script>
-  <script src="../js/qr-poster-front.js"></script>
+  <script src="./qr-numbers.js?v=20261217-1"></script>
+  <script src="./dining-qr.js?v=20261217-1"></script>
+  <script src="./qr-print.js?v=20261217-1"></script>
+  <script src="../js/qr-poster-front.js?v=20261217-1"></script>
   <script>
     const posters = document.getElementById("posters");
     const template = document.getElementById("posterTemplate");
@@ -59,13 +63,13 @@
     function createPoster(number) {
       const figure = document.importNode(template.content.firstElementChild, true);
       figure.dataset.printQr = number;
-      const paper = renderPosterFront(figure.querySelector(".poster"));
+      const paper = renderPosterFront(figure.querySelector(".poster"), QR_STORE_LABEL);
       renderQrToCanvas(paper, buildMenuUrl(number), number);
 
       const label = `QR ${String(number).padStart(2, "0")}`;
       figure.querySelector("strong").textContent = label;
       const button = figure.querySelector("button");
-      button.setAttribute("aria-label", `${label} 포스터 인쇄`);
+      button.setAttribute("aria-label", `${QR_STORE_LABEL} ${label} 포스터 인쇄`);
       button.addEventListener("click", () => printQrs([String(number)]));
       return figure;
     }

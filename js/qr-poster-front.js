@@ -1,6 +1,6 @@
 const posterAssets = new URL("../assets/", document.currentScript.src);
 
-function renderPosterFront(poster) {
+function renderPosterFront(poster, storeLabel = "Downtown") {
   poster.innerHTML = `
     <div class="poster-shadow" aria-hidden="true"></div>
     <div class="petal-drift" aria-hidden="true">
@@ -15,7 +15,7 @@ function renderPosterFront(poster) {
     <div class="brand">
       <img class="brand-mark" src="${posterAssets}cropped-logo-white.webp" alt="EHWA" />
       <div class="brand-name">EHWA</div>
-      <div class="brand-location">Downtown</div>
+      <div class="brand-location"></div>
     </div>
 
     <section class="qr-wrap" aria-label="Front QR code">
@@ -34,5 +34,6 @@ function renderPosterFront(poster) {
     <div class="ground" aria-hidden="true"></div>
     <img class="woman" src="${posterAssets}woman-578x1024.webp" alt="" />
   `;
+  poster.querySelector(".brand-location").textContent = storeLabel;
   return poster.querySelector('[data-qr-slot="front"]');
 }

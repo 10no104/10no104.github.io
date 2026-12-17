@@ -5652,7 +5652,7 @@
     </div>
   </div>
 
-  <script src="./qr-numbers.js"></script>
+  <script src="./qr-numbers.js?v=20261217-1"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
   <script src="../js/reservation-api.js?v=20261217-5"></script>
   <script src="../js/reservation-ui.js?v=20261217-6"></script>
@@ -10647,6 +10647,10 @@
             new URLSearchParams(window.location.search).get("guest") || ""
           ).trim().toUpperCase();
           if (/^[A-Z2-9]{4,6}$/.test(requestedGuestCode)) {
+            if (QR_STORE !== branchLabel.toLowerCase()) {
+              window.alert(`This bill belongs to EHWA ${QR_STORE_LABEL}. Please use that location's register.`);
+              return;
+            }
             const searchInput = document.getElementById("guestCodeSearch");
             if (searchInput) searchInput.value = requestedGuestCode;
             document.querySelector('[data-queen-tab="tables"]')?.click();

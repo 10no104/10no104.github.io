@@ -1,12 +1,34 @@
-const QR_BRANCH = "downtown";
 const QR_SIZE = 480;
 const MENU_BASE_URL = "https://www.ehwa.ca/test/menu/";
 
+// Store-specific links let staff bookmark, share and print each set separately.
+document.querySelector(`[data-store="${QR_STORE}"]`).setAttribute("aria-current", "page");
+document.querySelectorAll("[data-store-label]").forEach(node => { node.textContent = QR_STORE_LABEL; });
+document.title += ` · ${QR_STORE_LABEL}`;
+const otherFormat = document.querySelector("[data-qr-format]");
+otherFormat.href += `?store=${QR_STORE}`;
+
 function buildMenuUrl(qrNumber, baseUrl = MENU_BASE_URL) {
   const url = new URL(baseUrl.trim() || MENU_BASE_URL, window.location.href);
+  url.searchParams.delete("branch");
   url.searchParams.set("qr", String(qrNumber));
-  url.searchParams.set("store", QR_BRANCH);
+  url.searchParams.set("store", QR_STORE);
   return url.toString();
+}
+
+// Keep a white margin around saved codes even when placed on a dark sign.
+function downloadQr(canvas, name) {
+  const margin = Math.ceil(canvas.width / 8);
+  const png = document.createElement("canvas");
+  png.width = png.height = canvas.width + 2 * margin;
+  const context = png.getContext("2d");
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, png.width, png.height);
+  context.drawImage(canvas, margin, margin);
+  const link = document.createElement("a");
+  link.download = `ehwa-${QR_STORE}-${name}.png`;
+  link.href = png.toDataURL("image/png");
+  link.click();
 }
 
 function drawCenteredNumber(canvas, qrNumber) {
@@ -44,7 +66,7 @@ function renderQrToCanvas(container, targetUrl, qrNumber) {
   });
   const canvas = container.querySelector("canvas");
   if (!canvas) throw new Error("QR canvas was not created");
-  canvas.setAttribute("aria-label", `Menu QR ${qrNumber}`);
+  canvas.setAttribute("aria-label", `${QR_STORE_LABEL} Menu QR ${qrNumber}`);
   drawCenteredNumber(canvas, qrNumber);
   container.querySelectorAll("img").forEach((image) => image.remove());
   canvas.style.display = "block";

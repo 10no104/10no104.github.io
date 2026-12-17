@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#2a1712" />
-  <title>Your Bill | EHWA Downtown</title>
+  <title>Your Bill | EHWA</title>
   <style>
     :root {
       color-scheme: light;
@@ -341,7 +341,7 @@
   <header class="topbar">
     <div class="brand">
       <img src="../assets/logo-dark.webp" alt="EHWA" />
-      <div><strong>EHWA Downtown</strong><span>Cashier bill check</span></div>
+      <div><strong id="cashierBrand">EHWA</strong><span>Cashier bill check</span></div>
     </div>
     <button class="refresh-btn" id="refreshBill" type="button">Refresh</button>
   </header>
@@ -353,7 +353,7 @@
     </section>
   </main>
 
-  <script src="./qr-numbers.js"></script>
+  <script src="./qr-numbers.js?v=20261217-1"></script>
   <script src="./vendor/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
   <script>
@@ -362,10 +362,9 @@
       anonKey: "sb_publishable_3Ox2JIQXVLwusT-xzIMJ4g_YXTR5q8e"
     };
     const STORAGE_PREFIX = "ehwa_dining_guest";
-    const branch = (() => {
-      const candidate = new URLSearchParams(window.location.search).get("store") || "downtown";
-      return /^[a-z0-9_-]{1,40}$/.test(candidate) ? candidate : "downtown";
-    })();
+    const branch = QR_STORE;
+    document.title = `Your Bill | EHWA ${QR_STORE_LABEL}`;
+    document.getElementById("cashierBrand").textContent = `EHWA ${QR_STORE_LABEL}`;
     const qrNumber = normalizeQrNumber(new URLSearchParams(window.location.search).get("qr"));
     let guestSupabaseClient = null;
 
@@ -468,6 +467,7 @@
       const container = document.getElementById("paymentQr");
       if (!container || typeof window.QRCode !== "function") return;
       const paymentUrl = new URL("./queen.html", window.location.href);
+      paymentUrl.searchParams.set("store", branch);
       paymentUrl.searchParams.set("guest", displayCode);
       paymentUrl.searchParams.set("view", "guest");
       new window.QRCode(container, {
@@ -489,7 +489,7 @@
           <section class="empty-card">
             <h1>No current Guest found</h1>
             <p>Open the menu by scanning your table QR first, then scan the Cashier QR with the same browser.</p>
-            <a href="./menu/">Return to menu</a>
+            <a href="./menu/?store=${branch}${qrNumber ? `&amp;qr=${qrNumber}` : ""}">Return to menu</a>
           </section>
         `;
         return;

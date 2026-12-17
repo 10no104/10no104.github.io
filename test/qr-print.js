@@ -19,7 +19,7 @@ function setupQrPrinting() {
   dialog.innerHTML = `
     <form method="dialog">
       <div class="picker-row">
-        <h2 id="pickerTitle">인쇄할 QR 선택</h2>
+        <h2 id="pickerTitle">${QR_STORE_LABEL} QR 선택</h2>
         <button type="button" class="picker-toggle">전체 선택</button>
       </div>
       <div class="picker-grid"></div>

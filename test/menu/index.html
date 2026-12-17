@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Menu Test</title>
+  <title>Menu | EHWA</title>
   <link rel="stylesheet" href="../../css/global.css?v=20260419-1" />
   <link rel="stylesheet" href="../../css/layout.css?v=20260419-1" />
   <link rel="stylesheet" href="../../css/components.css?v=20260419-1" />
@@ -119,6 +119,16 @@
       align-items: center;
       justify-content: flex-start;
     }
+
+    #menuStore {
+      margin-left: 14px;
+      font-weight: 800;
+      font-size: 0.82rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #762436;
+    }
+    .is-scrolled #menuStore { display: none; }
 
     .menu-sticky-shell .tabs,
     .menu-sticky-shell .subtabs-wrap {
@@ -3144,6 +3154,7 @@
         <a class="menu-home-link" href="../../index.html" aria-label="Go to test hub">
           <img class="menu-home-logo" src="../../assets/logo-dark.webp" alt="EHWA home" />
         </a>
+        <span id="menuStore"></span>
       </div>
       <section class="tabs" aria-label="Categories" id="tabs"></section>
       <section class="subtabs-wrap hidden" id="subtabsWrap">
@@ -3190,7 +3201,7 @@
           <div class="order-list" id="orderListMobile"></div>
           <div class="order-summary" id="orderSummaryMobile"></div>
           <form id="orderForm">
-            <input id="storeSelect" name="store" type="hidden" value="downtown" />
+            <input id="storeSelect" name="store" type="hidden" />
             <input id="tableCode" name="tableCode" type="hidden" value="A12" />
             <input id="guestCount" name="guestCount" type="hidden" value="2" />
             <input id="orderNote" name="orderNote" type="hidden" value="" />
@@ -3338,7 +3349,7 @@
   </div>
   <div class="request-toast" id="requestToast" role="status" aria-live="polite"></div>
 
-  <script src="../qr-numbers.js"></script>
+  <script src="../qr-numbers.js?v=20261217-1"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
   <script>
     /**
@@ -3348,7 +3359,9 @@
      * tags 예시:
      * 🌶️ Spicy|red, 🌱 Vegan|green, ⭐ Popular|yellow, 🐟 Seafood|blue
      */
-    const MENU_BRANCH = "downtown";
+    const MENU_BRANCH = QR_STORE;
+    document.title = `Menu | EHWA ${QR_STORE_LABEL}`;
+    document.getElementById("menuStore").textContent = QR_STORE_LABEL;
     const SUPABASE_CONFIG = {
       url: "https://pzhzdjsjfdzbzkhnaxmc.supabase.co",
       anonKey: "sb_publishable_3Ox2JIQXVLwusT-xzIMJ4g_YXTR5q8e"
@@ -3362,7 +3375,7 @@
     const QR_ACTIVATION_CHECK_MS = 15000;
     const SHEET_CONFIG = {
       sheetId: "1xa9OZbctYnlbaAL8lKIgmefM5hvSw0Plk01lxp5G2fc",
-      gid: "1100419696"
+      gid: MENU_BRANCH === "uptown" ? "1679339826" : "1100419696"
     };
 
     const SAMPLE_MENU = [
@@ -5608,7 +5621,6 @@
       const searchParams = new URLSearchParams(window.location.search);
       const requestedTable = (searchParams.get("table") || searchParams.get("t") || "").trim();
       const requestedGuests = Number(searchParams.get("guests") || searchParams.get("party") || 0);
-      const requestedStore = (searchParams.get("store") || searchParams.get("branch") || "").trim().toLowerCase();
       currentQrNumber = normalizeQrNumber(searchParams.get("qr") || searchParams.get("q"));
 
       if (tableCodeInput && currentQrNumber) {
@@ -5621,9 +5633,7 @@
         guestCountInput.value = String(Math.min(Math.round(requestedGuests), 100));
       }
 
-      if (storeInput && /^[a-z0-9_-]{1,40}$/.test(requestedStore)) {
-        storeInput.value = requestedStore;
-      }
+      if (storeInput) storeInput.value = MENU_BRANCH;
 
       if (tableCodeInput && !tableCodeInput.value) {
         tableCodeInput.value = "QR REQUIRED";

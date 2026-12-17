@@ -322,14 +322,17 @@
       .download-btn { display: none; }
     }
   </style>
-  <link rel="stylesheet" href="./qr-print.css" />
+  <link rel="stylesheet" href="./qr-print.css?v=20261217-1" />
 </head>
 <body>
   <header class="controls">
     <div class="controls-inner">
       <div>
         <h1>Dining QR Cards <span id="qrRange"></span></h1>
-        <p>각 QR은 Downtown 메뉴와 고유 번호를 함께 전달합니다.</p>
+        <div class="store-switch" role="group" aria-label="인쇄할 지점">
+          <a href="?store=downtown" data-store="downtown">Downtown</a>
+          <a href="?store=uptown" data-store="uptown">Uptown</a>
+        </div>
       </div>
       <div class="controls-actions">
         <label class="url-field">
@@ -337,6 +340,7 @@
           <input id="menuBaseUrl" type="url" value="https://www.ehwa.ca/test/menu/" />
         </label>
         <button class="control-btn" id="refreshCodes" type="button">Refresh</button>
+        <a class="control-btn" href="./qr-poster.html" data-qr-format>QR 포스터</a>
         <button class="control-btn" id="printAll" type="button" disabled>전체 인쇄</button>
         <button class="control-btn primary" id="chooseQr" type="button" aria-haspopup="dialog" disabled>선택 인쇄</button>
       </div>
@@ -345,20 +349,20 @@
 
   <main class="sheet" id="qrSheet" aria-live="polite"></main>
   <section class="cashier-section" data-print-qr="cashier">
-    <h2>Permanent Cashier QR</h2>
+    <h2><span data-store-label></span> Cashier QR</h2>
     <p>Place this single QR at the cashier so each customer can open their own bill.</p>
     <div class="cashier-card-wrap" id="cashierQrCard"></div>
   </section>
 
   <script src="./vendor/qrcode.min.js"></script>
-  <script src="./qr-numbers.js"></script>
-  <script src="./dining-qr.js"></script>
-  <script src="./qr-print.js"></script>
+  <script src="./qr-numbers.js?v=20261217-1"></script>
+  <script src="./dining-qr.js?v=20261217-1"></script>
+  <script src="./qr-print.js?v=20261217-1"></script>
   <script>
     function buildCashierUrl(baseUrl) {
       const menuUrl = new URL(baseUrl.trim() || MENU_BASE_URL, window.location.href);
       const cashierUrl = new URL("../cashier.html", menuUrl);
-      cashierUrl.searchParams.set("store", QR_BRANCH);
+      cashierUrl.searchParams.set("store", QR_STORE);
       return cashierUrl.toString();
     }
 
@@ -369,11 +373,11 @@
       article.innerHTML = `
         <div class="brand">
           <img src="../assets/logo-dark.webp" alt="EHWA" />
-          <div><strong>EHWA</strong><span>Downtown dining</span></div>
+          <div><strong>EHWA</strong><span>${QR_STORE_LABEL} dining</span></div>
         </div>
-        <div class="qr-heading"><span>Scan to order</span><strong>QR ${String(qrNumber).padStart(2, "0")}</strong></div>
+        <div class="qr-heading"><span>Scan for menu</span><strong>QR ${String(qrNumber).padStart(2, "0")}</strong></div>
         <div class="qr-canvas-wrap" aria-label="Menu QR ${qrNumber}"></div>
-        <p class="qr-copy">Scan, order, and track your order status.</p>
+        <p class="qr-copy">View the ${QR_STORE_LABEL} menu on your phone.</p>
         <div class="qr-url" title="${targetUrl}">${targetUrl}</div>
         <button class="download-btn" type="button">Download QR ${String(qrNumber).padStart(2, "0")}</button>
       `;
@@ -387,7 +391,7 @@
         <article class="qr-card">
           <div class="brand">
             <img src="../assets/logo-dark.webp" alt="EHWA" />
-            <div><strong>EHWA</strong><span>Downtown cashier</span></div>
+            <div><strong>EHWA</strong><span>${QR_STORE_LABEL} cashier</span></div>
           </div>
           <div class="qr-heading"><span>Scan to identify your bill</span><strong>CASHIER</strong></div>
           <div class="qr-canvas-wrap" aria-label="Permanent Cashier QR"></div>
@@ -414,12 +418,7 @@
         return;
       }
       canvas.style.display = "block";
-      downloadButton.addEventListener("click", () => {
-        const link = document.createElement("a");
-        link.download = "ehwa-downtown-cashier-qr.png";
-        link.href = canvas.toDataURL("image/png");
-        link.click();
-      });
+      downloadButton.addEventListener("click", () => downloadQr(canvas, "cashier-qr"));
     }
 
     async function renderQrSheet() {
@@ -441,12 +440,7 @@
 
         try {
           const canvas = renderQrToCanvas(canvasWrap, targetUrl, qrNumber);
-          downloadButton.addEventListener("click", () => {
-            const link = document.createElement("a");
-            link.download = `ehwa-downtown-qr-${String(qrNumber).padStart(2, "0")}.png`;
-            link.href = canvas.toDataURL("image/png");
-            link.click();
-          });
+          downloadButton.addEventListener("click", () => downloadQr(canvas, `qr-${String(qrNumber).padStart(2, "0")}`));
         } catch (error) {
           console.error(`QR ${qrNumber} generation failed`, error);
           downloadButton.disabled = true;
