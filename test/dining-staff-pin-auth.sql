@@ -304,7 +304,7 @@ begin
     );
   end if;
 
-  if coalesce(p_pin, '') ~ '^[0-9]{6}$' then
+  if coalesce(p_pin, '') ~ '^[0-9]{4}$' then
     select credential.*
       into matched_credential
       from private.dining_staff_pin_credentials as credential
