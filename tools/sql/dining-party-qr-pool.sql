@@ -18,7 +18,7 @@ create table if not exists public.dining_party_qrs (
   constraint dining_party_qrs_branch_check
     check (branch ~ '^[a-z0-9_-]{1,40}$'),
   constraint dining_party_qrs_number_check
-    check (qr_number between 1 and 10),
+    check (qr_number between 1 and 40),
   constraint dining_party_qrs_release_check
     check (released_at is null or released_at >= assigned_at)
 );
@@ -213,8 +213,8 @@ begin
     where input.qr_number is not null
     order by input.position
   loop
-    if selected_qr not between 1 and 10 then
-      raise exception 'QR number must be between 1 and 10';
+    if selected_qr not between 1 and 40 then
+      raise exception 'QR number must be between 1 and 40';
     end if;
     if array_position(normalized_qrs, selected_qr) is null then
       normalized_qrs := array_append(normalized_qrs, selected_qr);
@@ -226,6 +226,7 @@ begin
   if code_count < 1 or code_count > 30 then
     raise exception 'Select between 1 and 30 tables';
   end if;
+  -- The per-party assignment limit is independent of the branch's 40 QR numbers.
   if qr_count < 1 or qr_count > 10 then
     raise exception 'Select between 1 and 10 QR codes';
   end if;
@@ -361,7 +362,7 @@ begin
   if normalized_branch is null or normalized_branch !~ '^[a-z0-9_-]{1,40}$' then
     raise exception 'Invalid branch';
   end if;
-  if p_qr_number is null or p_qr_number not between 1 and 10 then
+  if p_qr_number is null or p_qr_number not between 1 and 40 then
     raise exception 'Invalid QR number';
   end if;
   if jsonb_typeof(safe_device_info) <> 'object'
@@ -601,7 +602,7 @@ begin
   if p_guest_id is null then
     raise exception 'Guest is required';
   end if;
-  if p_qr_number is null or p_qr_number not between 1 and 10 then
+  if p_qr_number is null or p_qr_number not between 1 and 40 then
     raise exception 'Invalid QR number';
   end if;
   if normalized_kind is null or normalized_kind not in ('order', 'service') then

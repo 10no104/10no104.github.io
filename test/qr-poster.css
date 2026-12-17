@@ -1,0 +1,150 @@
+* { box-sizing: border-box; }
+
+body {
+  --wine: #782438;
+  --poster-preview-width: 100%;
+  margin: 0;
+  background: #f8f5f0;
+  color: #2d1a17;
+  font-family: "Noto Sans KR", system-ui, sans-serif;
+}
+
+header, #posters {
+  width: min(92%, 1240px);
+  margin: auto;
+}
+
+header, nav, figcaption, button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+header {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 34px 0 26px;
+  border-bottom: 1px solid #dfd5c9;
+}
+
+h1 {
+  margin: 4px 0 6px;
+  font-size: clamp(1.6rem, 3vw, 2rem);
+  letter-spacing: -0.04em;
+}
+
+p {
+  margin: 0;
+  color: #6b5d54;
+  font-size: 0.875rem;
+  word-break: keep-all;
+}
+
+.location, figcaption strong {
+  color: var(--wine);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.location { font-size: 0.75rem; }
+
+button, nav a {
+  padding: 11px 18px;
+  border: 1px solid #d6c8b9;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--wine);
+  font: 700 0.9rem/1.4 "Noto Sans KR", system-ui, sans-serif;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+#chooseQr {
+  background: var(--wine);
+  border-color: var(--wine);
+  color: white;
+}
+
+#chooseQr:hover { background: #5d192a; }
+button:hover, nav a:hover { background: #efe7dc; }
+button:disabled { opacity: 0.5; cursor: wait; }
+
+#posters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(212px, 100%), 1fr));
+  gap: 28px 22px;
+  padding: 30px 0 48px;
+}
+
+figure {
+  width: min(100%, 300px);
+  margin: 0 auto;
+}
+
+.poster-frame { box-shadow: 0 6px 16px #32140924; }
+.poster { box-shadow: none; }
+
+/* Keep four clear modules around each 41-module menu code. */
+.qr-paper {
+  padding: 8.2%;
+  background: white;
+}
+
+.qr-paper canvas {
+  display: block !important;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  image-rendering: pixelated;
+}
+
+figcaption {
+  justify-content: space-between;
+  padding-top: 10px;
+  font-size: 0.875rem;
+}
+
+figcaption button {
+  padding: 7px 15px;
+  font-size: 0.8125rem;
+}
+
+@media screen and (max-width: 420px) {
+  nav { width: 100%; gap: 6px; }
+  nav > * { flex: 1; padding-inline: 4px; justify-content: center; text-align: center; }
+  nav svg { display: none; }
+}
+
+@media print {
+  @page { size: A4 portrait; margin: 10mm; }
+
+  body {
+    background: white;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  header, figcaption { display: none; }
+
+  #posters {
+    width: 100%;
+    grid-template-columns: repeat(3, 60mm);
+    justify-content: center;
+    gap: 4mm;
+    padding: 0;
+  }
+
+  figure {
+    width: 60mm;
+    height: 120mm;
+    break-inside: avoid;
+  }
+
+  .poster-frame {
+    height: 100%;
+    padding: 0;
+    border: 0.35mm solid #1d1d1d;
+    box-shadow: none;
+  }
+}

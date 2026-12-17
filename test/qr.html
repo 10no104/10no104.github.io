@@ -286,14 +286,14 @@
     @media print {
       @page { size: letter portrait; margin: 0.35in; }
 
-      body { background: #fff; }
+      body { background: #fff; min-height: 0; }
       .controls { display: none; }
       .cashier-section {
         width: 100%;
         margin: 0;
         padding-top: 0.25in;
-        page-break-before: always;
       }
+      .sheet:has(.qr-card:not(.skip-print)) + .cashier-section { break-before: page; }
       .sheet {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 0.16in;
@@ -301,9 +301,9 @@
         margin: 0;
       }
       .qr-card {
-        gap: 0.05in;
-        height: 1.93in;
-        padding: 0.12in 0.16in;
+        gap: 0.025in;
+        height: 2.4in;
+        padding: 0.09in 0.16in;
         border-radius: 0.14in;
         box-shadow: none;
       }
@@ -313,8 +313,8 @@
       .qr-heading span { font-size: 5.5pt; }
       .qr-heading strong { font-size: 13pt; }
       .qr-canvas-wrap {
-        width: 1.15in;
-        padding: 0.04in;
+        width: 1.25in;
+        padding: 0.09in;
         border-radius: 0.08in;
       }
       .qr-copy { font-size: 6pt; }
@@ -322,12 +322,13 @@
       .download-btn { display: none; }
     }
   </style>
+  <link rel="stylesheet" href="./qr-print.css" />
 </head>
 <body>
   <header class="controls">
     <div class="controls-inner">
       <div>
-        <h1>Dining QR Cards 1–10</h1>
+        <h1>Dining QR Cards <span id="qrRange"></span></h1>
         <p>각 QR은 Downtown 메뉴와 고유 번호를 함께 전달합니다.</p>
       </div>
       <div class="controls-actions">
@@ -336,65 +337,35 @@
           <input id="menuBaseUrl" type="url" value="https://www.ehwa.ca/test/menu/" />
         </label>
         <button class="control-btn" id="refreshCodes" type="button">Refresh</button>
-        <button class="control-btn primary" id="printCodes" type="button">Print all QRs</button>
+        <button class="control-btn" id="printAll" type="button" disabled>전체 인쇄</button>
+        <button class="control-btn primary" id="chooseQr" type="button" aria-haspopup="dialog" disabled>선택 인쇄</button>
       </div>
     </div>
   </header>
 
   <main class="sheet" id="qrSheet" aria-live="polite"></main>
-  <section class="cashier-section">
+  <section class="cashier-section" data-print-qr="cashier">
     <h2>Permanent Cashier QR</h2>
     <p>Place this single QR at the cashier so each customer can open their own bill.</p>
     <div class="cashier-card-wrap" id="cashierQrCard"></div>
   </section>
 
   <script src="./vendor/qrcode.min.js"></script>
+  <script src="./qr-numbers.js"></script>
+  <script src="./dining-qr.js"></script>
+  <script src="./qr-print.js"></script>
   <script>
-    const QR_COUNT = 10;
-    const QR_BRANCH = "downtown";
-    const QR_SIZE = 480;
-
-    function buildMenuUrl(baseUrl, qrNumber) {
-      const fallback = "https://www.ehwa.ca/test/menu/";
-      const url = new URL(String(baseUrl || fallback).trim() || fallback, window.location.href);
-      url.searchParams.set("qr", String(qrNumber));
-      url.searchParams.set("store", QR_BRANCH);
-      return url.toString();
-    }
-
     function buildCashierUrl(baseUrl) {
-      const menuUrl = new URL(String(baseUrl || "https://www.ehwa.ca/test/menu/").trim(), window.location.href);
+      const menuUrl = new URL(baseUrl.trim() || MENU_BASE_URL, window.location.href);
       const cashierUrl = new URL("../cashier.html", menuUrl);
       cashierUrl.searchParams.set("store", QR_BRANCH);
       return cashierUrl.toString();
     }
 
-    function drawCenteredNumber(canvas, qrNumber) {
-      const context = canvas.getContext("2d");
-      const center = canvas.width / 2;
-      const boxSize = Math.round(canvas.width * 0.145);
-      const radius = Math.round(boxSize * 0.22);
-      const left = center - (boxSize / 2);
-      const top = center - (boxSize / 2);
-
-      context.fillStyle = "#ffffff";
-      context.strokeStyle = "#762436";
-      context.lineWidth = Math.max(4, Math.round(canvas.width * 0.009));
-      context.beginPath();
-      context.roundRect(left, top, boxSize, boxSize, radius);
-      context.fill();
-      context.stroke();
-
-      context.fillStyle = "#762436";
-      context.font = `900 ${Math.round(boxSize * 0.52)}px Arial, sans-serif`;
-      context.textAlign = "center";
-      context.textBaseline = "middle";
-      context.fillText(String(qrNumber), center, center + Math.round(boxSize * 0.03));
-    }
-
     function createCard(qrNumber, targetUrl) {
       const article = document.createElement("article");
       article.className = "qr-card";
+      article.dataset.printQr = qrNumber;
       article.innerHTML = `
         <div class="brand">
           <img src="../assets/logo-dark.webp" alt="EHWA" />
@@ -407,28 +378,6 @@
         <button class="download-btn" type="button">Download QR ${String(qrNumber).padStart(2, "0")}</button>
       `;
       return article;
-    }
-
-    function renderQrToCanvas(container, targetUrl, qrNumber) {
-      container.innerHTML = "";
-      new window.QRCode(container, {
-        text: targetUrl,
-        width: QR_SIZE,
-        height: QR_SIZE,
-        colorDark: "#211713",
-        colorLight: "#ffffff",
-        correctLevel: window.QRCode.CorrectLevel.H
-      });
-      const canvas = container.querySelector("canvas");
-      if (!canvas) throw new Error("QR canvas was not created");
-      canvas.setAttribute("aria-label", `Menu QR ${qrNumber}`);
-      drawCenteredNumber(canvas, qrNumber);
-      container.querySelectorAll("img").forEach((image) => image.remove());
-      canvas.style.display = "block";
-      window.requestAnimationFrame(() => {
-        canvas.style.display = "block";
-      });
-      return canvas;
     }
 
     function renderCashierCard(baseUrl) {
@@ -483,8 +432,8 @@
         return;
       }
 
-      for (let qrNumber = 1; qrNumber <= QR_COUNT; qrNumber += 1) {
-        const targetUrl = buildMenuUrl(baseUrl, qrNumber);
+      for (let qrNumber = 1; qrNumber <= DINING_QR_COUNT; qrNumber += 1) {
+        const targetUrl = buildMenuUrl(qrNumber, baseUrl);
         const card = createCard(qrNumber, targetUrl);
         const canvasWrap = card.querySelector(".qr-canvas-wrap");
         const downloadButton = card.querySelector(".download-btn");
@@ -508,8 +457,9 @@
     }
 
     document.getElementById("refreshCodes").addEventListener("click", renderQrSheet);
-    document.getElementById("printCodes").addEventListener("click", () => window.print());
+    document.getElementById("qrRange").textContent = `1–${DINING_QR_COUNT}`;
     renderQrSheet();
+    setupQrPrinting();
   </script>
 </body>
 </html>

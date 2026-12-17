@@ -1,7 +1,7 @@
 const SPREADSHEET_ID = "1xa9OZbctYnlbaAL8lKIgmefM5hvSw0Plk01lxp5G2fc";
 const SUPABASE_URL = "https://pzhzdjsjfdzbzkhnaxmc.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_3Ox2JIQXVLwusT-xzIMJ4g_YXTR5q8e";
-const ALLOWED_SHEETS = ["Downtown Reservation"];
+const ALLOWED_SHEETS = ["Downtown Reservation", "Uptown Reservation"];
 
 const COLUMN = {
   timestamp: 1,
@@ -14,26 +14,30 @@ const COLUMN = {
   status: 8,
   alertStatus: 9,
   alertType: 10,
-  tableAssignment: 11
+  tableAssignment: 11,
+  replyStatus: 12
 };
 
 function doPost(e) {
   try {
     const params = normalizeParams_(e);
     const action = (params.action || "").trim().toLowerCase();
-    if (action !== "create") requireDiningAdmin_(params.accessToken);
+    const fromKing = params.source === "king";
+    if (fromKing && !["alertstatus", "replystatus", "status", "update"].includes(action)) {
+      throw new Error("Unsupported King action");
+    }
+    if (fromKing) requireKingAdmin_(params.accessToken);
+    else if (action !== "create") requireDiningAdmin_(params.accessToken, params.sheetName);
 
-    switch (action) {
-      case "create":
-        return respond_(handleCreate_(params));
-      case "update":
-        return respond_(handleUpdate_(params));
-      case "status":
-        return respond_(handleStatusUpdate_(params));
-      case "alertstatus":
-        return respond_(handleAlertUpdate_(params));
-      default:
-        throw new Error("Unsupported action: " + action);
+    // Serialize checks and writes across both dashboards, including cancellations.
+    const lock = LockService.getScriptLock();
+    lock.waitLock(5000);
+    try {
+      const result = fromKing ? handleKingReservation_(params, action) : handleReservation_(params, action);
+      SpreadsheetApp.flush();
+      return respond_(result);
+    } finally {
+      lock.releaseLock();
     }
   } catch (error) {
     return respond_({
@@ -43,14 +47,18 @@ function doPost(e) {
   }
 }
 
-function handleCreate_(params) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(5000);
-
-  try {
-    return createReservation_(params);
-  } finally {
-    lock.releaseLock();
+function handleReservation_(params, action) {
+  switch (action) {
+    case "create":
+      return createReservation_(params);
+    case "update":
+      return handleUpdate_(params);
+    case "status":
+      return handleStatusUpdate_(params);
+    case "alertstatus":
+      return handleAlertUpdate_(params);
+    default:
+      throw new Error("Unsupported action: " + action);
   }
 }
 
@@ -215,6 +223,82 @@ function handleAlertUpdate_(params) {
   };
 }
 
+// King keeps the booking timestamp, table assignment and reply independent of edits.
+function handleKingReservation_(params, action) {
+  const sheet = getSheet_(params.sheetName);
+  const row = getRowNumber_(params.rowNumber);
+  if (row > sheet.getLastRow()) throw new Error("Reservation not found");
+  const values = sheet.getRange(row, 1, 1, COLUMN.tableAssignment).getDisplayValues()[0].map(getText_);
+  const snapshot = values.slice(COLUMN.date - 1, COLUMN.notes);
+  const status = (values[COLUMN.status - 1] || "active").toLowerCase();
+  const current = status === "active" || status === "pending";
+  const editOrMove = action === "status" || action === "update";
+  if (!snapshot.some(Boolean) || JSON.stringify(snapshot) !== params.snapshot ||
+      (!current && !(editOrMove && status === "removed")) ||
+      (editOrMove && params.expectedStatus !== status)) {
+    throw new Error("Reservation has changed");
+  }
+
+  if (action === "update") {
+    updateKingBooking_(sheet, row, values, params, status);
+  } else if (action === "status") {
+    const removing = current && params.status === "removed";
+    const restoring = status === "removed" && params.status === "active";
+    if (!removing && !restoring) {
+      throw new Error("Reservation status has changed");
+    }
+    sheet.getRange(row, COLUMN.status, 1, 3).setValues([[params.status, "confirmed", ""]]);
+  } else if (action === "alertstatus") {
+    const alertStatus = values[COLUMN.alertStatus - 1].toLowerCase() || status;
+    const alertType = values[COLUMN.alertType - 1].toLowerCase();
+    if (alertStatus !== "pending" || (alertType && alertType !== "new")) {
+      throw new Error("No new reservation to confirm");
+    }
+    sheet.getRange(row, COLUMN.status, 1, 3).setValues([["active", "confirmed", ""]]);
+  } else {
+    if (params.replyStatus !== "replied" && params.replyStatus !== "waiting") {
+      throw new Error("Invalid reply status");
+    }
+    // Existing create/edit handlers only touch A:K. Keep L independent of them.
+    const header = sheet.getRange(1, COLUMN.replyStatus);
+    const cell = sheet.getRange(row, COLUMN.replyStatus);
+    if ((!header.isBlank() && header.getValue() !== "replyStatus") ||
+        (!cell.isBlank() && ["replied", "waiting"].indexOf(cell.getValue()) === -1)) {
+      throw new Error("Column L is already in use");
+    }
+    if (header.isBlank()) header.setValue("replyStatus");
+    cell.setValue(params.replyStatus);
+  }
+  return { ok: true, action: params.action, sheetName: sheet.getName(), rowNumber: row };
+}
+
+function updateKingBooking_(sheet, row, values, params, status) {
+  const date = new Date(params.date + "T00:00:00Z");
+  if (isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== params.date) {
+    throw new Error("Invalid reservation date");
+  }
+  const validTime = /^(?:([6-9]|10|11):(00|30) PM|12:(00|30) AM|1:00 AM)$/;
+  if (!params.time || (params.time !== values[COLUMN.time - 1] && !validTime.test(params.time))) {
+    throw new Error("Invalid reservation time");
+  }
+  if (!params.people || (params.people !== values[COLUMN.people - 1] &&
+      (!/^\d+ guests$/.test(params.people) || parseInt(params.people, 10) < 2))) {
+    throw new Error("Invalid guest count");
+  }
+  if (!params.name || typeof params.notes !== "string" || typeof params.phone !== "string") {
+    throw new Error("Incomplete reservation");
+  }
+  if (params.phone !== values[COLUMN.phone - 1] &&
+      (!/^[+\d().\s-]+$/.test(params.phone) || !/^\d{7,15}$/.test(params.phone.replace(/\D/g, "")))) {
+    throw new Error("Invalid phone number");
+  }
+  const details = [params.date, params.time, params.people, params.name, params.phone, params.notes]
+    .map((value) => value.startsWith("=") ? "'" + value : value);
+  const nextStatus = status === "removed" ? "removed" : "active";
+  sheet.getRange(row, COLUMN.date, 1, COLUMN.alertType - COLUMN.date + 1)
+    .setValues([[...details, nextStatus, "confirmed", ""]]);
+}
+
 function normalizeParams_(e) {
   const source = (e && e.parameter) || {};
   const params = {};
@@ -234,7 +318,28 @@ function getSheet_(sheetName) {
   return sheet;
 }
 
-function requireDiningAdmin_(accessToken) {
+function requireKingAdmin_(accessToken) {
+  const token = getText_(accessToken);
+  if (!token) throw new Error("King administrator login is required");
+  // The security-invoker view exposes only the caller's own admin membership.
+  const response = UrlFetchApp.fetch(SUPABASE_URL + "/rest/v1/admin_users?select=user_id&limit=1", {
+    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: "Bearer " + token },
+    muteHttpExceptions: true
+  });
+  const rows = response.getResponseCode() === 200 ? JSON.parse(response.getContentText()) : [];
+  if (!rows[0] || !rows[0].user_id) throw new Error("King administrator access is required");
+
+  // Staff PIN sessions also use admin accounts. Only King password sessions
+  // may work across branches. Supabase verified this token in the request above.
+  const payload = token.split(".")[1];
+  const bytes = Utilities.base64DecodeWebSafe(payload.padEnd(Math.ceil(payload.length / 4) * 4, "="));
+  const claims = JSON.parse(Utilities.newBlob(bytes).getDataAsString());
+  if (claims.sub !== rows[0].user_id || !(claims.amr || []).some((entry) => entry.method === "password")) {
+    throw new Error("King password login is required");
+  }
+}
+
+function requireDiningAdmin_(accessToken, sheetName) {
   const token = getText_(accessToken);
   if (!token) throw new Error("Staff authentication is required");
 
@@ -245,7 +350,7 @@ function requireDiningAdmin_(accessToken) {
       apikey: SUPABASE_PUBLISHABLE_KEY,
       Authorization: "Bearer " + token
     },
-    payload: "{}",
+    payload: JSON.stringify({ p_branch: sheetName === "Uptown Reservation" ? "uptown" : "downtown" }),
     muteHttpExceptions: true
   });
   if (response.getResponseCode() !== 200 || response.getContentText().trim() !== "true") {
@@ -255,7 +360,7 @@ function requireDiningAdmin_(accessToken) {
 
 function getRowNumber_(value) {
   const rowNumber = Number(value);
-  if (!Number.isFinite(rowNumber) || rowNumber < 2) {
+  if (!Number.isInteger(rowNumber) || rowNumber < 2) {
     throw new Error("Invalid rowNumber: " + value);
   }
   return rowNumber;

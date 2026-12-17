@@ -3164,6 +3164,7 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="css/king-reservations.css?v=20261217-3" />
 </head>
 <body>
   <div class="shell">
@@ -3191,7 +3192,7 @@
           <strong id="metricSelectedDate">-</strong>
         </div>
         <div class="metric-card">
-          <span>예약</span>
+          <span id="metricReservationsLabel">예약</span>
           <strong id="metricReservations">0</strong>
         </div>
         <div class="metric-card">
@@ -3272,10 +3273,15 @@
             <button class="branch-chip" data-reservation-branch="downtown" type="button">다운타운</button>
             <button class="branch-chip" data-reservation-branch="uptown" type="button">업타운</button>
           </div>
-          <div class="segmented">
+          <div class="reservation-tools">
+            <button class="pill-btn primary" id="reservationAlertsBtn" type="button" hidden></button>
             <button class="pill-btn" id="reservationRefreshBtn" type="button">예약 새로고침</button>
+            <button class="pill-btn" id="reservationTrashBtn" type="button" aria-pressed="false" aria-controls="reservationList">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
+              <span>휴지통</span>
+            </button>
           </div>
-          <div class="status-line" id="reservationStatus"></div>
+          <div class="status-line" id="reservationStatus" role="status"></div>
         </div>
         <div class="reservation-list" id="reservationList"></div>
       </section>
@@ -3549,6 +3555,82 @@
     </main>
   </div>
 
+  <div id="reservationNotice" role="status"></div>
+
+  <dialog class="modal reservation-alert" id="reservationEditor" aria-labelledby="reservationEditorTitle">
+    <div class="modal-head">
+      <h3 id="reservationEditorTitle">예약 수정</h3>
+      <span id="reservationEditBranch" class="status-badge"></span>
+    </div>
+    <form class="modal-form" id="reservationEditForm" autocomplete="off">
+      <div class="reservation-edit-grid">
+        <div class="field full">
+          <label for="reservationEditDate">영업일</label>
+          <input id="reservationEditDate" type="date" name="date" required />
+        </div>
+        <div class="field">
+          <label for="reservationEditTime">시간</label>
+          <select id="reservationEditTime" name="time" required></select>
+        </div>
+        <div class="field">
+          <label for="reservationEditPeople">인원</label>
+          <input id="reservationEditPeople" type="number" inputmode="numeric" min="2" step="1" name="people" required />
+        </div>
+        <div class="full" id="reservationEditPreview" aria-live="polite"></div>
+        <div class="field full">
+          <label for="reservationEditName">예약자 이름</label>
+          <input id="reservationEditName" type="text" name="name" required />
+        </div>
+        <div class="field full">
+          <label for="reservationEditPhone">전화번호</label>
+          <input id="reservationEditPhone" type="tel" name="phone" />
+        </div>
+        <div class="field full">
+          <label for="reservationEditNotes">메모</label>
+          <textarea id="reservationEditNotes" name="notes" rows="2" placeholder="요청 사항이나 기념일을 입력하세요"></textarea>
+        </div>
+      </div>
+      <div class="reservation-error" id="reservationEditError" role="alert"></div>
+      <div class="reservation-alert-actions">
+        <button class="pill-btn" id="reservationEditCancel" type="button">취소</button>
+        <button class="pill-btn primary" id="reservationEditSave" type="submit">변경사항 저장</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal reservation-alert" id="reservationRemoveDialog" aria-labelledby="reservationRemoveTitle" aria-describedby="reservationRemoveDetails">
+    <div class="modal-head">
+      <h3 id="reservationRemoveTitle">예약을 삭제할까요?</h3>
+    </div>
+    <div class="modal-form">
+      <div id="reservationRemoveDetails">
+        <strong id="reservationRemoveName"></strong>
+        <span id="reservationRemoveSummary"></span>
+      </div>
+      <span>삭제한 예약은 휴지통에서 복구할 수 있습니다.</span>
+      <div class="reservation-error" id="reservationRemoveError" role="alert"></div>
+      <div class="reservation-alert-actions">
+        <button class="pill-btn" id="reservationRemoveCancel" type="button" autofocus>취소</button>
+        <button class="pill-btn danger" id="reservationRemoveConfirm" type="button">예약 삭제</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="modal reservation-alert" id="reservationAlert" aria-labelledby="reservationAlertTitle">
+    <div class="modal-head">
+      <h3 id="reservationAlertTitle">새 예약</h3>
+      <span id="reservationAlertCount"></span>
+    </div>
+    <div class="modal-form">
+      <div id="reservationAlertDetails"></div>
+      <div id="reservationAlertError" role="alert"></div>
+      <div class="reservation-alert-actions">
+        <button class="pill-btn" id="reservationAlertLater" type="button" autofocus>나중에</button>
+        <button class="pill-btn primary" id="reservationConfirmBtn" type="button">예약 확인</button>
+      </div>
+    </div>
+  </dialog>
+
   <div class="modal-backdrop" id="kingAccessModal" aria-hidden="true">
     <div class="modal access-modal" role="dialog" aria-modal="true" aria-labelledby="kingAccessTitle">
       <div class="modal-head">
@@ -3761,6 +3843,6 @@
     </div>
   </div>
 
-  <script src="js/king-admin.js?v=20260806-2"></script>
+  <script src="js/king-admin.js?v=20261217-3"></script>
 </body>
 </html>

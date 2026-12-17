@@ -1,4 +1,4 @@
--- QR 1-10 guest sessions and durable order history for /test/menu/ and Queen.
+-- QR 1-40 guest sessions and durable order history for /test/menu/ and Queen.
 -- Run this after dining-requests-schema.sql in the Supabase SQL editor.
 
 begin;
@@ -17,7 +17,7 @@ create table if not exists public.dining_qr_sessions (
   constraint dining_qr_sessions_branch_check
     check (branch ~ '^[a-z0-9_-]{1,40}$'),
   constraint dining_qr_sessions_number_check
-    check (qr_number between 1 and 10),
+    check (qr_number between 1 and 40),
   constraint dining_qr_sessions_status_check
     check (status in ('active', 'closed')),
   constraint dining_qr_sessions_active_table_check
@@ -83,7 +83,7 @@ begin
   ) then
     alter table public.dining_requests
       add constraint dining_requests_qr_number_check
-      check (qr_number is null or qr_number between 1 and 10);
+      check (qr_number is null or qr_number between 1 and 40);
   end if;
 
   if not exists (
@@ -178,8 +178,8 @@ begin
   if normalized_branch is null or normalized_branch !~ '^[a-z0-9_-]{1,40}$' then
     raise exception 'Invalid branch';
   end if;
-  if p_qr_number is null or p_qr_number not between 1 and 10 then
-    raise exception 'QR number must be between 1 and 10';
+  if p_qr_number is null or p_qr_number not between 1 and 40 then
+    raise exception 'QR number must be between 1 and 40';
   end if;
   if normalized_table_code is null or normalized_table_code = '' or length(normalized_table_code) > 40 then
     raise exception 'Table code must be between 1 and 40 characters';
@@ -238,8 +238,8 @@ begin
   if normalized_branch is null or normalized_branch !~ '^[a-z0-9_-]{1,40}$' then
     raise exception 'Invalid branch';
   end if;
-  if p_qr_number is null or p_qr_number not between 1 and 10 then
-    raise exception 'QR number must be between 1 and 10';
+  if p_qr_number is null or p_qr_number not between 1 and 40 then
+    raise exception 'QR number must be between 1 and 40';
   end if;
 
   select session.id
@@ -294,7 +294,7 @@ to anon, authenticated
 with check (
   status = 'new'
   and source in ('table-qr', 'table-service-call')
-  and qr_number between 1 and 10
+  and qr_number between 1 and 40
   and qr_session_id is not null
   and exists (
     select 1

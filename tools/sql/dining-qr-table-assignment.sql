@@ -82,8 +82,8 @@ begin
   if normalized_branch is null or normalized_branch !~ '^[a-z0-9_-]{1,40}$' then
     raise exception 'Invalid branch';
   end if;
-  if p_qr_number is null or p_qr_number not between 1 and 10 then
-    raise exception 'QR number must be between 1 and 10';
+  if p_qr_number is null or p_qr_number not between 1 and 40 then
+    raise exception 'QR number must be between 1 and 40';
   end if;
   if normalized_table_code is null or normalized_table_code = '' or length(normalized_table_code) > 40 then
     raise exception 'Table code must be between 1 and 40 characters';
@@ -145,7 +145,7 @@ to anon, authenticated
 with check (
   status = 'new'
   and source in ('table-qr', 'table-service-call')
-  and qr_number between 1 and 10
+  and qr_number between 1 and 40
   and qr_session_id is not null
   and exists (
     select 1

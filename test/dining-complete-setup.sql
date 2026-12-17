@@ -3,7 +3,7 @@
 --
 -- Includes:
 --   * durable orders and service requests with menu customizations in items JSON
---   * QR 01-10 assignment and reusable QR session history
+--   * QR 01-40 assignment and reusable QR session history
 --   * one internal Party spanning one or more tables with one shared QR
 --   * one Guest bill per browser/device inside a Party
 --   * Queen order status flow: new -> preparing -> completed
@@ -142,7 +142,7 @@ comment on table public.dining_requests is
 -- MODULE: dining-qr-sessions-schema.sql
 -- ============================================================================
 
--- QR 1-10 guest sessions and durable order history for /test/menu/ and Queen.
+-- QR 1-40 guest sessions and durable order history for /test/menu/ and Queen.
 -- Run this after dining-requests-schema.sql in the Supabase SQL editor.
 
 create table if not exists public.dining_qr_sessions (
@@ -159,7 +159,7 @@ create table if not exists public.dining_qr_sessions (
   constraint dining_qr_sessions_branch_check
     check (branch ~ '^[a-z0-9_-]{1,40}$'),
   constraint dining_qr_sessions_number_check
-    check (qr_number between 1 and 10),
+    check (qr_number between 1 and 40),
   constraint dining_qr_sessions_status_check
     check (status in ('active', 'closed')),
   constraint dining_qr_sessions_active_table_check
@@ -225,7 +225,7 @@ begin
   ) then
     alter table public.dining_requests
       add constraint dining_requests_qr_number_check
-      check (qr_number is null or qr_number between 1 and 10);
+      check (qr_number is null or qr_number between 1 and 40);
   end if;
 
   if not exists (
@@ -320,8 +320,8 @@ begin
   if normalized_branch is null or normalized_branch !~ '^[a-z0-9_-]{1,40}$' then
     raise exception 'Invalid branch';
   end if;
-  if p_qr_number is null or p_qr_number not between 1 and 10 then
-    raise exception 'QR number must be between 1 and 10';
+  if p_qr_number is null or p_qr_number not between 1 and 40 then
+    raise exception 'QR number must be between 1 and 40';
   end if;
   if normalized_table_code is null or normalized_table_code = '' or length(normalized_table_code) > 40 then
     raise exception 'Table code must be between 1 and 40 characters';
@@ -380,8 +380,8 @@ begin
   if normalized_branch is null or normalized_branch !~ '^[a-z0-9_-]{1,40}$' then
     raise exception 'Invalid branch';
   end if;
-  if p_qr_number is null or p_qr_number not between 1 and 10 then
-    raise exception 'QR number must be between 1 and 10';
+  if p_qr_number is null or p_qr_number not between 1 and 40 then
+    raise exception 'QR number must be between 1 and 40';
   end if;
 
   select session.id
@@ -436,7 +436,7 @@ to anon, authenticated
 with check (
   status = 'new'
   and source in ('table-qr', 'table-service-call')
-  and qr_number between 1 and 10
+  and qr_number between 1 and 40
   and qr_session_id is not null
   and exists (
     select 1
@@ -544,8 +544,8 @@ begin
   if normalized_branch is null or normalized_branch !~ '^[a-z0-9_-]{1,40}$' then
     raise exception 'Invalid branch';
   end if;
-  if p_qr_number is null or p_qr_number not between 1 and 10 then
-    raise exception 'QR number must be between 1 and 10';
+  if p_qr_number is null or p_qr_number not between 1 and 40 then
+    raise exception 'QR number must be between 1 and 40';
   end if;
   if normalized_table_code is null or normalized_table_code = '' or length(normalized_table_code) > 40 then
     raise exception 'Table code must be between 1 and 40 characters';
@@ -607,7 +607,7 @@ to anon, authenticated
 with check (
   status = 'new'
   and source in ('table-qr', 'table-service-call')
-  and qr_number between 1 and 10
+  and qr_number between 1 and 40
   and qr_session_id is not null
   and exists (
     select 1
@@ -673,7 +673,7 @@ create table if not exists public.dining_tables (
   constraint dining_tables_code_check
     check (char_length(trim(table_code)) between 1 and 40),
   constraint dining_tables_qr_check
-    check (qr_number is null or qr_number between 1 and 10),
+    check (qr_number is null or qr_number between 1 and 40),
   constraint dining_tables_branch_code_unique
     unique (branch, table_code)
 );
@@ -1004,7 +1004,7 @@ begin
   if normalized_table_code is null or char_length(normalized_table_code) not between 1 and 40 then
     raise exception 'Invalid table code';
   end if;
-  if p_qr_number is null or p_qr_number not between 1 and 10 then
+  if p_qr_number is null or p_qr_number not between 1 and 40 then
     raise exception 'Invalid QR number';
   end if;
 
@@ -1361,7 +1361,7 @@ begin
   if normalized_branch is null or normalized_branch !~ '^[a-z0-9_-]{1,40}$' then
     raise exception 'Invalid branch';
   end if;
-  if p_qr_number is null or p_qr_number not between 1 and 10 then
+  if p_qr_number is null or p_qr_number not between 1 and 40 then
     raise exception 'Invalid QR number';
   end if;
   if jsonb_typeof(safe_device_info) <> 'object'
@@ -1586,7 +1586,7 @@ begin
   if p_guest_id is null then
     raise exception 'Guest is required';
   end if;
-  if p_qr_number is null or p_qr_number not between 1 and 10 then
+  if p_qr_number is null or p_qr_number not between 1 and 40 then
     raise exception 'Invalid QR number';
   end if;
   if normalized_kind is null or normalized_kind not in ('order', 'service') then
@@ -2380,7 +2380,7 @@ with check (
     )
     or
     (
-      qr_number between 1 and 10
+      qr_number between 1 and 40
       and qr_session_id is not null
       and exists (
         select 1
@@ -2429,7 +2429,7 @@ create table if not exists public.dining_party_qrs (
   constraint dining_party_qrs_branch_check
     check (branch ~ '^[a-z0-9_-]{1,40}$'),
   constraint dining_party_qrs_number_check
-    check (qr_number between 1 and 10),
+    check (qr_number between 1 and 40),
   constraint dining_party_qrs_release_check
     check (released_at is null or released_at >= assigned_at)
 );
@@ -2624,8 +2624,8 @@ begin
     where input.qr_number is not null
     order by input.position
   loop
-    if selected_qr not between 1 and 10 then
-      raise exception 'QR number must be between 1 and 10';
+    if selected_qr not between 1 and 40 then
+      raise exception 'QR number must be between 1 and 40';
     end if;
     if array_position(normalized_qrs, selected_qr) is null then
       normalized_qrs := array_append(normalized_qrs, selected_qr);
@@ -2637,6 +2637,7 @@ begin
   if code_count < 1 or code_count > 30 then
     raise exception 'Select between 1 and 30 tables';
   end if;
+  -- The per-party assignment limit is independent of the branch's 40 QR numbers.
   if qr_count < 1 or qr_count > 10 then
     raise exception 'Select between 1 and 10 QR codes';
   end if;
@@ -2772,7 +2773,7 @@ begin
   if normalized_branch is null or normalized_branch !~ '^[a-z0-9_-]{1,40}$' then
     raise exception 'Invalid branch';
   end if;
-  if p_qr_number is null or p_qr_number not between 1 and 10 then
+  if p_qr_number is null or p_qr_number not between 1 and 40 then
     raise exception 'Invalid QR number';
   end if;
   if jsonb_typeof(safe_device_info) <> 'object'
@@ -3012,7 +3013,7 @@ begin
   if p_guest_id is null then
     raise exception 'Guest is required';
   end if;
-  if p_qr_number is null or p_qr_number not between 1 and 10 then
+  if p_qr_number is null or p_qr_number not between 1 and 40 then
     raise exception 'Invalid QR number';
   end if;
   if normalized_kind is null or normalized_kind not in ('order', 'service') then
@@ -3320,7 +3321,7 @@ begin
   if normalized_branch is null or normalized_branch !~ '^[a-z0-9_-]{1,40}$' then
     raise exception 'Invalid branch';
   end if;
-  if p_qr_number is null or p_qr_number not between 1 and 10 then
+  if p_qr_number is null or p_qr_number not between 1 and 40 then
     raise exception 'Invalid QR number';
   end if;
   if jsonb_typeof(safe_device_info) <> 'object'
@@ -3633,7 +3634,7 @@ begin
   if normalized_branch is null or normalized_branch !~ '^[a-z0-9_-]{1,40}$' then
     raise exception 'Invalid branch';
   end if;
-  if p_qr_number is null or p_qr_number not between 1 and 10 then
+  if p_qr_number is null or p_qr_number not between 1 and 40 then
     raise exception 'Invalid QR number';
   end if;
 
