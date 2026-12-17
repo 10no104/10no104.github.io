@@ -61,6 +61,20 @@
   overflow-wrap: anywhere;
 }
 .reservation-changes b { margin-right: 6px; }
+
+a[data-sms] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+a[data-sms] > * { pointer-events: none; }
+a[data-sms].sms-ready {
+  outline: 2px solid #17673d;
+  outline-offset: 2px;
+}
+a[data-sms].sms-ready span { display: none; }
+a[data-sms].sms-ready::after { content: "대화 열기"; }
 .reservation-card .reservation-notes { color: #3d2f24; font-size: 0.94rem; font-weight: 700; line-height: 1.45; }
 .reservation-card [data-reservation-action="tables"] { color: #614827; border-color: #dfcba9; }
 #queenKingLogin { display: inline-block; margin: 12px 18px 0; color: var(--wine); font-weight: 700; }

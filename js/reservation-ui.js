@@ -91,18 +91,77 @@ window.ReservationUI = (() => {
     return `${greeting} this is EHWA ${item.smsBranch}. We're reaching out to confirm your reservation${when ? ` for ${when}` : ""}. If any adjustments are needed, please let us know.\n\n\nPlease reply "YES" to confirm your reservation. Your reservation will only be confirmed once we receive your reply.`;
   }
 
-  function messageLink(item) {
+  // Keep the normal SMS link for taps and keyboard activation. For a hold,
+  // launch on release so mobile browsers see a user gesture and scrolling can cancel it.
+  const SMS_HOLD_MS = 500;
+  let smsPress;
+  let suppressSmsClick = null;
+
+  function clearSmsPress() {
+    if (!smsPress) return;
+    clearTimeout(smsPress.timer);
+    smsPress.link.classList.remove("sms-ready");
+    smsPress = null;
+  }
+
+  document.addEventListener("pointerdown", event => {
+    clearSmsPress();
+    suppressSmsClick = null;
+    const link = event.target.closest("a[data-sms]");
+    if (!link || !event.isPrimary || event.button !== 0) return;
+    smsPress = {
+      link, id: event.pointerId, x: event.clientX, y: event.clientY, start: event.timeStamp,
+      timer: setTimeout(() => link.classList.add("sms-ready"), SMS_HOLD_MS)
+    };
+  });
+
+  document.addEventListener("pointermove", event => {
+    if (!smsPress || smsPress.id !== event.pointerId) return;
+    if (Math.hypot(event.clientX - smsPress.x, event.clientY - smsPress.y) > 12) {
+      suppressSmsClick = smsPress.link;
+      clearSmsPress();
+    }
+  });
+
+  document.addEventListener("pointerup", event => {
+    if (!smsPress || smsPress.id !== event.pointerId) return;
+    const { link, start } = smsPress;
+    clearSmsPress();
+    if (event.timeStamp - start < SMS_HOLD_MS || !link.isConnected) return;
+    suppressSmsClick = link;
+    if (link.contains(document.elementFromPoint(event.clientX, event.clientY))) {
+      window.location.assign(link.dataset.sms);
+    }
+  });
+
+  // Some browsers synthesize a click after pointerup, even after opening Messages.
+  document.addEventListener("click", event => {
+    if (event.detail && suppressSmsClick?.contains(event.target)) {
+      event.preventDefault();
+      suppressSmsClick = null;
+    }
+  }, true);
+  document.addEventListener("contextmenu", event => {
+    if (event.target.closest("a[data-sms]") && event.pointerType !== "mouse") event.preventDefault();
+  });
+  document.addEventListener("pointercancel", clearSmsPress);
+  document.addEventListener("visibilitychange", clearSmsPress);
+  window.addEventListener("blur", clearSmsPress);
+
+  function messageLink(item, text, compact = false) {
     const digits = item.phone.replace(/\D/g, "");
     if (!digits) return "";
     const number = digits.length === 10 ? `+1${digits}` : `+${digits}`;
-    return `<a class="pill-btn" href="sms:${number}?&amp;body=${encodeURIComponent(buildReservationSmsMessage(item))}">문자 보내기</a>`;
+    const sms = encodeURIComponent(item.alertType === "updated" || item.alertType === "canceled" ? buildReservationSmsMessage(item) : text || buildReservationSmsMessage(item));
+    const icon = compact ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H9l-6 4V7a3 3 0 0 1 3-3Z"/><path d="M8 9h8M8 13h5"/></svg>' : "";
+    return `<a class="pill-btn" href="sms:${number}?&amp;body=${sms}" data-sms="sms:${number}" draggable="false"
+      title="길게 누르면 문구 없이 대화 열기">${icon}<span>${compact ? "메시지" : "문자 보내기"}</span></a>`;
   }
 
   function renderReservationContact(item, text) {
     const digits = item.phone.replace(/\D/g, "");
     if (!digits) return '<div class="reservation-notes">전화번호 없음</div>';
     const number = digits.length === 10 ? `+1${digits}` : `+${digits}`;
-    const sms = encodeURIComponent(item.alertType === "updated" || item.alertType === "canceled" ? buildReservationSmsMessage(item) : text || buildReservationSmsMessage(item));
     return `
       <div class="reservation-contact">
         <strong>${escapeHtml(item.phone)}</strong>
@@ -110,9 +169,7 @@ window.ReservationUI = (() => {
           <a class="pill-btn" href="tel:${number}">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h3l2 5-2.5 2.5a15 15 0 0 0 6 6L16 14l5 2v3a2 2 0 0 1-2 2C10 21 3 14 3 5a2 2 0 0 1 2-2Z"/></svg>전화
           </a>
-          <a class="pill-btn" href="sms:${number}?&amp;body=${sms}">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H9l-6 4V7a3 3 0 0 1 3-3Z"/><path d="M8 9h8M8 13h5"/></svg>메시지
-          </a>
+          ${messageLink(item, text, true)}
         </div>
         ${item.status === "removed" ? "" : `<button class="pill-btn reservation-reply" type="button" data-reply="${item.key}"
           aria-pressed="${item.replied}" aria-label="${escapeHtml(item.name || "손님")} 문자 답장 받음">

@@ -1507,7 +1507,7 @@
       .metric-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     }
   </style>
-  <link rel="stylesheet" href="../css/king-reservations.css?v=20261217-5" />
+  <link rel="stylesheet" href="../css/king-reservations.css?v=20261217-6" />
 </head>
 <body>
   <div class="shell">
@@ -1771,7 +1771,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
   <script src="../js/reservation-api.js?v=20261217-5"></script>
-  <script src="../js/reservation-ui.js?v=20261217-5"></script>
+  <script src="../js/reservation-ui.js?v=20261217-6"></script>
   <script src="../js/queen-reservations.js?v=20261217-5"></script>
   <script>
     const branchLabel = "Downtown";
@@ -2749,8 +2749,11 @@
       try {
         const reservations = await queenReservations.fetchRows();
         if (queenReservations.isSaving() || !queenReservations.token()) return;
-        syncReservations(reservations, { detectNew: true });
-        syncPendingFeedbackQueue(reservations);
+        // Keep a press on a message link intact when polling returns the cached rows.
+        if (reservations !== state.reservations) {
+          syncReservations(reservations, { detectNew: true });
+          syncPendingFeedbackQueue(reservations);
+        }
         void queenReservations.expire();
       } catch (error) {
         if (!state.reservations.length) {
