@@ -5222,8 +5222,8 @@
   <section class="staff-auth-gate" id="staffAuthGate" aria-label="Staff sign in">
     <form class="staff-auth-card" id="staffAuthForm">
       <h1>Staff PIN</h1>
-      <p>Enter your 6-digit EHWA staff PIN to open Queen.</p>
-      <label>6-digit PIN<input id="staffAuthPin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required /></label>
+      <p>Enter your 4-digit EHWA staff PIN to open Queen.</p>
+      <label>4-digit PIN<input id="staffAuthPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required /></label>
       <button class="pill-btn primary" type="submit">Open Queen</button>
       <p class="staff-auth-status" id="staffAuthStatus" role="alert"></p>
     </form>
@@ -11343,8 +11343,8 @@
       const submitButton = event.currentTarget.querySelector('button[type="submit"]');
       const pinInput = document.getElementById("staffAuthPin");
       const pin = pinInput.value.replace(/\D/g, "");
-      if (!/^\d{6}$/.test(pin)) {
-        status.textContent = "Enter a 6-digit PIN.";
+      if (!/^\d{4}$/.test(pin)) {
+        status.textContent = "Enter a 4-digit PIN.";
         pinInput.focus();
         return;
       }
@@ -11364,7 +11364,7 @@
       }
     });
     document.getElementById("staffAuthPin").addEventListener("input", (event) => {
-      event.currentTarget.value = event.currentTarget.value.replace(/\D/g, "").slice(0, 6);
+      event.currentTarget.value = event.currentTarget.value.replace(/\D/g, "").slice(0, 4);
     });
     document.getElementById("staffLogoutBtn").addEventListener("click", async (event) => {
       event.currentTarget.disabled = true;
