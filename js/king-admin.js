@@ -15,7 +15,7 @@
 
   const ADMIN_SHEET_CONFIG = {
     sheetId: "1xa9OZbctYnlbaAL8lKIgmefM5hvSw0Plk01lxp5G2fc",
-    scriptUrl: "https://script.google.com/macros/s/AKfycbxS_ru2I7ySfJeH4kD3hd1wPiHerJW3Iiujn95evZuFiyLNrJUo-_H6rKngdxt0EeBFVw/exec",
+    scriptUrl: "https://script.google.com/macros/s/AKfycbypjPa3Zi1CPnL60WU4B4AQtbO2d74YmAqO9N_mzZCp4Cu2ItlOTdGxrrGzw1mlICLcqg/exec",
     sheets: [
       { name: "Downtown Reservation", label: "다운타운", key: "downtown", smsBranch: "Downtown" },
       { name: "Uptown Reservation", label: "업타운", key: "uptown", smsBranch: "Uptown" }
