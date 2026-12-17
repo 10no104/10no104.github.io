@@ -1,0 +1,262 @@
+body.menu-page {
+  position: relative;
+  min-height: 100vh;
+  isolation: isolate;
+  overflow-x: clip;
+  color: #211813;
+  background: #f5efe4;
+}
+
+/* Keep the ink artwork at a constant scale as the mobile browser bars retract. */
+body.menu-page::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: 100vh;
+  height: 100lvh;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at top left, rgba(212, 175, 55, 0.16), transparent 50%),
+    radial-gradient(ellipse at top right, rgba(90, 17, 34, 0.10), transparent 44%),
+    linear-gradient(rgba(247, 243, 237, 0.88), rgba(245, 239, 228, 0.88)),
+    url("../assets/background수묵.webp") center top / cover no-repeat;
+}
+
+.menu-page .wrap {
+  position: relative;
+  margin-top: 16px;
+  padding: 18px 0 28px;
+}
+
+.menu-page .menu-card {
+  background:
+    linear-gradient(180deg, rgba(255, 252, 247, 0.94), rgba(249, 243, 233, 0.94)),
+    url("../assets/pattern.webp") center / 460px auto;
+  border: 1px solid rgba(125, 98, 63, 0.14);
+  box-shadow: 0 10px 22px rgba(45, 30, 17, 0.08);
+}
+
+.menu-sticky-shell {
+  padding: 18px 0 8px;
+  background: linear-gradient(rgba(249, 245, 238, 0.82), rgba(249, 245, 238, 0.4));
+}
+
+.menu-sticky-inner {
+  width: min(960px, 92vw);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 14px 16px;
+  border-radius: 22px;
+  background:
+    linear-gradient(rgba(255, 252, 247, 0.94), rgba(251, 246, 238, 0.88)),
+    url("../assets/pattern.webp") center / 440px auto;
+  border: 1px solid rgba(120, 103, 77, 0.14);
+  box-shadow: 0 12px 28px rgba(30, 21, 16, 0.12);
+}
+
+.menu-homebar {
+  display: flex;
+  align-items: center;
+}
+
+#menuStore {
+  margin-left: 14px;
+  font-weight: 800;
+  font-size: 0.82rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #762436;
+}
+
+.menu-home-link {
+  display: inline-grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: linear-gradient(#fffdf9, #f3eadc);
+  border: 1px solid rgba(71, 48, 31, 0.12);
+  box-shadow: 0 6px 14px rgba(42, 28, 18, 0.12);
+}
+
+.menu-home-link:focus-visible {
+  outline: 3px solid #2f73bb;
+  outline-offset: 2px;
+}
+
+.menu-home-logo {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+}
+
+.menu-sticky-shell .tabs,
+.menu-sticky-shell .subtabs-wrap {
+  position: static !important;
+  margin-bottom: 0;
+  backdrop-filter: none;
+}
+
+.menu-page .tabs .tab-drink {
+  position: relative;
+  padding-inline: 42px;
+  white-space: nowrap;
+  min-width: max-content;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, #5a1122 0%, #a32147 45%, #d4af37 100%);
+  border-color: rgba(90, 17, 34, 0.82);
+  color: #fffaf3;
+  font-weight: 800;
+  box-shadow:
+    0 10px 24px rgba(90, 17, 34, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transform: translateY(-1px) scale(1.03);
+}
+
+.menu-page .tabs .tab-drink.active {
+  background: linear-gradient(135deg, #5a1122 0%, #a32147 45%, #d4af37 100%);
+  border-color: rgba(90, 17, 34, 0.9);
+  color: #fffaf3;
+  box-shadow: 0 14px 28px rgba(90, 17, 34, 0.28);
+}
+
+.menu-page .tabs .tab-drink:hover {
+  transform: translateY(-2px) scale(1.05);
+}
+
+.menu-compact {
+  position: fixed;
+  z-index: 60;
+  inset: 0 0 auto;
+  margin-inline: auto;
+  max-width: 960px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  padding: calc(7px + env(safe-area-inset-top, 0px)) 12px 7px;
+  background: #fbf6ee;
+  border-radius: 0 0 18px 18px;
+  box-shadow: 0 6px 16px rgba(42, 28, 18, 0.14);
+  visibility: hidden;
+  transform: translateY(-110%);
+  transition: transform 180ms ease-out, visibility 0s 180ms;
+}
+
+.menu-compact.is-visible {
+  visibility: visible;
+  transform: translateY(0);
+  transition-delay: 0s;
+}
+
+.is-detail-view .menu-compact,
+.menu-compact .subtabs:empty {
+  display: none;
+}
+
+.menu-compact .menu-home-link {
+  width: 60px;
+  height: 60px;
+}
+
+.menu-compact .menu-home-logo {
+  width: 50px;
+  height: 50px;
+}
+
+.menu-compact .tabs,
+.menu-compact .subtabs {
+  position: relative;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  margin: 0;
+  gap: 8px;
+  padding: 4px;
+}
+
+.menu-compact .subtabs {
+  grid-column: 1 / -1;
+}
+
+.menu-compact .tabs::-webkit-scrollbar,
+.menu-compact .subtabs::-webkit-scrollbar {
+  display: none;
+}
+
+.menu-page .menu-compact .tabs .tab,
+.menu-page .menu-compact .subtabs .subtab {
+  white-space: nowrap;
+  flex: none;
+  font-size: 17px;
+  min-height: 44px;
+  padding: 8px 18px;
+  transform: none;
+  box-shadow: 0 2px 4px rgba(42, 28, 18, 0.1);
+}
+
+@media (max-width: 640px) {
+  .menu-sticky-shell .tabs { gap: 10px 8px; }
+  .menu-sticky-shell .tab { padding-inline: 14px; min-height: 44px; }
+  .menu-page .tabs .tab-drink { padding-inline: 22px; }
+  .menu-sticky-shell { padding-top: 14px; }
+  .menu-sticky-inner {
+    width: min(calc(100% - 20px), 420px);
+    gap: 12px;
+    padding: 12px 12px 10px;
+    border-radius: 18px;
+  }
+  .menu-homebar { justify-content: center; }
+  .menu-home-link { width: 64px; height: 64px; }
+  .menu-home-logo { width: 48px; height: 48px; }
+  .menu-compact { padding-inline: 8px; column-gap: 6px; }
+  .menu-compact .menu-home-link { width: 54px; height: 54px; }
+  .menu-compact .menu-home-logo { width: 44px; height: 44px; }
+  .menu-page .menu-compact .tabs .tab,
+  .menu-page .menu-compact .subtabs .subtab {
+    padding-inline: 14px;
+    font-size: 16px;
+  }
+}
+
+/* Reserve the full text column even for long prices and the QR order button. */
+@media (min-width: 641px) and (max-width: 1366px) {
+  .menu-page .menu-card {
+    grid-template-columns: clamp(160px, 23vw, 230px) minmax(0, 1fr);
+    gap: 14px 22px;
+    padding: 22px;
+  }
+
+  .menu-page .menu-card > :is(.menu-image, .menu-preview-gallery) {
+    grid-row: 1 / 3;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    object-fit: cover;
+  }
+
+  .menu-page .menu-content { align-self: end; }
+  .menu-page .name-ko { font-size: clamp(26px, 3.5vw, 34px); }
+  .menu-page .name-en { font-size: clamp(22px, 3vw, 28px); }
+  .menu-page .menu-desc { font-size: 19px; }
+  .menu-page .menu-tag { font-size: 15px; padding: 6px 12px; }
+
+  .menu-page .menu-card > :is(.menu-price-box, .menu-price) {
+    grid-column: 2;
+    align-self: start;
+    justify-content: space-between;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .menu-page .menu-price { font-size: 30px; padding: 0; }
+  .menu-page .menu-card .menu-card-actions { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-compact { transition: none; }
+}

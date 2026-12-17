@@ -26,7 +26,6 @@ let orderGuestId = null;
 let selectedCategory = "All";
 let selectedSubcategory = "All";
 let selectedDietaryTags = new Set();
-let syncStickyHeaderMetrics = () => {};
 let isServerModalOpen = false;
 let selectedServerRequestType = "water";
 let menuImageObserver = null;
@@ -2479,7 +2478,6 @@ function renderSubtabs() {
     subtabsWrapEl.classList.add("hidden");
     subtabsWrapEl.classList.remove("vegan-subtabs");
     subtabsContextEl.textContent = "";
-    syncStickyHeaderMetrics();
     return;
   }
 
@@ -2520,7 +2518,6 @@ function renderSubtabs() {
     });
   });
 
-  syncStickyHeaderMetrics();
 }
 
 function renderMenuPreviewGallery(item) {
@@ -3272,97 +3269,6 @@ function setupSectionNavigation() {
   setActiveSection("menuSection");
 }
 
-function setupStickyHeaderState() {
-  const page = document.body;
-  const stickyShell = document.querySelector(".menu-sticky-shell");
-  const stickySpacer = document.getElementById("menuStickySpacer");
-  if (!page || !stickyShell || !stickySpacer) return;
-  const mobileQuery = window.matchMedia("(max-width: 640px)");
-  let isSticky = page.classList.contains("is-scrolled");
-  let frameId = 0;
-  let expandedHeaderHeight = Math.ceil(stickyShell.getBoundingClientRect().height);
-  let spacerHeight = "";
-  let lastScrollY = null;
-
-  const syncHeaderHeight = () => {
-    const currentHeight = Math.ceil(stickyShell.getBoundingClientRect().height);
-    if (isSticky) {
-      expandedHeaderHeight = Math.max(expandedHeaderHeight, currentHeight);
-    } else {
-      expandedHeaderHeight = currentHeight;
-    }
-
-    const nextSpacerHeight = isSticky ? `${expandedHeaderHeight}px` : "0px";
-    if (nextSpacerHeight !== spacerHeight) {
-      spacerHeight = nextSpacerHeight;
-      stickySpacer.style.height = nextSpacerHeight;
-    }
-  };
-
-  const readStickyState = () => {
-    frameId = 0;
-    const currentScrollY = window.scrollY;
-    const isFirstSync = lastScrollY === null;
-    const scrollingDown = isFirstSync ? currentScrollY > 0 : currentScrollY > lastScrollY;
-    const scrollingUp = !isFirstSync && currentScrollY < lastScrollY;
-    const enterThreshold = mobileQuery.matches ? 12 : 16;
-    const exitThreshold = mobileQuery.matches
-      ? Math.max(120, Math.min(expandedHeaderHeight - 96, window.innerHeight * 0.48))
-      : 0;
-    let shouldStick = isSticky;
-
-    if (isSticky) {
-      shouldStick = currentScrollY > 0;
-      if (mobileQuery.matches && scrollingUp && currentScrollY <= exitThreshold) {
-        shouldStick = false;
-      }
-    } else {
-      shouldStick = currentScrollY > enterThreshold && (!mobileQuery.matches || scrollingDown || isFirstSync);
-    }
-
-    if (shouldStick !== isSticky) {
-      if (shouldStick) {
-        expandedHeaderHeight = Math.ceil(stickyShell.getBoundingClientRect().height);
-      } else {
-        page.classList.add("is-sticky-resetting");
-      }
-      isSticky = shouldStick;
-      page.classList.toggle("is-scrolled", isSticky);
-      syncHeaderHeight();
-      requestAnimationFrame(() => {
-        syncHeaderHeight();
-        if (!isSticky) {
-          page.classList.remove("is-sticky-resetting");
-        }
-      });
-      lastScrollY = currentScrollY;
-      return;
-    }
-
-    syncHeaderHeight();
-    lastScrollY = currentScrollY;
-  };
-
-  const syncStickyState = () => {
-    if (frameId) return;
-    frameId = requestAnimationFrame(readStickyState);
-  };
-
-  const syncStickyLayout = () => {
-    syncHeaderHeight();
-    syncStickyState();
-  };
-
-  syncStickyHeaderMetrics = syncStickyLayout;
-  syncHeaderHeight();
-  syncStickyState();
-  window.addEventListener("scroll", syncStickyState, { passive: true });
-  window.addEventListener("resize", syncStickyLayout);
-  if (typeof mobileQuery.addEventListener === "function") {
-    mobileQuery.addEventListener("change", syncStickyLayout);
-  }
-}
-
 async function bootstrap() {
   setInitialOrderFields();
 
@@ -3370,7 +3276,6 @@ async function bootstrap() {
   renderSubtabs();
   renderMenu();
   renderOrderSummary();
-  setupStickyHeaderState();
   setupPageControls();
   setupMenuDetail();
   setupSectionNavigation();
