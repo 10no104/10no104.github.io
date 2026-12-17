@@ -1,0 +1,61 @@
+<!doctype html>
+<html data-branch="uptown" lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EHWA 메뉴 QR 포스터 · Uptown</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/qr-poster.css" />
+  <link rel="stylesheet" href="../css/dining-qr-poster.css?v=20261217-2" />
+  <link rel="stylesheet" href="../css/dining-qr-print.css?v=20261217-1" />
+</head>
+<body>
+  <header>
+    <div>
+      <p class="location">EHWA &nbsp; / &nbsp; <span data-store-label></span></p>
+      <h1>메뉴 QR 포스터</h1>
+      <div class="store-switch" role="group" aria-label="인쇄할 지점">
+        <a href="../downtown/qr-poster.html" data-store="downtown">Downtown</a>
+        <a href="../uptown/qr-poster.html" data-store="uptown">Uptown</a>
+      </div>
+      <p>6 × 12 cm 포스터 · A4 용지에 실제 크기(100%)로 인쇄하세요.</p>
+      <p>컬러 출력은 인쇄 설정에서 컬러를 선택하고 배경 그래픽을 켜 주세요.</p>
+    </div>
+    <nav aria-label="QR 도구">
+      <a href="./qr.html">QR 카드</a>
+      <button id="printAll" type="button" disabled>전체 인쇄</button>
+      <button id="chooseQr" type="button" aria-haspopup="dialog" disabled>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 9V3h12v6M6 18H3V9h18v9h-3M6 14h12v7H6zM17 12h1" />
+        </svg>
+        선택 인쇄
+      </button>
+    </nav>
+  </header>
+
+  <main id="posters" aria-label="번호별 메뉴 QR 포스터">
+    <noscript>QR 포스터를 보려면 자바스크립트를 켜 주세요.</noscript>
+  </main>
+
+  <template id="posterTemplate">
+    <figure>
+      <div class="poster-frame">
+        <div class="poster poster--front"></div>
+      </div>
+      <figcaption>
+        <strong></strong>
+        <button type="button">인쇄</button>
+      </figcaption>
+    </figure>
+  </template>
+
+  <script src="../js/dining-branch.js?v=20261217-8"></script>
+  <script src="../js/qrcode.min.js"></script>
+  <script src="../js/dining-qr.js?v=20261217-2"></script>
+  <script src="../js/dining-qr-print.js?v=20261217-1"></script>
+  <script src="../js/qr-poster-front.js?v=20261217-1"></script>
+  <script src="../js/dining-qr-posters.js?v=20261217-8"></script>
+</body>
+</html>

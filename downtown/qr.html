@@ -1,0 +1,49 @@
+<!doctype html>
+<html data-branch="downtown" lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dining QR Cards | EHWA · Downtown</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;800;900&amp;display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/dining-qr-cards.css?v=20261217-8" />
+  <link rel="stylesheet" href="../css/dining-qr-print.css?v=20261217-1" />
+</head>
+<body>
+  <header class="controls">
+    <div class="controls-inner">
+      <div>
+        <h1>Dining QR Cards <span id="qrRange"></span></h1>
+        <div class="store-switch" role="group" aria-label="인쇄할 지점">
+          <a href="../downtown/qr.html" data-store="downtown">Downtown</a>
+          <a href="../uptown/qr.html" data-store="uptown">Uptown</a>
+        </div>
+      </div>
+      <div class="controls-actions">
+        <label class="url-field">
+          <span>Menu base URL</span>
+          <input id="menuBaseUrl" type="url" value="https://www.ehwa.ca/downtown/order/" readonly />
+        </label>
+        <button class="control-btn" id="refreshCodes" type="button">Refresh</button>
+        <a class="control-btn" href="./qr-poster.html">QR 포스터</a>
+        <button class="control-btn" id="printAll" type="button" disabled>전체 인쇄</button>
+        <button class="control-btn primary" id="chooseQr" type="button" aria-haspopup="dialog" disabled>선택 인쇄</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="sheet" id="qrSheet" aria-live="polite"></main>
+  <section class="cashier-section" data-print-qr="cashier">
+    <h2><span data-store-label></span> Cashier QR</h2>
+    <p>Place this single QR at the cashier so each customer can open their own bill.</p>
+    <div class="cashier-card-wrap" id="cashierQrCard"></div>
+  </section>
+
+  <script src="../js/dining-branch.js?v=20261217-8"></script>
+  <script src="../js/qrcode.min.js"></script>
+  <script src="../js/dining-qr.js?v=20261217-2"></script>
+  <script src="../js/dining-qr-print.js?v=20261217-1"></script>
+  <script src="../js/dining-qr-cards.js?v=20261217-8"></script>
+</body>
+</html>

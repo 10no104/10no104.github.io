@@ -1,0 +1,219 @@
+<!doctype html>
+<html data-branch="downtown" lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Menu | EHWA · Downtown</title>
+  <link rel="stylesheet" href="../../css/global.css?v=20260419-1" />
+  <link rel="stylesheet" href="../../css/layout.css?v=20260419-1" />
+  <link rel="stylesheet" href="../../css/components.css?v=20260419-1" />
+  <link rel="stylesheet" href="../../css/dining-order.css?v=20261217-8" />
+</head>
+<body class="menu-page">
+  <div class="menu-sticky-spacer" id="menuStickySpacer" aria-hidden="true"></div>
+  <div class="menu-sticky-shell">
+    <div class="menu-sticky-inner">
+      <div class="menu-homebar">
+        <a class="menu-home-link" href="../../index.html" aria-label="EHWA home">
+          <img class="menu-home-logo" src="../../assets/logo-dark.webp" alt="EHWA home" />
+        </a>
+        <span id="menuStore"></span>
+      </div>
+      <section class="tabs" aria-label="Categories" id="tabs"></section>
+      <section class="subtabs-wrap hidden" id="subtabsWrap">
+        <p class="subtabs-context" id="subtabsContext"></p>
+        <section class="subtabs" aria-label="Subcategories" id="subtabs"></section>
+      </section>
+    </div>
+  </div>
+  <div class="page-sections">
+    <section class="page-section menu-section is-active-section" id="menuSection" aria-labelledby="menuSectionTitle">
+      <div class="section-shell menu-stage">
+        <div class="section-heading">
+          <div>
+            <p class="section-eyebrow">EHWA MENU</p>
+            <h1 id="menuSectionTitle">Choose your dishes</h1>
+            <p>Tap an item to add it to this device's order.</p>
+          </div>
+          <span class="section-context" id="menuTableContext">Table —</span>
+        </div>
+        <main class="wrap">
+          <section class="menu-list menu-grid" id="menuList"></section>
+        </main>
+      </div>
+    </section>
+
+    <section class="page-section status-section" id="statusSection" aria-labelledby="statusSectionTitle">
+      <div class="section-shell">
+        <div class="section-heading">
+          <div>
+            <p class="section-eyebrow">YOUR ORDER</p>
+            <h2 id="statusSectionTitle">Order</h2>
+            <p>Review new items, send them, and follow every order from this device.</p>
+          </div>
+          <span class="section-context" id="statusSummary">Waiting for orders</span>
+        </div>
+        <section class="order-inline-card" aria-labelledby="newOrderHeading">
+          <div class="review-order-section-head">
+            <div>
+              <strong id="newOrderHeading">New items</strong>
+              <span>Only these items will be sent now</span>
+            </div>
+            <strong class="review-order-section-total" id="newOrderTotal">$0.00</strong>
+          </div>
+          <div class="order-list" id="orderListMobile"></div>
+          <div class="order-summary" id="orderSummaryMobile"></div>
+          <form id="orderForm">
+            <input id="storeSelect" name="store" type="hidden" />
+            <input id="tableCode" name="tableCode" type="hidden" value="A12" />
+            <input id="guestCount" name="guestCount" type="hidden" value="2" />
+            <input id="orderNote" name="orderNote" type="hidden" value="" />
+            <button class="drawer-submit-btn" id="orderSubmitBtn" type="button">Send new items</button>
+            <p class="order-status" id="orderStatus" aria-live="polite"></p>
+          </form>
+        </section>
+
+        <div class="guest-order-history-head">
+          <div>
+            <h3>All orders</h3>
+            <span>Active orders stay detailed. Served orders are shown in a compact row.</span>
+          </div>
+          <span id="statusLastUpdated">—</span>
+        </div>
+        <div class="guest-order-history-list" id="guestOrderHistory" aria-live="polite"></div>
+        <section class="guest-session-panel is-inactive" id="guestSessionPanel" aria-live="polite">
+          <div class="guest-session-head">
+            <div class="guest-session-title">
+              <div class="guest-qr-number" id="guestQrNumber">--</div>
+              <div><span>Dining session</span><strong id="guestSessionTitle">Checking QR status…</strong></div>
+            </div>
+            <div class="guest-session-actions">
+              <button class="guest-session-call" id="serverCallBtn" type="button" disabled>Call server</button>
+              <button class="guest-session-refresh" id="guestOrdersRefresh" type="button">Refresh</button>
+            </div>
+          </div>
+          <p class="guest-session-message" id="guestSessionMessage">Please wait while this QR is verified.</p>
+        </section>
+      </div>
+    </section>
+
+    <section class="page-section final-bill-section" id="finalBillSection" aria-labelledby="finalBillSectionTitle">
+      <div class="section-shell">
+        <div class="section-heading">
+          <div>
+            <p class="section-eyebrow">FINAL BILL</p>
+            <h2 id="finalBillSectionTitle">Bill</h2>
+            <p>See every order on this table bill. Orders from this device are highlighted.</p>
+          </div>
+          <a class="guest-bill-link" id="guestBillLink" href="../cashier.html" hidden>Payment code / QR</a>
+        </div>
+        <div class="final-bill-receipt">
+          <div class="final-bill-identity">
+            <span id="finalBillTableLabel">Table —</span>
+            <span id="finalBillGuestLabel">This device</span>
+          </div>
+          <div class="final-bill-order-list" id="finalBillOrderList" aria-live="polite"></div>
+          <div class="final-bill-summary">
+            <div class="final-bill-summary-row">
+              <span id="finalBillTableMeta">0 items</span>
+              <strong id="finalBillSubtotal">$0.00</strong>
+            </div>
+            <div class="final-bill-summary-row">
+              <span>Tax</span>
+              <strong id="finalBillTax">$0.00</strong>
+            </div>
+            <div class="final-bill-summary-row is-total">
+              <span>Table total</span>
+              <strong id="finalBillTableTotal">$0.00</strong>
+            </div>
+            <div class="final-bill-summary-row is-device">
+              <span id="finalBillDeviceMeta">Your total</span>
+              <strong id="finalBillDeviceTotal">$0.00</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <nav class="bottom-nav" id="bottomNav" aria-label="Dining sections">
+    <button class="bottom-nav-item is-active" type="button" data-section-target="menuSection" aria-current="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 6h16"></path>
+        <path d="M4 12h16"></path>
+        <path d="M4 18h10"></path>
+      </svg>
+      <span>Menu</span>
+    </button>
+    <button class="bottom-nav-item" type="button" data-section-target="statusSection">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 8h14"></path>
+        <path d="M7 8l1 12h8l1-12"></path>
+        <path d="M9 8a3 3 0 0 1 6 0"></path>
+        <path d="M9 13h6"></path>
+      </svg>
+      <span>Order</span>
+      <b class="bottom-nav-badge" id="bottomOrderBadge" hidden>0</b>
+    </button>
+    <button class="bottom-nav-item" type="button" data-section-target="finalBillSection">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"></path>
+        <path d="M9 8h6"></path>
+        <path d="M9 12h6"></path>
+        <path d="M9 16h3"></path>
+      </svg>
+      <span>Bill</span>
+    </button>
+  </nav>
+
+  <button class="to-top" id="toTopBtn" type="button" aria-label="Back to top">↑ Top</button>
+  <div class="menu-detail-backdrop" id="menuDetailBackdrop" hidden>
+    <section class="menu-detail-sheet" role="dialog" aria-modal="true" aria-labelledby="menuDetailNameKo">
+      <button class="menu-detail-close" id="menuDetailClose" type="button" aria-label="Close menu details">×</button>
+      <div class="menu-detail-visual">
+        <div class="menu-detail-gallery" id="menuDetailGallery" aria-label="Related menu details" tabindex="0"></div>
+        <button class="menu-detail-gallery-nav menu-detail-gallery-prev" id="menuDetailGalleryPrev" type="button" aria-label="Previous menu">‹</button>
+        <button class="menu-detail-gallery-nav menu-detail-gallery-next" id="menuDetailGalleryNext" type="button" aria-label="Next menu">›</button>
+        <div class="menu-detail-gallery-status" id="menuDetailGalleryStatus" aria-live="polite"><b>1</b><span>/ 1</span></div>
+      </div>
+      <div class="menu-detail-copy" aria-live="polite">
+        <p class="menu-detail-variant-kicker" id="menuDetailVariantKicker">Swipe to explore menus</p>
+        <h3 id="menuDetailNameKo">Menu item</h3>
+        <p class="menu-detail-name-en" id="menuDetailNameEn"></p>
+        <p class="menu-detail-description" id="menuDetailDescription"></p>
+        <div class="menu-detail-tags" id="menuDetailTags"></div>
+      </div>
+      <div class="menu-detail-customizations" id="menuDetailCustomizations" hidden></div>
+      <div class="menu-detail-footer">
+        <strong class="menu-detail-price" id="menuDetailPrice">$0.00</strong>
+        <button class="menu-detail-add" id="menuDetailAdd" type="button">Add to order</button>
+      </div>
+    </section>
+  </div>
+  <div class="server-modal-backdrop" id="serverModalBackdrop" hidden>
+    <div class="server-modal" role="dialog" aria-modal="true" aria-labelledby="serverModalHeading">
+      <div class="server-modal-copy">
+        <p class="server-modal-eyebrow">Server Check</p>
+        <h3 id="serverModalHeading">Call server?</h3>
+        <p id="serverModalMessage">Request type</p>
+      </div>
+      <div class="server-request-options">
+        <div class="server-request-grid" id="serverRequestGrid">
+          <button class="server-request-chip is-active" data-request-type="water" type="button">Water</button>
+          <button class="server-request-chip" data-request-type="napkins" type="button">Napkins</button>
+          <button class="server-request-chip" data-request-type="server" type="button">Call server</button>
+        </div>
+      </div>
+      <div class="server-modal-actions">
+        <button class="server-modal-btn server-modal-btn-secondary" id="serverModalCancelBtn" type="button">Not yet</button>
+        <button class="server-modal-btn server-modal-btn-primary" id="serverModalConfirmBtn" type="button">Call server</button>
+      </div>
+    </div>
+  </div>
+  <div class="request-toast" id="requestToast" role="status" aria-live="polite"></div>
+
+  <script src="../../js/dining-branch.js?v=20261217-8"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
+  <script src="../../js/dining-order.js?v=20261217-8"></script>
+</body>
+</html>

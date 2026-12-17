@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html data-branch="uptown" lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#241711" />
+  <title>Table Map Editor | EHWA · Uptown</title>
+  <link rel="stylesheet" href="../css/dining-table.css?v=20261217-8" />
+</head>
+<body>
+  <section class="staff-auth-gate" id="staffAuthGate" aria-label="Staff sign in">
+    <form class="staff-auth-card" id="staffAuthForm">
+      <h1>Uptown · Staff PIN</h1>
+      <p>Enter your 4-digit EHWA staff PIN to edit table layouts.</p>
+      <label>4-digit PIN<input id="staffAuthPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required /></label>
+      <button class="header-button is-active" type="submit">Open Table</button>
+      <p class="staff-auth-status" id="staffAuthStatus" role="alert"></p>
+    </form>
+  </section>
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-mark">T</div>
+      <div class="brand-copy">
+        <strong>Table Map Editor</strong>
+        <span>Uptown floor planning</span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="header-link" href="./queen.html">Open Queen</a>
+      <button class="header-button is-active" id="modeToggle" type="button">Edit mode</button>
+      <button class="header-button" id="staffLogoutBtn" type="button">Log out</button>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="intro">
+      <div>
+        <h1>Build the floor once. Run service from the map.</h1>
+        <p>Review the whole restaurant first, then open one area to place tables and fixed landmarks. Queen uses the same combined layout for live table service.</p>
+      </div>
+      <div class="save-state" id="saveState">Loading map</div>
+    </section>
+
+    <nav class="floor-tabs" id="floorTabs" aria-label="Floor selection">
+      <button class="floor-tab is-active" type="button" data-zone="overview">All Areas</button>
+      <button class="floor-tab" type="button" data-zone="first">1st Floor</button>
+      <button class="floor-tab" type="button" data-zone="second">2nd Floor</button>
+      <button class="floor-tab" type="button" data-zone="patio">Patio</button>
+    </nav>
+
+    <section class="editor-shell">
+      <aside class="panel palette-panel">
+        <div class="panel-head">
+          <h2>Add to map</h2>
+          <p>Choose a table at Uptown or add a custom code.</p>
+        </div>
+        <div class="palette-body">
+          <span class="section-label">Unplaced tables</span>
+          <div class="custom-table-row">
+            <input class="compact-input" id="customTableCode" type="text" maxlength="40" placeholder="Table code" aria-label="Custom table code" />
+            <button class="small-button" id="addCustomTable" type="button">Add</button>
+          </div>
+          <div class="available-list" id="availableTables"></div>
+          <button class="palette-action" id="placeAllTables" type="button">Place all unplaced tables</button>
+
+          <span class="section-label" style="margin-top:18px;">Reference points</span>
+          <div class="obstacle-grid" id="obstaclePalette">
+            <button class="obstacle-button" type="button" data-obstacle="wall"><span>▰</span><span>Wall</span></button>
+            <button class="obstacle-button" type="button" data-obstacle="pillar"><span>●</span><span>Pillar</span></button>
+            <button class="obstacle-button" type="button" data-obstacle="bar"><span>▥</span><span>Bar</span></button>
+            <button class="obstacle-button" type="button" data-obstacle="door"><span>⌁</span><span>Door</span></button>
+            <button class="obstacle-button" type="button" data-obstacle="window"><span>▭</span><span>Window</span></button>
+            <button class="obstacle-button" type="button" data-obstacle="stairs"><span>▤</span><span>Stairs</span></button>
+            <button class="obstacle-button" type="button" data-obstacle="service"><span>◆</span><span>Service</span></button>
+          </div>
+        </div>
+      </aside>
+
+      <section class="panel canvas-panel">
+        <div class="canvas-toolbar">
+          <div class="tool-group">
+            <button class="tool-button" id="undoButton" type="button" title="Undo (Ctrl+Z)">Undo</button>
+            <button class="tool-button" id="redoButton" type="button" title="Redo (Ctrl+Shift+Z)">Redo</button>
+            <button class="tool-button is-active" id="snapButton" type="button" aria-pressed="true">Snap grid</button>
+            <button class="tool-button" id="reloadButton" type="button">Reload floor</button>
+          </div>
+          <button class="primary-button" id="saveButton" type="button">Save 1st Floor</button>
+        </div>
+        <div class="canvas-scroller">
+          <div class="map-canvas" id="mapCanvas" aria-label="Editable table map"></div>
+        </div>
+        <div class="canvas-foot">
+          <div class="legend">
+            <span><i></i> Table</span>
+            <span><i></i> Fixed reference</span>
+          </div>
+          <span id="mapSummary">0 tables · 0 reference points</span>
+        </div>
+      </section>
+
+      <aside class="panel inspector-panel">
+        <div class="panel-head">
+          <h2>Inspector</h2>
+          <p>Select an item to set its exact size, label, shape, and rotation.</p>
+        </div>
+        <div class="inspector-body" id="inspector"></div>
+      </aside>
+    </section>
+  </main>
+
+  <script src="../js/dining-branch.js?v=20261217-8"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
+  <script src="../js/dining-table.js?v=20261217-8"></script>
+</body>
+</html>
