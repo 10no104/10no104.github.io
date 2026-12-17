@@ -9,18 +9,14 @@
   const TRASH_PAGE_SIZE = 30;
   const {
     escapeHtml, formatInputDate, addDays, toSafeDate, formatDateLabel, parseGuestCount,
-    parseGvizText, normalizeReservation, needsReservationConfirmation, renderReservationCard,
+    alertTitle, needsReservationConfirmation, renderReservationCard,
     writeReservation, openReservationEditor
   } = window.ReservationUI;
 
-  const ADMIN_SHEET_CONFIG = {
-    sheetId: "1xa9OZbctYnlbaAL8lKIgmefM5hvSw0Plk01lxp5G2fc",
-    scriptUrl: "https://script.google.com/macros/s/AKfycbypjPa3Zi1CPnL60WU4B4AQtbO2d74YmAqO9N_mzZCp4Cu2ItlOTdGxrrGzw1mlICLcqg/exec",
-    sheets: [
-      { name: "Downtown Reservation", label: "다운타운", key: "downtown", smsBranch: "Downtown" },
-      { name: "Uptown Reservation", label: "업타운", key: "uptown", smsBranch: "Uptown" }
-    ]
-  };
+  const reservationBranches = [
+    { key: "downtown", label: "다운타운", dashboard: ReservationAPI.dashboard("downtown") },
+    { key: "uptown", label: "업타운", dashboard: ReservationAPI.dashboard("uptown") }
+  ];
 
   const BASE_MENU_COLUMNS = [
     "id",
@@ -494,17 +490,29 @@
     return hour * 60 + minute;
   }
 
-  async function readReservationSheet(sheet) {
-    // Keep row numbers aligned with the sheet, even when a blank row is present.
-    const query = new URLSearchParams({ sheet: sheet.name, headers: "1", range: "A:L", tqx: "out:json" });
-    const url = `https://docs.google.com/spreadsheets/d/${ADMIN_SHEET_CONFIG.sheetId}/gviz/tq?${query}`;
-    const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(15000) });
-    if (!response.ok) throw new Error(sheet.label);
-    const data = parseGvizText(await response.text());
-    if (!Array.isArray(data.table?.rows)) throw new Error(sheet.label);
-    return data.table.rows
-      .map((row, index) => normalizeReservation(row.c || [], index, sheet))
-      .filter((item) => item.timestamp || item.date || item.name);
+  let reservationSession = "";
+  let stopReservationWatch;
+
+  function updateReservationAccess() {
+    const session = state.menuSession?.user?.id || state.menuSession?.access_token || state.refSession?.token || "";
+    if (reservationSession === session) return;
+    reservationSession = session;
+    state.reservationRequest++;
+    state.reservationLoading = false;
+    reservationBranches.forEach(branch => branch.dashboard.clear());
+    stopReservationWatch?.();
+    stopReservationWatch = null;
+    syncReservations([]);
+    if (hasAdminAccess()) {
+      stopReservationWatch = ReservationAPI.watch(supabaseClient, reservationBranches.map(branch => branch.key),
+        () => { if (!document.hidden) void fetchReservations({ background: true }); });
+    }
+    void fetchReservations();
+  }
+
+  async function readReservations(branch) {
+    const snapshot = await branch.dashboard.read(state.menuSession?.access_token, hasAdminAccess() ? null : state.refSession?.token);
+    return snapshot.rows.map(item => ({ ...item, branch: branch.label }));
   }
 
   function syncReservations(items) {
@@ -514,7 +522,7 @@
       if (dateA && dateB && dateA.getTime() !== dateB.getTime()) return dateA - dateB;
       return parseTimeForSort(a.time) - parseTimeForSort(b.time)
         || a.branchKey.localeCompare(b.branchKey)
-        || a.rowNumber - b.rowNumber;
+        || a.timestamp.localeCompare(b.timestamp) || a.id.localeCompare(b.id);
     });
     // Leave focus, scroll positions and any save error in place during quiet polls.
     if (refs.reservationList.childElementCount && JSON.stringify(items) === JSON.stringify(state.reservations)) {
@@ -525,7 +533,7 @@
     const remaining = [];
     for (const old of state.reservationAlerts) {
       const item = pending.get(old.key);
-      if (!item || item.timestamp !== old.timestamp) continue;
+      if (!item || item.timestamp !== old.timestamp || item.alertType !== old.alertType || item.previous !== null && item.version !== old.version) continue;
       remaining.push(item);
       pending.delete(item.key);
     }
@@ -539,25 +547,34 @@
   }
 
   async function fetchReservations({ background = false } = {}) {
+    if (!hasAdminAccess() && !hasActiveRefSession()) {
+      setReservationStatus("예약을 보려면 관리자 또는 REF로 로그인해 주세요.");
+      refs.reservationList.innerHTML = '<div class="empty-state">로그인 후 예약을 볼 수 있습니다.</div>';
+      return;
+    }
     if (state.reservationLoading || state.reservationSaving) return;
     const request = ++state.reservationRequest;
     state.reservationLoading = true;
     if (!background) setReservationStatus("예약을 불러오는 중...");
-    const results = await Promise.allSettled(ADMIN_SHEET_CONFIG.sheets.map(readReservationSheet));
+    const results = await Promise.allSettled(reservationBranches.map(readReservations));
     if (request !== state.reservationRequest) return;
     state.reservationLoading = false;
     const failed = [];
     const items = results.flatMap((result, index) => {
       if (result.status === "fulfilled") return result.value;
-      const sheet = ADMIN_SHEET_CONFIG.sheets[index];
-      failed.push(sheet.label);
-      return state.reservations.filter((item) => item.branchKey === sheet.key);
+      const branch = reservationBranches[index];
+      failed.push(branch.label);
+      if (result.reason?.denied) {
+        branch.dashboard.clear();
+        return [];
+      }
+      return state.reservations.filter((item) => item.branchKey === branch.key);
     });
     syncReservations(items);
     if (failed.length) {
       setReservationStatus(`${failed.join(", ")} 예약을 새로고침하지 못했습니다.`, "error");
     } else {
-      setReservationStatus("두 지점 예약을 10초마다 확인합니다.", "success");
+      setReservationStatus(hasAdminAccess() ? "두 지점 예약을 실시간으로 확인합니다." : "두 지점 예약을 10초마다 확인합니다.", "success");
     }
   }
 
@@ -649,6 +666,7 @@
       return;
     }
     state.resumeReservationAlert = false;
+    byId("reservationAlertTitle").textContent = alertTitle(item);
     refs.reservationAlertCount.textContent = refs.reservationAlertsBtn.textContent;
     refs.reservationAlertDetails.innerHTML = renderReservationCard(item, true);
     refs.reservationAlertError.textContent = "";
@@ -716,7 +734,7 @@
 
   async function saveReservationStatus(item, operation, button, edits = null) {
     if (!item || state.reservationSaving || !requireReservationAdmin()) return;
-    const sheet = ADMIN_SHEET_CONFIG.sheets.find((entry) => entry.key === item.branchKey);
+    const branch = reservationBranches.find(entry => entry.key === item.branchKey);
     // Ignore any refresh started before this write.
     state.reservationRequest += 1;
     state.reservationLoading = false;
@@ -726,8 +744,7 @@
     refs.reservationEditError.textContent = "";
     try {
       const { rows, applied } = await writeReservation({
-        item, operation, edits, source: "king", accessToken: state.menuSession.access_token,
-        scriptUrl: ADMIN_SHEET_CONFIG.scriptUrl, readRows: () => readReservationSheet(sheet)
+        item, operation, edits, accessToken: state.menuSession.access_token, readRows: () => readReservations(branch)
       });
       if (operation === "remove") refs.reservationRemoveDialog.close();
       if (edits) {
@@ -741,12 +758,12 @@
       else if (operation === "remove") showReservationNotice("예약을 휴지통으로 옮겼습니다.");
       else if (operation === "restore") showReservationNotice("예약을 복구했습니다.");
       else if (edits) showReservationNotice("예약을 수정했습니다.");
-    } catch {
+    } catch (reason) {
       const card = refs.reservationList.querySelector(`[data-reservation-key="${item.key}"]`);
       const error = refs.reservationEditor.open ? refs.reservationEditError
         : refs.reservationRemoveDialog.open ? refs.reservationRemoveError
         : refs.reservationAlert.open ? refs.reservationAlertError : card?.querySelector(".reservation-error");
-      const message = "저장을 확인하지 못했습니다. 관리자 권한과 연결을 확인한 뒤 다시 시도해 주세요.";
+      const message = reason.message === "duplicate" ? "이미 같은 예약이 있습니다." : "저장을 확인하지 못했습니다. 관리자 권한과 연결을 확인한 뒤 다시 시도해 주세요.";
       if (error) error.textContent = message;
       else showReservationNotice(message);
     } finally {
@@ -1394,6 +1411,7 @@
   function updateAccessNavigation() {
     const adminAccess = hasAdminAccess();
     const refAccess = hasActiveRefSession();
+    updateReservationAccess();
     let visibleTabCount = 0;
 
     document.querySelectorAll("[data-admin-tab]").forEach((button) => {
@@ -1414,7 +1432,7 @@
       ? `관리자 · ${state.menuSession.user?.email || "Supabase 계정"}`
       : refAccess
         ? `${state.refSession.label || "King REF"} · 달력/스케줄 사용 가능`
-        : "현재는 예약만 볼 수 있습니다.";
+        : "로그인 후 예약을 볼 수 있습니다.";
     refs.kingAccessLogoutBtn.hidden = !adminAccess && !refAccess;
     refs.kingAccessLogoutBtn.textContent = adminAccess ? "관리자 로그아웃" : "REF 로그아웃";
     refs.kingRefLoginForm.hidden = adminAccess || refAccess;

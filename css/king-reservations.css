@@ -49,6 +49,18 @@
 .status-badge.uptown { background: rgba(47, 115, 187, 0.12); color: #255b94; }
 .reservation-card .status-badge.hidden { background: rgba(120, 113, 108, 0.14); color: #5b514b; }
 .reservation-card .status-badge.booking-table { background: #e0f2e5; color: #17673d; white-space: normal; }
+.reservation-changes {
+  background: #fff2d8;
+  color: #613b09;
+  border-left: 3px solid #b7791f;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: .91rem;
+  line-height: 1.5;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.reservation-changes b { margin-right: 6px; }
 .reservation-card .reservation-notes { color: #3d2f24; font-size: 0.94rem; font-weight: 700; line-height: 1.45; }
 .reservation-card [data-reservation-action="tables"] { color: #614827; border-color: #dfcba9; }
 #queenKingLogin { display: inline-block; margin: 12px 18px 0; color: var(--wine); font-weight: 700; }

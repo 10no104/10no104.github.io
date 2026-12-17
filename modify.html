@@ -879,7 +879,7 @@
     </div>
   </main>
 
-  <iframe name="modifySubmitFrame" hidden></iframe>
+  <script src="js/reservation-api.js?v=20261217-5"></script>
 
   <div class="modal-backdrop" id="editorModal" aria-hidden="true">
     <div class="editor-modal" role="dialog" aria-modal="true" aria-labelledby="editorTitle">
@@ -888,12 +888,6 @@
         <button class="modal-close" id="closeEditorModal" type="button">×</button>
       </div>
       <form class="editor-form" id="editorForm">
-        <input id="editorAction" name="action" type="hidden" value="update" />
-        <input id="editorRowNumber" name="rowNumber" type="hidden" value="" />
-        <input id="editorSheetName" name="sheetName" type="hidden" value="" />
-        <input id="editorStatus" name="status" type="hidden" value="active" />
-        <input id="editorAlertStatus" name="alertStatus" type="hidden" value="confirmed" />
-        <input id="editorAlertType" name="alertType" type="hidden" value="" />
         <div class="field-grid" id="editorFields"></div>
         <div class="form-actions">
           <button class="pill-btn primary" type="submit">Save Changes</button>
@@ -945,63 +939,22 @@
   </div>
 
   <script>
-    const SHEET_ID = "1xa9OZbctYnlbaAL8lKIgmefM5hvSw0Plk01lxp5G2fc";
-    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbypjPa3Zi1CPnL60WU4B4AQtbO2d74YmAqO9N_mzZCp4Cu2ItlOTdGxrrGzw1mlICLcqg/exec";
-    const RESERVATION_SHEETS = [
-      { name: "Downtown Reservation", label: "Downtown" },
-      { name: "Uptown Reservation", label: "Uptown" }
-    ];
-
     const state = {
-      allReservations: [],
       matches: [],
       lastSearchDigits: "",
       activeForm: "editor",
       calendarCursor: null,
-      pendingCancelReservation: null
+      editing: null,
+      pendingCancelReservation: null,
+      request: 0,
+      saving: false
     };
-
-    function parseGvizText(text = "") {
-      const match = text.match(/google\.visualization\.Query\.setResponse\(([\s\S]+)\);/);
-      if (!match) throw new Error("Unexpected sheet response");
-      return JSON.parse(match[1]);
-    }
 
     function formatInputDate(date) {
       const year = date.getFullYear();
       const month = String(date.getMonth() + 1).padStart(2, "0");
       const day = String(date.getDate()).padStart(2, "0");
       return `${year}-${month}-${day}`;
-    }
-
-    function getCellText(cell) {
-      if (!cell) return "";
-      if (typeof cell.f === "string" && cell.f.trim()) return cell.f.trim();
-      const value = cell.v;
-      if (value instanceof Date) return formatInputDate(value);
-      if (value && typeof value === "object" && typeof value.getMonth === "function") {
-        return formatInputDate(new Date(value));
-      }
-      return (value ?? "").toString().trim();
-    }
-
-    function normalizeReservation(cells = [], index = 0, sheetConfig) {
-      const values = cells.map((cell) => getCellText(cell));
-      return {
-        rowNumber: index + 2,
-        sheetName: sheetConfig.name,
-        branch: sheetConfig.label,
-        timestamp: values[0] || "",
-        date: values[1] || "",
-        time: values[2] || "",
-        people: values[3] || "",
-        name: values[4] || "",
-        phone: values[5] || "",
-        notes: values[6] || "",
-        status: values[7] || "active",
-        alertStatus: values[8] || ((values[7] || "").trim().toLowerCase() === "pending" ? "pending" : "confirmed"),
-        alertType: values[9] || ""
-      };
     }
 
     function toSafeDate(dateString = "") {
@@ -1102,71 +1055,49 @@
 
     function isPastReservation(item) {
       if (item.status === "removed") return true;
+      if (!item.date) return true;
       const dateTime = getReservationDateTime(item);
       if (!dateTime) return false;
       return dateTime < new Date();
     }
 
-    async function fetchSheetReservations(sheetConfig) {
-      const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?sheet=${encodeURIComponent(sheetConfig.name)}&tqx=out:json`;
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`Failed to fetch ${sheetConfig.label}`);
-      const data = parseGvizText(await response.text());
-      return (data.table?.rows || [])
-        .map((row) => row.c || [])
-        .map((cells, index) => normalizeReservation(cells, index, sheetConfig))
-        .filter((item) => item.timestamp || item.date || item.name);
-    }
-
-    async function fetchAllReservations() {
-      const groups = await Promise.all(RESERVATION_SHEETS.map(fetchSheetReservations));
-      return groups.flat().sort((a, b) => {
-        const dateA = toSafeDate(a.date);
-        const dateB = toSafeDate(b.date);
-        const timeA = parseTimeForSort(a.time);
-        const timeB = parseTimeForSort(b.time);
-        if (dateA && dateB && dateA.getTime() !== dateB.getTime()) return dateA - dateB;
-        return timeA - timeB;
-      });
-    }
-
     function renderReservationCard(item) {
       const past = isPastReservation(item);
-      const isRemoved = item.status === "removed";
       return `
         <article class="reservation-card ${past ? "is-past" : "is-current"}">
           <div class="reservation-top">
             <div>
-              <h4>${item.name || "Guest"}</h4>
+              <h4>${ReservationAPI.escapeHtml(item.name || "Guest")}</h4>
               <p>${formatDateLabel(item.date)}</p>
             </div>
             <div class="badge-row">
-              <span class="badge branch">${item.branch}</span>
+              <span class="badge branch">${ReservationAPI.escapeHtml(item.branch)}</span>
+              ${item.status === "removed" ? '<span class="badge">Canceled / archived</span>' : item.status === "pending" ? '<span class="badge">Pending</span>' : ""}
             </div>
           </div>
           <div class="reservation-meta">
             <div class="meta-box">
               <span>Time</span>
-              <strong>${item.time || "-"}</strong>
+              <strong>${ReservationAPI.escapeHtml(item.time || "-")}</strong>
             </div>
             <div class="meta-box">
               <span>Guests</span>
-              <strong>${item.people || "-"}</strong>
+              <strong>${ReservationAPI.escapeHtml(item.people || "-")}</strong>
             </div>
             <div class="meta-box">
               <span>Phone</span>
-              <strong>${item.phone || "-"}</strong>
+              <strong>${ReservationAPI.escapeHtml(item.phone || "-")}</strong>
             </div>
             <div class="meta-box">
               <span>Location</span>
-              <strong>${item.branch}</strong>
+              <strong>${ReservationAPI.escapeHtml(item.branch)}</strong>
             </div>
           </div>
-          <div class="reservation-notes">${item.notes || "No notes"}</div>
+          <div class="reservation-notes">${ReservationAPI.escapeHtml(item.notes || "No notes")}</div>
           ${past ? "" : `
           <div class="reservation-actions">
-            <button class="action-btn primary" type="button" data-action="edit" data-sheet="${item.sheetName}" data-row="${item.rowNumber}">Edit Reservation</button>
-            <button class="action-btn danger" type="button" data-action="cancel" data-sheet="${item.sheetName}" data-row="${item.rowNumber}">Cancel Reservation</button>
+            <button class="action-btn primary" type="button" data-action="edit" data-id="${item.id}">Edit Reservation</button>
+            <button class="action-btn danger" type="button" data-action="cancel" data-id="${item.id}">Cancel Reservation</button>
           </div>`}
         </article>
       `;
@@ -1209,38 +1140,37 @@
       resultsPanel.querySelectorAll(".section-block")[1]?.classList.add("past-section");
     }
 
-    function buildMutationForm(fields) {
-      const form = document.createElement("form");
-      form.method = "POST";
-      form.action = APPS_SCRIPT_URL;
-      form.target = "modifySubmitFrame";
-      form.style.display = "none";
-
-      Object.entries(fields).forEach(([key, value]) => {
-        const input = document.createElement("input");
-        input.type = "hidden";
-        input.name = key;
-        input.value = value;
-        form.appendChild(input);
-      });
-
-      document.body.appendChild(form);
-      form.submit();
-      window.setTimeout(() => form.remove(), 1200);
-    }
-
-    async function rerunSearch() {
-      if (!state.lastSearchDigits) return;
-      state.matches = state.allReservations
-        .filter((item) => normalizePhoneDigits(item.phone) === state.lastSearchDigits);
-      renderMatches();
-    }
-
-    async function refreshAfterMutation() {
-      window.setTimeout(async () => {
-        state.allReservations = await fetchAllReservations();
-        await rerunSearch();
-      }, 900);
+    async function saveChange(action, item, edits, button) {
+      if (state.saving || !item) return;
+      state.saving = true;
+      button.disabled = true;
+      try {
+        const saved = await ReservationAPI.guest(action, state.lastSearchDigits, {
+          id: item.id, version: item.version, ...edits
+        });
+        if (saved?.id !== item.id) throw new Error("Save failed");
+        const digits = normalizePhoneDigits(saved.phone);
+        if (digits !== state.lastSearchDigits) {
+          lookupPhone.value = formatPhoneNumber(saved.phone);
+          state.lastSearchDigits = digits;
+          state.matches = [saved];
+        } else {
+          state.matches = state.matches.map(row => row.id === saved.id ? saved : row);
+        }
+        renderMatches();
+        closeEditor();
+        closeCancelConfirm();
+        if (action === "cancel") {
+          openFeedback("Reservation Canceled", "We notified the restaurant of your cancellation.", saved);
+        } else {
+          openFeedback("Reservation Update Sent", "Your booking changes have been sent for confirmation.", saved);
+        }
+      } catch (error) {
+        window.alert(ReservationAPI.guestError(error));
+      } finally {
+        state.saving = false;
+        button.disabled = false;
+      }
     }
 
     function renderFeedbackDetails(data) {
@@ -1255,7 +1185,7 @@
         <div class="booking-summary">
           <div class="booking-summary-head">
             <strong>Reservation Details</strong>
-            <span>${data.branch || ""}</span>
+            <span>${ReservationAPI.escapeHtml(data.branch || "")}</span>
           </div>
           <div class="booking-summary-grid">
             <div class="booking-summary-box">
@@ -1264,22 +1194,22 @@
             </div>
             <div class="booking-summary-box">
               <span>Time</span>
-              <strong>${data.time || "-"}</strong>
+              <strong>${ReservationAPI.escapeHtml(data.time || "-")}</strong>
             </div>
             <div class="booking-summary-box">
               <span>Guests</span>
-              <strong>${data.people || "-"}</strong>
+              <strong>${ReservationAPI.escapeHtml(data.people || "-")}</strong>
             </div>
             <div class="booking-summary-box">
               <span>Name</span>
-              <strong>${data.name || "Guest"}</strong>
+              <strong>${ReservationAPI.escapeHtml(data.name || "Guest")}</strong>
             </div>
             <div class="booking-summary-box">
               <span>Phone</span>
-              <strong>${data.phone || "-"}</strong>
+              <strong>${ReservationAPI.escapeHtml(data.phone || "-")}</strong>
             </div>
           </div>
-          <div class="booking-summary-note">${data.notes || "No notes."}</div>
+          <div class="booking-summary-note">${ReservationAPI.escapeHtml(data.notes || "No notes.")}</div>
         </div>
       `;
     }
@@ -1310,12 +1240,7 @@
     }
 
     function openEditor(item) {
-      editorAction.value = "update";
-      editorRowNumber.value = String(item.rowNumber);
-      editorSheetName.value = item.sheetName;
-      editorStatus.value = item.status || "active";
-      editorAlertStatus.value = item.alertStatus || "confirmed";
-      editorAlertType.value = item.alertType || "";
+      state.editing = item;
       editorFields.dateInput.value = getReservationServiceDateValue(item.date, item.time) || formatInputDate(new Date());
       editorFields.timeInput.value = item.time || "6:00 PM";
       editorFields.timeDisplay.textContent = item.time || "6:00 PM";
@@ -1332,6 +1257,7 @@
     }
 
     function closeEditor() {
+      state.editing = null;
       editorModal.classList.remove("is-open");
       editorModal.setAttribute("aria-hidden", "true");
     }
@@ -1360,7 +1286,7 @@
         </div>
         <div class="field">
           <label for="${prefix}Name">Name</label>
-          <input id="${prefix}Name" name="name" type="text" placeholder="Your name" required />
+          <input id="${prefix}Name" name="name" maxlength="120" type="text" placeholder="Your name" required />
         </div>
         <div class="field">
           <label for="${prefix}Phone">Phone</label>
@@ -1368,7 +1294,7 @@
         </div>
         <div class="field full">
           <label for="${prefix}Notes">Notes</label>
-          <textarea id="${prefix}Notes" name="notes" placeholder="Add any request or occasion."></textarea>
+          <textarea id="${prefix}Notes" name="notes" maxlength="2000" placeholder="Add any request or occasion."></textarea>
         </div>
       `;
 
@@ -1496,12 +1422,6 @@
     const searchStatus = document.getElementById("searchStatus");
     const editorModal = document.getElementById("editorModal");
     const editorForm = document.getElementById("editorForm");
-    const editorAction = document.getElementById("editorAction");
-    const editorRowNumber = document.getElementById("editorRowNumber");
-    const editorSheetName = document.getElementById("editorSheetName");
-    const editorStatus = document.getElementById("editorStatus");
-    const editorAlertStatus = document.getElementById("editorAlertStatus");
-    const editorAlertType = document.getElementById("editorAlertType");
     const editorFields = setupReservationForm(document.getElementById("editorFields"), "editor");
     const feedbackModal = document.getElementById("feedbackModal");
     const feedbackTitle = document.getElementById("feedbackTitle");
@@ -1630,6 +1550,10 @@
     }
 
     lookupPhone.addEventListener("input", () => {
+      state.request++;
+      state.matches = [];
+      document.getElementById("resultsPanel").hidden = true;
+      searchStatus.textContent = "Phone lookup";
       lookupPhone.value = formatPhoneNumber(lookupPhone.value);
     });
 
@@ -1640,22 +1564,27 @@
         return;
       }
 
+      const request = ++state.request;
       const digits = normalizePhoneDigits(lookupPhone.value);
-      state.lastSearchDigits = digits;
-      searchStatus.textContent = "Searching...";
-
+      state.matches = [];
+      document.getElementById("resultsPanel").hidden = true;
+      searchStatus.textContent = "Searching…";
       try {
-        state.allReservations = await fetchAllReservations();
-        await rerunSearch();
+        const results = await ReservationAPI.guest("lookup", digits);
+        if (request !== state.request) return;
+        state.lastSearchDigits = digits;
+        state.matches = results;
+        renderMatches();
         searchStatus.textContent = "Results loaded";
       } catch (error) {
-        console.error(error);
+        if (request !== state.request) return;
         searchStatus.textContent = "Search failed";
-        openFeedback("Could not Load", "We could not load reservation data right now. Please try again.");
+        openFeedback("Could not Load", window.ReservationAPI ? ReservationAPI.guestError(error) : "Please reload the page.");
       }
     });
 
     clearResults.addEventListener("click", () => {
+      state.request++;
       lookupForm.reset();
       lookupPhone.value = "";
       state.lastSearchDigits = "";
@@ -1675,17 +1604,7 @@
       const payload = serializeReservationForm(editorForm);
       payload.date = getEffectiveReservationDate(payload.date, payload.time);
       payload.phone = formatPhoneNumber(payload.phone);
-      payload.status = "pending";
-      payload.alertStatus = "pending";
-      payload.alertType = "updated";
-      const feedbackPayload = {
-        ...payload,
-        branch: RESERVATION_SHEETS.find((sheetInfo) => sheetInfo.name === payload.sheetName)?.label || ""
-      };
-      buildMutationForm(payload);
-      closeEditor();
-      openFeedback("Reservation Update Sent", "Your booking changes have been sent for confirmation.", feedbackPayload);
-      refreshAfterMutation();
+      void saveChange("edit", state.editing, payload, editorForm.querySelector('[type="submit"]'));
     });
 
     document.getElementById("closeEditorModal").addEventListener("click", closeEditor);
@@ -1705,17 +1624,7 @@
         return;
       }
 
-      buildMutationForm({
-        action: "status",
-        sheetName: reservation.sheetName,
-        rowNumber: String(reservation.rowNumber),
-        status: "removed",
-        alertStatus: "pending",
-        alertType: "canceled"
-      });
-      closeCancelConfirm();
-      openFeedback("Cancellation Request Sent", "Your cancellation request has been sent for confirmation.", reservation);
-      refreshAfterMutation();
+      void saveChange("cancel", reservation, {}, confirmCancelReservation);
     });
     dismissCancelReservation.addEventListener("click", closeCancelConfirm);
     cancelConfirmModal.addEventListener("click", (event) => {
@@ -1725,9 +1634,7 @@
     document.body.addEventListener("click", (event) => {
       const button = event.target.closest("[data-action]");
       if (!button) return;
-      const rowNumber = Number(button.dataset.row);
-      const sheetName = button.dataset.sheet;
-      const reservation = state.matches.find((item) => item.rowNumber === rowNumber && item.sheetName === sheetName);
+      const reservation = state.matches.find(item => item.id === button.dataset.id);
       if (!reservation) return;
       if (button.dataset.action === "cancel") {
         openCancelConfirm(reservation);

@@ -1,5 +1,5 @@
 // Queen keeps its quick-add form, table picker, and branch-specific alerts.
-function bindQueenReservations({ state, scriptUrl, staffToken, fetchRows, sync, selectDate, editTable, remove, pending }) {
+function bindQueenReservations({ state, branch, staffToken, sync, selectDate, editTable, remove, pending, refresh, reset }) {
   const list = document.getElementById("reservationList");
   const editor = document.getElementById("reservationEditor");
   const editError = document.getElementById("reservationEditError");
@@ -7,14 +7,93 @@ function bindQueenReservations({ state, scriptUrl, staffToken, fetchRows, sync, 
   let adminToken = "";
   let saving = false;
 
-  // The branch pages share King's signed-in session. The dining dashboard
-  // continues to use its own branch-scoped staff session.
+  const dashboard = ReservationAPI.dashboard(branch);
+  let stopWatch;
+  let nextExpiryCheck = 0;
+
+  function watch(client) {
+    stopWatch?.();
+    stopWatch = ReservationAPI.watch(client, [branch], refresh);
+  }
+
+  // Branch Queen shares the King password session. Dining Queen supplies
+  // the authenticated, branch-restricted client when its PIN gate opens.
   if (!staffToken && window.supabase) {
-    const client = window.supabase.createClient("https://pzhzdjsjfdzbzkhnaxmc.supabase.co", "sb_publishable_3Ox2JIQXVLwusT-xzIMJ4g_YXTR5q8e");
-    client.auth.onAuthStateChange((_event, session) => {
-      adminToken = session?.access_token || "";
+    const client = window.supabase.createClient(ReservationAPI.url, ReservationAPI.apikey);
+    client.auth.onAuthStateChange((event, session) => {
+      const next = session?.access_token || "";
+      if (event === "TOKEN_REFRESHED" && next && adminToken) {
+        adminToken = next;
+        return;
+      }
+      if (next === adminToken && next) return;
+      adminToken = next;
       adminLink.hidden = Boolean(adminToken);
+      stopWatch?.();
+      stopWatch = null;
+      dashboard.clear();
+      setTimeout(() => {
+        if (next !== adminToken) return;
+        reset();
+        if (next) {
+          watch(client);
+          void refresh();
+        }
+      }, 0);
     });
+  }
+
+  async function fetchRows() {
+    const accessToken = token();
+    if (!accessToken) return [];
+    try {
+      const data = await dashboard.read(accessToken);
+      state.tableOptions = data.tables;
+      return data.rows;
+    } catch (error) {
+      if (error.denied) {
+        dashboard.clear();
+        reset();
+        if (adminLink) adminLink.hidden = false;
+      }
+      throw error;
+    }
+  }
+
+  async function expire() {
+    if (Date.now() < nextExpiryCheck || saving || !token()) return;
+    nextExpiryCheck = Date.now() + 60000;
+    try {
+      const result = await ReservationAPI.staff(branch, "expire", {}, token());
+      if (result.changed) sync(await fetchRows());
+    } catch (error) {
+      console.error("Reservation expiry check failed", error);
+    }
+  }
+
+  async function commit(action, item, fields = {}) {
+    if (saving || !requireAccess()) return false;
+    saving = true;
+    try {
+      const result = await ReservationAPI.staff(branch, action, {
+        ...fields, id: item?.id, version: item?.version
+      }, token());
+      if (!result.saved) throw new Error("Save failed");
+      sync(await fetchRows());
+      return true;
+    } catch (error) {
+      if (error.message === "changed") {
+        window.alert("예약이 변경되었습니다. 최신 내용을 확인해 주세요.");
+        try { sync(await fetchRows()); } catch { /* The next refresh will retry. */ }
+      } else if (error.message === "duplicate") {
+        window.alert("이미 같은 예약이 있습니다.");
+      } else {
+        window.alert("저장을 확인하지 못했습니다. 로그인과 입력 내용을 확인해 주세요.");
+      }
+      return false;
+    } finally {
+      saving = false;
+    }
   }
 
   function token() {
@@ -48,16 +127,15 @@ function bindQueenReservations({ state, scriptUrl, staffToken, fetchRows, sync, 
     setBusy(button, true);
     try {
       const result = await ReservationUI.writeReservation({
-        item, operation, edits, scriptUrl, readRows: fetchRows, accessToken: token(),
-        source: staffToken ? "queen" : "king"
+        item, operation, edits, readRows: fetchRows, accessToken: token()
       });
       if (edits) editor.close();
       const saved = result.rows.find((row) => row.key === item.key);
-      if (result.applied && edits && !state.trashMode && state.selectedDate) selectDate(saved);
+      if (result.applied && saved && edits && !state.trashMode && state.selectedDate) selectDate(saved);
       sync(result.rows);
       if (!result.applied) window.alert("예약이 변경되었습니다. 최신 내용을 확인해 주세요.");
-    } catch {
-      error.textContent = "저장을 확인하지 못했습니다. 로그인과 연결을 확인한 뒤 다시 시도해 주세요.";
+    } catch (reason) {
+      error.textContent = reason.message === "duplicate" ? "이미 같은 예약이 있습니다." : "저장을 확인하지 못했습니다. 로그인과 연결을 확인한 뒤 다시 시도해 주세요.";
     } finally {
       setBusy(button, false);
     }
@@ -91,5 +169,5 @@ function bindQueenReservations({ state, scriptUrl, staffToken, fetchRows, sync, 
         break;
     }
   });
-  return { render, token, requireAccess, isSaving: () => saving };
+  return { render, token, requireAccess, fetchRows, commit, expire, watch, isSaving: () => saving };
 }

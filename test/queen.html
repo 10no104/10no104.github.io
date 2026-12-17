@@ -5216,7 +5216,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="../css/king-reservations.css?v=20261217-4" />
+  <link rel="stylesheet" href="../css/king-reservations.css?v=20261217-5" />
 </head>
 <body>
   <section class="staff-auth-gate" id="staffAuthGate" aria-label="Staff sign in">
@@ -5295,9 +5295,6 @@
           </div>
 
           <form class="booking-form" id="quickAddForm">
-            <input name="action" type="hidden" value="create" />
-            <input name="status" type="hidden" value="active" />
-            <input name="sheetName" type="hidden" value="Downtown Reservation" />
             <div class="field-grid" id="quickAddFields"></div>
             <div class="form-actions">
               <button class="pill-btn primary" type="submit">Add Reservation</button>
@@ -5527,7 +5524,6 @@
     </nav>
   </div>
 
-  <iframe name="adminMutationFrame" hidden></iframe>
 
   <div class="sheet-backdrop" id="pickerSheet" aria-hidden="true">
     <div class="picker-sheet" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
@@ -5561,7 +5557,7 @@
       </div>
       <div class="table-selection-summary" id="tableSelectionSummary">No tables selected</div>
       <div class="table-option-grid" id="tableOptionGrid"></div>
-      <p class="table-option-empty" id="tableOptionEmpty" hidden>No table options found in the Table sheet.</p>
+      <p class="table-option-empty" id="tableOptionEmpty" hidden>No table options available.</p>
       <div class="table-modal-actions">
         <button class="pill-btn table-clear-btn" id="clearTableAssignment" type="button">Reset Tables</button>
         <button class="pill-btn" id="cancelTableAssignment" type="button">Close</button>
@@ -5658,16 +5654,11 @@
 
   <script src="./qr-numbers.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
-  <script src="../js/reservation-ui.js?v=20261217-4"></script>
-  <script src="../js/queen-reservations.js?v=20261217-4"></script>
+  <script src="../js/reservation-api.js?v=20261217-5"></script>
+  <script src="../js/reservation-ui.js?v=20261217-5"></script>
+  <script src="../js/queen-reservations.js?v=20261217-5"></script>
   <script>
-    const ADMIN_SHEET_CONFIG = {
-      sheetId: "1xa9OZbctYnlbaAL8lKIgmefM5hvSw0Plk01lxp5G2fc",
-      sheetName: "Downtown Reservation",
-      branchLabel: "Downtown",
-      tableSheetName: "Table",
-      tableOptionColumnIndex: 0
-    };
+    const branchLabel = "Downtown";
 
     const SUPABASE_CONFIG = {
       url: "https://pzhzdjsjfdzbzkhnaxmc.supabase.co",
@@ -5703,14 +5694,11 @@
       second: { x: 70.2, y: 3.5, w: 27.6, h: 42 },
       patio: { x: 70.2, y: 54.5, w: 27.6, h: 42 }
     };
-    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbypjPa3Zi1CPnL60WU4B4AQtbO2d74YmAqO9N_mzZCp4Cu2ItlOTdGxrrGzw1mlICLcqg/exec";
     const RESERVATION_REFRESH_MS = 5000;
     const DINING_REALTIME_DEBOUNCE_MS = 350;
     const DINING_SAFETY_REFRESH_MS = 5 * 60 * 1000;
     const ORDER_ALARM_REPEAT_MS = 2200;
     const DEFAULT_DOCUMENT_TITLE = document.title;
-    const AUTO_REMOVE_AFTER_MS = 60 * 60 * 1000;
-    const AUTO_REMOVE_MUTATION_SPACING_MS = 200;
     let orderAlarmAudioContext = null;
     let orderAlarmIntervalHandle = null;
     let staffSupabaseClient = null;
@@ -5747,7 +5735,7 @@
           Authorization: `Bearer ${session.access_token}`,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({ p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase() })
+        body: JSON.stringify({ p_branch: branchLabel.toLowerCase() })
       });
       return response.ok && (await response.json()) === true;
     }
@@ -5826,6 +5814,7 @@
       );
       await refreshBusinessDay();
       await bootstrapAdmin();
+      queenReservations.watch(getStaffSupabaseClient());
       await startDiningRealtime();
       startDiningSafetyRefresh();
     }
@@ -5866,7 +5855,7 @@
       calendarCursor: null,
       knownReservationKeys: new Set(),
       knownReservationSnapshots: new Map(),
-      suppressNewAlertUntil: 0,
+      reservationsLoaded: false,
       reservationRefreshHandle: null,
       diningSafetyRefreshHandle: null,
       diningRealtimeClient: null,
@@ -5884,8 +5873,6 @@
       diningRefreshInFlight: false,
       diningRefreshPending: false,
       diningRefreshPendingManual: false,
-      autoRemovingReservationIds: new Set(),
-      confirmingAlertIds: new Set(),
       feedbackQueue: [],
       feedbackTransitionLocked: false,
       tableOptions: [],
@@ -5971,30 +5958,6 @@
         .replaceAll(">", "&gt;")
         .replaceAll('"', "&quot;")
         .replaceAll("'", "&#39;");
-    }
-
-    function parseGvizText(text = "") {
-      return JSON.parse(
-        text.replace("/*O_o*/", "").replace("google.visualization.Query.setResponse(", "").slice(0, -2)
-      );
-    }
-
-    function getCellText(cell) {
-      if (!cell) return "";
-      if (typeof cell.f === "string" && cell.f.trim()) return cell.f.trim();
-      const value = cell.v;
-      if (value instanceof Date) return formatInputDate(value);
-      if (value && typeof value === "object" && typeof value.getMonth === "function") {
-        return formatInputDate(new Date(value));
-      }
-      return (value ?? "").toString().trim();
-    }
-
-    function normalizeReservation(cells, index) {
-      const { branchLabel, sheetName } = ADMIN_SHEET_CONFIG;
-      return ReservationUI.normalizeReservation(cells, index, {
-        name: sheetName, label: branchLabel, key: branchLabel.toLowerCase(), smsBranch: branchLabel
-      });
     }
 
     function parseTableAssignments(value = "") {
@@ -7581,7 +7544,7 @@
 
       try {
         await callQueenDiningRpc("reset_dining_qr_session", {
-          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+          p_branch: branchLabel.toLowerCase(),
           p_qr_number: qrNumber
         });
 
@@ -7640,7 +7603,7 @@
     async function refreshBusinessDay() {
       try {
         state.businessDay = await callQueenDiningRpc("get_current_dining_business_day", {
-          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase()
+          p_branch: branchLabel.toLowerCase()
         });
         state.businessDayError = "";
       } catch (error) {
@@ -7661,7 +7624,7 @@
       renderBusinessDayControl();
       try {
         state.businessDay = await callQueenDiningRpc("open_dining_business_day", {
-          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+          p_branch: branchLabel.toLowerCase(),
           p_business_date: null
         });
       } catch (error) {
@@ -7684,7 +7647,7 @@
       renderBusinessDayControl();
       try {
         await callQueenDiningRpc("close_dining_business_day", {
-          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+          p_branch: branchLabel.toLowerCase(),
           p_business_day_id: Number(state.businessDay.id)
         });
         state.businessDay = null;
@@ -8174,7 +8137,7 @@
       renderTableOrderHistoryModal();
       try {
         const audit = await callQueenDiningRpc("get_dining_party_audit", {
-          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+          p_branch: branchLabel.toLowerCase(),
           p_party_id: numericPartyId
         });
         if (state.tableOrderHistoryPartyId === numericPartyId) state.tableOrderAudit = audit;
@@ -8198,7 +8161,7 @@
       renderTableOrderHistoryModal();
       try {
         const rows = await callQueenDiningRpc("get_dining_staff_menu", {
-          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase()
+          p_branch: branchLabel.toLowerCase()
         });
         state.staffMenuItems = (Array.isArray(rows) ? rows : []).map((item) => ({
           ...item,
@@ -8231,7 +8194,7 @@
       renderTableOrderHistoryModal();
       try {
         const result = await callQueenDiningRpc("submit_dining_staff_order", {
-          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+          p_branch: branchLabel.toLowerCase(),
           p_party_id: partyId,
           p_table_code: tableCode,
           p_note: state.staffManualNote,
@@ -8268,7 +8231,7 @@
       renderTableOrderHistoryModal();
       try {
         const result = await callQueenDiningRpc("adjust_dining_order_item", {
-          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+          p_branch: branchLabel.toLowerCase(),
           p_order_item_id: itemId,
           p_new_quantity: quantity,
           p_reason: normalizedReason,
@@ -8333,7 +8296,7 @@
       renderTableOrderHistoryModal();
       try {
         const balance = await callQueenDiningRpc("get_dining_party_balance", {
-          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+          p_branch: branchLabel.toLowerCase(),
           p_party_id: numericPartyId
         });
         if (state.tableOrderHistoryPartyId === numericPartyId) {
@@ -8360,7 +8323,7 @@
         .filter((allocation) => Number.isFinite(allocation.orderItemId) && allocation.amount > 0);
       if (!normalizedAllocations.length) throw new Error("Enter at least one payment amount");
       return callQueenDiningRpc("record_dining_payment", {
-        p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+        p_branch: branchLabel.toLowerCase(),
         p_party_id: Number(partyId),
         p_payer_guest_id: payerGuestId || null,
         p_payment_method: "cashier",
@@ -8441,7 +8404,7 @@
           throw new Error("BUSINESS_DAY_NOT_OPEN");
         }
         await callQueenDiningRpc("configure_dining_party_qrs", {
-          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+          p_branch: branchLabel.toLowerCase(),
           p_table_codes: tableCodes,
           p_qr_numbers: qrNumbers,
           p_party_id: null
@@ -8473,7 +8436,7 @@
       let succeeded = false;
       try {
         const basePayload = {
-          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+          p_branch: branchLabel.toLowerCase(),
           p_party_id: numericPartyId
         };
         try {
@@ -8560,7 +8523,7 @@
       state.partyActionError = "";
       try {
         const bill = await callQueenDiningRpc("mark_dining_guest_paid", {
-          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+          p_branch: branchLabel.toLowerCase(),
           p_display_code: normalizedCode
         });
         await refreshPartyOperationData();
@@ -8696,7 +8659,7 @@
       if (result) result.innerHTML = '<div class="table-option-empty">Loading Guest bill…</div>';
       try {
         const bill = await callQueenDiningRpc("lookup_dining_guest_bill", {
-          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+          p_branch: branchLabel.toLowerCase(),
           p_guest_id: null,
           p_display_code: normalizedCode
         });
@@ -8716,18 +8679,14 @@
       ));
     }
 
-    function getUnconfirmedNewReservations() {
+    function getPendingReservations() {
       return state.reservations.filter((reservation) => {
-        const isNewAlert = reservation.alertType === "new"
-          || (!reservation.alertType && reservation.status === "pending");
-        return isPendingAlert(reservation)
-          && isNewAlert
-          && !state.confirmingAlertIds.has(getAlertQueueKey(reservation));
+        return isPendingAlert(reservation);
       });
     }
 
     function hasAudibleOperationsAlerts() {
-      return getUnconfirmedDiningRequests().length > 0 || getUnconfirmedNewReservations().length > 0;
+      return getUnconfirmedDiningRequests().length > 0 || getPendingReservations().length > 0;
     }
 
     function playOrderAlarmPattern() {
@@ -8818,7 +8777,7 @@
 
     function syncUnconfirmedRequestAlert() {
       const pendingRequests = getUnconfirmedDiningRequests();
-      const pendingReservations = getUnconfirmedNewReservations();
+      const pendingReservations = getPendingReservations();
       const pendingRequestCount = pendingRequests.length;
       const pendingReservationCount = pendingReservations.length;
       const pendingCount = pendingRequestCount + pendingReservationCount;
@@ -8849,7 +8808,7 @@
       const fullscreenLabelParts = [];
       if (pendingOrders) fullscreenLabelParts.push(`NEW ORDER ×${pendingOrders}`);
       if (pendingCalls) fullscreenLabelParts.push(`NEW CALL ×${pendingCalls}`);
-      if (pendingReservationCount) fullscreenLabelParts.push(`NEW RESERVATION ×${pendingReservationCount}`);
+      if (pendingReservationCount) fullscreenLabelParts.push(`RESERVATION ALERT ×${pendingReservationCount}`);
       const hasReservationAlert = pendingReservationCount > 0;
 
       document.body.classList.toggle("has-unconfirmed-requests", pendingCount > 0);
@@ -9268,7 +9227,7 @@
     async function fetchDiningRequests({ ids = [], limit = 1000 } = {}) {
       const requestIds = [...new Set(ids.map(Number).filter(Number.isFinite))];
       const rows = await callQueenDiningRpc("get_dining_admin_requests", {
-        p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+        p_branch: branchLabel.toLowerCase(),
         p_request_ids: requestIds.length ? requestIds : null,
         p_index_only: false,
         p_limit: Math.max(requestIds.length, limit)
@@ -9279,7 +9238,7 @@
     async function fetchQrSessions({ ids = [] } = {}) {
       const sessionIds = [...new Set(ids.map(Number).filter(Number.isFinite))];
       const rows = await callQueenDiningRpc("get_dining_admin_qr_sessions", {
-        p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+        p_branch: branchLabel.toLowerCase(),
         p_session_ids: sessionIds.length ? sessionIds : null,
         p_limit: Math.max(200, sessionIds.length)
       });
@@ -9292,7 +9251,7 @@
       const layoutZones = [...new Set(zones.map((zone) => String(zone || "").trim()).filter(Boolean))];
       const endpoint = new URL(`${url}/rest/v1/${DINING_TABLE_LAYOUTS_TABLE}`);
       endpoint.searchParams.set("select", "id,branch,zone,canvas_width,canvas_height,items,revision,updated_at");
-      endpoint.searchParams.set("branch", `eq.${ADMIN_SHEET_CONFIG.branchLabel.toLowerCase()}`);
+      endpoint.searchParams.set("branch", `eq.${branchLabel.toLowerCase()}`);
       if (layoutZones.length) endpoint.searchParams.set("zone", `in.(${layoutZones.join(",")})`);
       endpoint.searchParams.set("order", "zone.asc");
       const response = await fetch(endpoint.toString(), {
@@ -9305,7 +9264,7 @@
     }
 
     async function fetchDiningAdminSnapshot() {
-      const payloadArgs = { p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase() };
+      const payloadArgs = { p_branch: branchLabel.toLowerCase() };
       const [payload, partyQrs] = await Promise.all([
         callQueenDiningRpc("get_dining_admin_snapshot", payloadArgs),
         callQueenDiningRpc("get_active_dining_party_qrs", payloadArgs)
@@ -9317,7 +9276,7 @@
 
     async function fetchDiningRequestIndex() {
       const rows = await callQueenDiningRpc("get_dining_admin_requests", {
-        p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+        p_branch: branchLabel.toLowerCase(),
         p_request_ids: null,
         p_index_only: true,
         p_limit: 1000
@@ -9551,7 +9510,7 @@
 
     function handleDiningRealtimeChange(message = {}) {
       const change = message.payload || message;
-      const branch = ADMIN_SHEET_CONFIG.branchLabel.toLowerCase();
+      const branch = branchLabel.toLowerCase();
       if (String(change.branch || "").toLowerCase() !== branch) return;
       const entity = String(change.entity || "");
       const operation = String(change.operation || "UPDATE").toUpperCase();
@@ -9608,7 +9567,7 @@
       }
 
       try {
-        const branch = ADMIN_SHEET_CONFIG.branchLabel.toLowerCase();
+        const branch = branchLabel.toLowerCase();
         const session = await requireStaffSession();
         state.diningRealtimeClient = getStaffSupabaseClient();
         await state.diningRealtimeClient.realtime.setAuth(session.access_token);
@@ -9674,7 +9633,7 @@
 
       try {
         await callQueenDiningRpc("update_dining_request_status", {
-          p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
+          p_branch: branchLabel.toLowerCase(),
           p_request_id: numericId,
           p_status: nextStatus
         });
@@ -9762,35 +9721,12 @@
       return formatInputDate(serviceDate);
     }
 
-    function getReservationDateTime(item) {
-      const date = toSafeDate(item?.date);
-      const minutes = parseTimeForSort(item?.time);
-      if (!date || minutes === Number.MAX_SAFE_INTEGER) return null;
-      const withTime = new Date(date);
-      withTime.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
-      return withTime;
-    }
-
-    function getReservationKey(item) {
-      return [
-        item.sheetName || ADMIN_SHEET_CONFIG.sheetName,
-        item.rowNumber || "",
-        item.timestamp || "",
-        item.date || "",
-        item.time || "",
-        item.name || ""
-      ].join("::");
-    }
-
     function getReservationIdentity(item) {
-      return [
-        item.sheetName || ADMIN_SHEET_CONFIG.sheetName,
-        item.rowNumber || ""
-      ].join("::");
+      return item.id;
     }
 
     function getAlertQueueKey(item) {
-      return getReservationIdentity(item);
+      return item.id;
     }
 
     function isPendingAlert(item) {
@@ -9821,13 +9757,6 @@
       };
     }
 
-    function shouldAutoRemoveReservation(item, now = new Date()) {
-      if (!item || item.status === "removed") return false;
-      const reservationDateTime = getReservationDateTime(item);
-      if (!reservationDateTime) return false;
-      return now.getTime() - reservationDateTime.getTime() >= AUTO_REMOVE_AFTER_MS;
-    }
-
     function getReservationSnapshot(item) {
       return JSON.stringify({
         date: item.date || "",
@@ -9846,7 +9775,7 @@
       return new Set(
         reservations
           .filter((item) => item.status !== "removed")
-          .map((item) => getReservationKey(item))
+          .map((item) => item.id)
       );
     }
 
@@ -9866,9 +9795,10 @@
     }
 
     function syncReservations(reservations, { detectNew = false } = {}) {
-      const shouldDetectNew = detectNew && Date.now() >= state.suppressNewAlertUntil;
+      const shouldDetectNew = detectNew && state.reservationsLoaded;
+      state.reservationsLoaded = true;
       const newReservations = shouldDetectNew
-        ? reservations.filter((item) => item.status !== "removed" && item.alertStatus !== "pending" && !state.knownReservationKeys.has(getReservationKey(item)))
+        ? reservations.filter((item) => item.status !== "removed" && item.alertStatus !== "pending" && !state.knownReservationKeys.has(item.id))
         : [];
       const canceledReservations = shouldDetectNew
         ? reservations.filter((item) => {
@@ -9920,7 +9850,6 @@
       const pendingByKey = new Map(
         reservations
           .filter((item) => isPendingAlert(item))
-          .filter((item) => !state.confirmingAlertIds.has(getAlertQueueKey(item)))
           .map((item) => [getAlertQueueKey(item), item])
       );
       const nextQueue = [];
@@ -9948,42 +9877,7 @@
 
       state.feedbackQueue = nextQueue;
       renderFeedbackQueue();
-    }
-
-    async function fetchReservations() {
-      const { sheetId, sheetName } = ADMIN_SHEET_CONFIG;
-      const url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?sheet=${encodeURIComponent(sheetName)}&headers=1&range=A:L&tqx=out:json`;
-      const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(15000) });
-      if (!response.ok) throw new Error("Failed to fetch reservation sheet");
-      const data = parseGvizText(await response.text());
-      if (!Array.isArray(data.table?.rows)) throw new Error("Invalid reservation data");
-      return data.table.rows
-        .map((row) => row.c || [])
-        .map((cells, index) => normalizeReservation(cells, index))
-        .filter((item) => item.timestamp || item.date || item.name)
-        .sort((a, b) => {
-          const dateA = toSafeDate(a.date);
-          const dateB = toSafeDate(b.date);
-          const timeA = parseTimeForSort(a.time);
-          const timeB = parseTimeForSort(b.time);
-          if (dateA && dateB && dateA.getTime() !== dateB.getTime()) {
-            return dateA - dateB;
-          }
-          return timeA - timeB;
-        });
-    }
-
-    async function fetchTableOptions() {
-      const { sheetId, tableSheetName, tableOptionColumnIndex } = ADMIN_SHEET_CONFIG;
-      const url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?sheet=${encodeURIComponent(tableSheetName)}&tqx=out:json`;
-      const response = await fetch(url);
-      if (!response.ok) throw new Error("Failed to fetch table options");
-      const data = parseGvizText(await response.text());
-      const rows = (data.table?.rows || []).map((row) => row.c || []);
-      return rows
-        .slice(1)
-        .map((cells) => getCellText(cells[tableOptionColumnIndex]))
-        .filter(Boolean);
+      syncUnconfirmedRequestAlert();
     }
 
     function formatDateLabel(value = "") {
@@ -10020,7 +9914,7 @@
     }
 
     function buildReservationSmsMessage(item = {}) {
-      const branch = ADMIN_SHEET_CONFIG.branchLabel || "EHWA";
+      const branch = branchLabel || "EHWA";
       const name = String(item.name || "").trim();
       const greeting = name ? `Hi ${name},` : "Hi,";
       const date = item.date ? formatDateLabel(item.date) : "";
@@ -10090,83 +9984,6 @@
       }
 
       reservationList.innerHTML = filtered.map((item) => queenReservations.render(item, buildReservationSmsMessage(item))).join("");
-    }
-
-    function buildMutationForm(fields) {
-      const form = document.createElement("form");
-      form.method = "POST";
-      form.action = APPS_SCRIPT_URL;
-      form.target = "adminMutationFrame";
-      form.style.display = "none";
-
-      const securedFields = {
-        ...fields,
-        ...(String(fields.action || "").toLowerCase() === "create"
-          ? {}
-          : { accessToken: staffSession?.access_token || "" })
-      };
-      Object.entries(securedFields).forEach(([key, value]) => {
-        const input = document.createElement("input");
-        input.type = "hidden";
-        input.name = key;
-        input.value = value;
-        form.appendChild(input);
-      });
-
-      document.body.appendChild(form);
-      form.submit();
-      window.setTimeout(() => form.remove(), 1200);
-    }
-
-    function refreshAfterMutation() {
-      state.suppressNewAlertUntil = Date.now() + 15000;
-      window.setTimeout(async () => {
-        const reservations = await fetchReservations();
-        syncReservations(reservations);
-        syncPendingFeedbackQueue(reservations);
-        autoRemoveExpiredReservations(reservations);
-      }, 900);
-    }
-
-    function autoRemoveExpiredReservations(reservations = []) {
-      if (!queenReservations.token()) return;
-      const now = new Date();
-      const expiredReservations = reservations
-        .filter((item) => shouldAutoRemoveReservation(item, now))
-        .filter((item) => !state.autoRemovingReservationIds.has(getReservationIdentity(item)));
-
-      if (!expiredReservations.length) return;
-
-      state.suppressNewAlertUntil = Date.now() + 15000;
-      expiredReservations.forEach((item, index) => {
-        const identity = getReservationIdentity(item);
-        state.autoRemovingReservationIds.add(identity);
-        window.setTimeout(() => {
-          buildMutationForm({
-            action: "status",
-            sheetName: item.sheetName || ADMIN_SHEET_CONFIG.sheetName,
-            rowNumber: String(item.rowNumber),
-            status: "removed",
-            alertStatus: "confirmed",
-            alertType: ""
-          });
-        }, index * AUTO_REMOVE_MUTATION_SPACING_MS);
-      });
-
-      const refreshDelay = ((expiredReservations.length - 1) * AUTO_REMOVE_MUTATION_SPACING_MS) + 1400;
-      window.setTimeout(async () => {
-        try {
-          const refreshedReservations = await fetchReservations();
-          syncReservations(refreshedReservations);
-          syncPendingFeedbackQueue(refreshedReservations);
-        } catch (error) {
-          console.error("Auto remove refresh failed", error);
-        } finally {
-          expiredReservations.forEach((item) => {
-            state.autoRemovingReservationIds.delete(getReservationIdentity(item));
-          });
-        }
-      }, refreshDelay);
     }
 
     function formatPhoneNumber(value) {
@@ -10556,21 +10373,15 @@
       state.selectedTableAssignments = [];
     }
 
-    function saveTableAssignmentSelection() {
+    async function saveTableAssignmentSelection() {
       if (!queenReservations.requireAccess()) return;
       const reservation = state.activeTableReservation;
       if (!reservation) {
         closeTableAssignmentPicker();
         return;
       }
-      buildMutationForm({
-        action: "update",
-        sheetName: reservation.sheetName || ADMIN_SHEET_CONFIG.sheetName,
-        rowNumber: String(reservation.rowNumber),
-        tableAssignment: state.selectedTableAssignments.join(", ")
-      });
-      closeTableAssignmentPicker();
-      refreshAfterMutation();
+      const tableAssignment = state.selectedTableAssignments.join(", ");
+      if (await queenReservations.commit("tables", reservation, { tableAssignment })) closeTableAssignmentPicker();
     }
 
     function openRemoveConfirm(item) {
@@ -10580,7 +10391,7 @@
         <div class="booking-summary">
           <div class="booking-summary-head">
             <strong>Reservation Details</strong>
-            <span>${ADMIN_SHEET_CONFIG.branchLabel}</span>
+            <span>${branchLabel}</span>
           </div>
           <div class="booking-summary-grid">
             <div class="booking-summary-box">
@@ -10614,26 +10425,18 @@
       removeConfirmModal.setAttribute("aria-hidden", "true");
     }
 
-    function submitReservationRemoval() {
+    async function submitReservationRemoval() {
       const reservation = state.pendingRemoveReservation;
       if (!reservation) {
         closeRemoveConfirm();
         return;
       }
-      buildMutationForm({
-        action: "status",
-        sheetName: reservation.sheetName || ADMIN_SHEET_CONFIG.sheetName,
-        rowNumber: String(reservation.rowNumber),
-        status: "removed",
-        alertStatus: "confirmed",
-        alertType: ""
-      });
+      if (!await queenReservations.commit("remove", reservation)) return;
       closeRemoveConfirm();
       openFeedback("Reservation Removed", "This booking has been moved out of the active list.", {
         ...reservation,
         status: "removed"
       });
-      refreshAfterMutation();
     }
 
     function renderFeedbackDetails(data) {
@@ -10648,7 +10451,7 @@
         <div class="booking-summary">
           <div class="booking-summary-head">
             <strong>Reservation Details</strong>
-            <span>${ADMIN_SHEET_CONFIG.branchLabel}</span>
+            <span>${branchLabel}</span>
           </div>
           <div class="booking-summary-grid">
             <div class="booking-summary-box">
@@ -10677,13 +10480,15 @@
             </div>
           </div>
           <div class="booking-summary-note">${ReservationUI.escapeHtml((data.notes || "").trim() || "No notes.")}</div>
+          ${ReservationUI.changeSummary(data)}
+          ${data.alertStatus === "pending" ? ReservationUI.messageLink(data) : ""}
         </div>
       `;
     }
 
     function getFeedbackMeta(details = null) {
       if (!details) return "";
-      const parts = [details.branch || ADMIN_SHEET_CONFIG.branchLabel, details.time || "", details.name || ""].filter(Boolean);
+      const parts = [details.branch || branchLabel, details.time || "", details.name || ""].filter(Boolean);
       return parts.join(" / ");
     }
 
@@ -10754,29 +10559,12 @@
       renderFeedbackQueue();
     }
 
-    function closeFeedback() {
+    async function closeFeedback() {
       if (state.feedbackTransitionLocked || !state.feedbackQueue.length) return;
       const current = state.feedbackQueue[0];
       if (current?.requiresConfirmation && current?.details) {
-        const alertKey = current.key || getAlertQueueKey(current.details);
-        const confirmedStatus = shouldAutoRemoveReservation(current.details)
-          ? "removed"
-          : (current.details.status === "pending" ? "active" : current.details.status);
-        state.confirmingAlertIds.add(alertKey);
-        buildMutationForm({
-          action: "alertStatus",
-          sheetName: current.details.sheetName || ADMIN_SHEET_CONFIG.sheetName,
-          rowNumber: String(current.details.rowNumber),
-          status: confirmedStatus,
-          alertStatus: "confirmed",
-          alertType: ""
-        });
-        refreshAfterMutation();
-        syncUnconfirmedRequestAlert();
-        window.setTimeout(() => {
-          state.confirmingAlertIds.delete(alertKey);
-          syncUnconfirmedRequestAlert();
-        }, 2500);
+        await queenReservations.commit("confirm", current.details);
+        return;
       }
       state.feedbackTransitionLocked = true;
       state.feedbackQueue.shift();
@@ -10791,7 +10579,7 @@
     }
 
     function bindFormSubmission(form, extraFields = {}) {
-      form.addEventListener("submit", (event) => {
+      form.addEventListener("submit", async (event) => {
         event.preventDefault();
         const payload = {
           ...serializeReservationForm(form),
@@ -10799,10 +10587,7 @@
         };
         payload.date = getEffectiveReservationDate(payload.date, payload.time);
         const feedbackPayload = { ...payload };
-        payload.alertStatus = "confirmed";
-        payload.alertType = "";
-        if (payload.status !== "removed") payload.status = "active";
-        buildMutationForm(payload);
+        if (!await queenReservations.commit("create", null, payload)) return;
         form.reset();
         quickFormFields.dateInput.value = formatInputDate(new Date());
         quickFormFields.timeInput.value = "6:00 PM";
@@ -10817,17 +10602,12 @@
         quickFormFields.renderDateGrid();
         quickFormFields.renderSummary();
         openFeedback("New Reservation", "", feedbackPayload);
-        refreshAfterMutation();
       });
     }
 
     function bootstrapAdmin() {
       return Promise.all([
-        fetchReservations(),
-        fetchTableOptions().catch((error) => {
-          console.error("Table options load failed", error);
-          return [];
-        }),
+        queenReservations.fetchRows().catch(() => []),
         fetchDiningRequests().catch((error) => {
           console.error("Dining request load failed", error);
           state.requestLoadError = true;
@@ -10851,8 +10631,7 @@
           return normalizeDiningPartySnapshot();
         })
       ])
-        .then(([reservations, tableOptions, diningRequests, qrSessions, tableLayouts, partySnapshot]) => {
-          state.tableOptions = tableOptions;
+        .then(([reservations, diningRequests, qrSessions, tableLayouts, partySnapshot]) => {
           state.diningRequests = diningRequests;
           state.qrSessions = qrSessions;
           state.tableLayouts = new Map(tableLayouts.map((layout) => [layout.zone, layout]));
@@ -10862,7 +10641,7 @@
           if (!state.requestLoadError) state.requestsLoadedAt = new Date().toISOString();
           syncReservations(reservations);
           syncPendingFeedbackQueue(reservations);
-          autoRemoveExpiredReservations(reservations);
+          void queenReservations.expire();
           renderDiningRequests();
           const requestedGuestCode = String(
             new URLSearchParams(window.location.search).get("guest") || ""
@@ -10882,15 +10661,18 @@
     }
 
     async function performAutoRefresh() {
-      if (document.hidden || queenReservations.isSaving()) return;
+      if (document.hidden || !queenReservations.token() || queenReservations.isSaving()) return;
       try {
-        const reservations = await fetchReservations();
-        if (queenReservations.isSaving()) return;
+        const reservations = await queenReservations.fetchRows();
+        if (queenReservations.isSaving() || !queenReservations.token()) return;
         syncReservations(reservations, { detectNew: true });
         syncPendingFeedbackQueue(reservations);
-        autoRemoveExpiredReservations(reservations);
+        void queenReservations.expire();
       } catch (error) {
-        console.error("Reservation auto refresh failed", error);
+        if (!state.reservations.length) {
+          document.getElementById("reservationList").innerHTML = '<div class="empty-state">예약을 불러올 수 없습니다. 로그인과 연결을 확인해 주세요.</div>';
+        }
+        console.error("Auto refresh failed", error);
       }
     }
 
@@ -10953,9 +10735,17 @@
     });
 
     const queenReservations = bindQueenReservations({
-      state, scriptUrl: APPS_SCRIPT_URL,
+      state, branch: branchLabel.toLowerCase(), refresh: performAutoRefresh,
       staffToken: () => staffSession?.access_token,
-      fetchRows: fetchReservations,
+      reset() {
+        state.feedbackQueue = [];
+        syncReservations([]);
+        syncPendingFeedbackQueue([]);
+        state.reservationsLoaded = false;
+        document.getElementById("reservationEditor").close();
+        closeTableAssignmentPicker();
+        closeRemoveConfirm();
+      },
       sync(rows) {
         syncReservations(rows);
         syncPendingFeedbackQueue(rows);
@@ -11268,7 +11058,7 @@
       }, 80);
     };
     const openCurrentAlertDestination = () => {
-      if (getUnconfirmedNewReservations().length) {
+      if (getPendingReservations().length) {
         openReservationQueue();
         return;
       }
@@ -11280,7 +11070,7 @@
       getUnconfirmedDiningRequests().forEach((request) => {
         state.dismissedFullscreenRequestIds.add(request.id);
       });
-      getUnconfirmedNewReservations().forEach((reservation) => {
+      getPendingReservations().forEach((reservation) => {
         state.dismissedFullscreenReservationKeys.add(getAlertQueueKey(reservation));
       });
       syncUnconfirmedRequestAlert();

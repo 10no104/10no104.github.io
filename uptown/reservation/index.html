@@ -619,12 +619,7 @@
     </div>
 
     <section class="booking-card">
-      <form class="booking-form" id="reservationForm" method="POST" action="https://script.google.com/macros/s/AKfycbypjPa3Zi1CPnL60WU4B4AQtbO2d74YmAqO9N_mzZCp4Cu2ItlOTdGxrrGzw1mlICLcqg/exec" target="reservationSubmitFrame">
-        <input name="action" type="hidden" value="create" />
-        <input name="status" type="hidden" value="pending" />
-        <input name="alertStatus" type="hidden" value="pending" />
-        <input name="alertType" type="hidden" value="new" />
-        <input name="sheetName" type="hidden" value="Uptown Reservation" />
+      <form class="booking-form" id="reservationForm" method="post">
         <div class="field-grid">
           <div class="field full">
             <label for="date">Date</label>
@@ -647,7 +642,7 @@
 
           <div class="field">
             <label for="name">Name</label>
-            <input id="name" name="name" type="text" placeholder="Your name" enterkeyhint="next" required />
+            <input id="name" name="name" maxlength="120" type="text" placeholder="Your name" enterkeyhint="next" required />
           </div>
 
           <div class="field">
@@ -657,16 +652,17 @@
 
           <div class="field full">
             <label for="notes">Notes</label>
-            <textarea id="notes" name="notes" enterkeyhint="done" placeholder="Add any request or occasion."></textarea>
+            <textarea id="notes" name="notes" maxlength="2000" enterkeyhint="done" placeholder="Add any request or occasion."></textarea>
           </div>
         </div>
 
+        <p id="reservationError" role="alert" hidden></p>
         <button class="submit-btn" type="submit">Request Reservation</button>
       </form>
     </section>
   </div>
 
-  <iframe name="reservationSubmitFrame" hidden></iframe>
+  <script src="../../js/reservation-api.js?v=20261217-5"></script>
 
   <div class="modal-backdrop" id="reservationModal" aria-hidden="true">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="reservationModalTitle">
@@ -904,14 +900,14 @@
               </div>
               <div class="booking-summary-box">
                 <span>Name</span>
-                <strong>${reservation.name}</strong>
+                <strong>${ReservationAPI.escapeHtml(reservation.name)}</strong>
               </div>
               <div class="booking-summary-box">
                 <span>Phone</span>
-                <strong>${reservation.phone}</strong>
+                <strong>${ReservationAPI.escapeHtml(reservation.phone)}</strong>
               </div>
             </div>
-            <div class="booking-summary-note">${reservation.notes}</div>
+            <div class="booking-summary-note">${ReservationAPI.escapeHtml(reservation.notes)}</div>
           </div>
         `;
       };
@@ -1063,26 +1059,34 @@
         });
       });
 
-      form.addEventListener("submit", (event) => {
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (submitButton.disabled) return;
         if (!isValidCanadianPhone(phoneInput.value)) {
-          event.preventDefault();
           phoneInput.setCustomValidity("Please enter a valid Canadian phone number.");
           phoneInput.reportValidity();
           phoneInput.focus();
           return;
         }
-
-        phoneInput.setCustomValidity("");
-        dateInput.value = getEffectiveReservationDate(dateInput.value, timeInput.value);
-        submittedReservation = getReservationSnapshot();
+        const errorBox = document.getElementById("reservationError");
+        errorBox.hidden = true;
+        const booking = getReservationSnapshot();
+        const data = { ...booking, branch: branchLabel.toLowerCase(), name: nameInput.value.trim(), notes: notesInput.value.trim() };
         submitButton.disabled = true;
-        window.setTimeout(() => {
+        submitButton.textContent = "Sending…";
+        try {
+          const result = await ReservationAPI.guest("create", booking.phone, data);
+          if (!result?.saved) throw new Error("Save failed");
+          submittedReservation = booking;
           openModal();
           resetReservationForm();
-        }, 250);
-        window.setTimeout(() => {
+        } catch (error) {
+          errorBox.textContent = window.ReservationAPI ? ReservationAPI.guestError(error) : "Please reload this page and try again.";
+          errorBox.hidden = false;
+        } finally {
           submitButton.disabled = false;
-        }, 1200);
+          submitButton.textContent = "Request Reservation";
+        }
       });
 
       modalClose.addEventListener("click", closeModal);
