@@ -881,331 +881,6 @@
       padding: 14px 18px 18px;
     }
 
-    .reservation-card {
-      min-width: 0;
-      width: 100%;
-      max-width: 100%;
-      padding: 12px;
-      border-radius: 18px;
-      background:
-        linear-gradient(180deg, rgba(255, 249, 240, 0.96), rgba(246, 236, 223, 0.94));
-      border: 1px solid rgba(177, 132, 78, 0.14);
-      box-shadow: 0 10px 22px rgba(0, 0, 0, 0.13);
-    }
-
-    .reservation-card.is-removed {
-      opacity: 0.92;
-      background:
-        linear-gradient(180deg, rgba(245, 239, 232, 0.96), rgba(236, 229, 220, 0.94));
-    }
-
-    .reservation-top {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 8px;
-    }
-
-    .reservation-top h4 {
-      margin: 0 0 4px;
-      font-size: 1.14rem;
-      letter-spacing: -0.03em;
-    }
-
-    .reservation-top p {
-      margin: 0;
-      color: #7b6756;
-      font-size: 0.74rem;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-    }
-
-    .reservation-focus {
-      display: grid;
-      gap: 6px;
-      margin-bottom: 9px;
-    }
-
-    .reservation-pill-row {
-      display: flex;
-      flex-wrap: nowrap;
-      gap: 8px;
-      align-items: center;
-      min-width: 0;
-    }
-
-    .reservation-time-pill {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 38px;
-      padding: 0 14px;
-      border-radius: 999px;
-      background: linear-gradient(135deg, #5d1624, #a86b13);
-      color: #fff7ed;
-      font-size: 1.08rem;
-      font-weight: 800;
-      letter-spacing: 0.02em;
-      width: fit-content;
-      box-shadow: 0 10px 18px rgba(87, 31, 18, 0.18);
-      white-space: nowrap;
-    }
-
-    .reservation-guests-pill {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 38px;
-      padding: 0 15px;
-      border-radius: 999px;
-      background: linear-gradient(135deg, rgba(215, 162, 54, 0.92), rgba(244, 212, 136, 0.96));
-      border: 1px solid rgba(167, 108, 14, 0.18);
-      color: #4c2600;
-      font-size: 1.04rem;
-      font-weight: 800;
-      letter-spacing: 0.01em;
-      width: fit-content;
-      white-space: nowrap;
-    }
-
-    .reservation-info-grid {
-      display: grid;
-      grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
-      gap: 8px;
-      margin-top: 2px;
-    }
-
-    .reservation-info-box {
-      min-width: 0;
-      padding: 10px 12px;
-      border-radius: 15px;
-      background: linear-gradient(135deg, rgba(123, 31, 47, 0.08), rgba(255, 244, 224, 0.98));
-      border: 1px solid rgba(123, 31, 47, 0.18);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
-      color: #20150f;
-    }
-
-    .reservation-phone-box {
-      background: rgba(255, 255, 255, 0.82);
-      border-color: rgba(113, 88, 60, 0.13);
-    }
-
-    .reservation-guest-name {
-      display: block;
-      min-width: 0;
-      margin-top: 4px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      font-size: 1.32rem;
-      line-height: 1.08;
-      letter-spacing: -0.03em;
-      color: #20150f;
-    }
-
-    .reservation-label {
-      display: block;
-      color: #8b7561;
-      font-size: 0.68rem;
-      font-weight: 900;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-    }
-
-    .status-badge {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 32px;
-      padding: 0 12px;
-      border-radius: 999px;
-      font-size: 0.8rem;
-      font-weight: 800;
-      white-space: nowrap;
-    }
-
-    .status-badge.active {
-      background: rgba(47, 135, 87, 0.14);
-      color: #236240;
-    }
-
-    .status-badge.large {
-      background: rgba(212, 175, 55, 0.18);
-      color: #7a5a07;
-    }
-
-    .status-badge.removed {
-      background: rgba(92, 78, 68, 0.14);
-      color: #58473d;
-    }
-
-    .status-badge.table {
-      background: linear-gradient(135deg, rgba(123, 31, 47, 0.16), rgba(212, 175, 55, 0.22));
-      color: #5f2330;
-      white-space: normal;
-      text-align: center;
-      max-width: 170px;
-      line-height: 1.2;
-      padding: 8px 12px;
-    }
-
-    .reservation-meta {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-bottom: 10px;
-    }
-
-    .meta-box {
-      padding: 13px 14px;
-      border-radius: 16px;
-      background: rgba(255, 255, 255, 0.84);
-      border: 1px solid rgba(113, 88, 60, 0.12);
-    }
-
-    .meta-box span,
-    .meta-box strong { display: block; }
-
-    .meta-box span {
-      margin-bottom: 4px;
-      color: #8b7561;
-      font-size: 0.72rem;
-      font-weight: 800;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-    }
-
-    .meta-box strong {
-      font-size: 1rem;
-      color: #241812;
-      letter-spacing: -0.02em;
-    }
-
-    .phone-box .phone-number {
-      min-width: 0;
-      margin-bottom: 0;
-      overflow-wrap: anywhere;
-    }
-
-    .phone-line {
-      display: flex;
-      align-items: center;
-      justify-content: flex-start;
-      gap: 7px;
-      flex-wrap: wrap;
-      min-width: 0;
-      margin-top: 4px;
-    }
-
-    .phone-actions {
-      display: flex;
-      flex: 0 0 auto;
-      gap: 6px;
-      flex-wrap: nowrap;
-    }
-
-    .phone-actions a {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 28px;
-      padding: 0 10px;
-      border-radius: 999px;
-      background: rgba(123, 31, 47, 0.08);
-      border: 1px solid rgba(123, 31, 47, 0.16);
-      color: #561b28;
-      font-size: 0.72rem;
-      font-weight: 900;
-      text-decoration: none;
-    }
-
-    .meta-box.guests-box {
-      background: linear-gradient(135deg, rgba(123, 31, 47, 0.1), rgba(255, 245, 229, 0.98));
-      border: 1px solid rgba(123, 31, 47, 0.18);
-      box-shadow: 0 10px 18px rgba(123, 31, 47, 0.06);
-    }
-
-    .meta-box.guests-box strong {
-      font-size: 1.18rem;
-      color: #561b28;
-    }
-
-    .reservation-notes {
-      margin-top: 8px;
-      padding: 8px 10px;
-      border-radius: 13px;
-      background: rgba(255, 251, 245, 0.78);
-      border: 1px solid rgba(113, 88, 60, 0.12);
-      color: #42352c;
-      line-height: 1.35;
-      font-size: 0.82rem;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .reservation-actions {
-      display: grid;
-      grid-template-columns: 1.12fr 0.9fr 1fr;
-      gap: 6px;
-      margin-top: 9px;
-      width: 100%;
-      max-width: 100%;
-    }
-
-    .action-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      min-width: 0;
-      width: 100%;
-      min-height: 36px;
-      padding: 0 8px;
-      border: 0;
-      border-radius: 12px;
-      font: inherit;
-      font-size: 0.86rem;
-      font-weight: 800;
-      cursor: pointer;
-    }
-
-    .action-icon {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex: 0 0 auto;
-      width: 21px;
-      height: 21px;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.45);
-      font-size: 0.84rem;
-      font-weight: 900;
-      line-height: 1;
-    }
-
-    .action-btn.primary {
-      min-height: 39px;
-      background: linear-gradient(135deg, rgba(212, 175, 55, 0.18), rgba(123, 31, 47, 0.12));
-      color: #6b3127;
-      border: 1px solid rgba(123, 31, 47, 0.12);
-    }
-
-    .action-btn.light {
-      background: rgba(255, 255, 255, 0.82);
-      color: #2a1d14;
-      border: 1px solid rgba(113, 88, 60, 0.1);
-    }
-
-    .action-btn.table-btn {
-      min-height: 39px;
-      background: linear-gradient(135deg, var(--wine), #b9871f);
-      color: #fff;
-      border: 0;
-    }
-
     .table-backdrop {
       position: fixed;
       inset: 0;
@@ -1387,35 +1062,6 @@
       box-shadow: 0 28px 54px rgba(18, 12, 9, 0.2);
     }
 
-    #editorModal .modal {
-      background: linear-gradient(180deg, rgba(255, 253, 249, 0.999), rgba(245, 236, 225, 0.996));
-      color: #241812;
-    }
-
-    #editorModal .field label,
-    #editorModal .modal-head h3 {
-      color: #241812;
-    }
-
-    #editorModal input,
-    #editorModal textarea,
-    #editorModal .picker-trigger,
-    #editorModal .date-chip {
-      background: rgba(255, 255, 255, 0.94);
-      border-color: rgba(113, 88, 60, 0.18);
-      box-shadow: 0 6px 14px rgba(24, 16, 12, 0.05);
-    }
-
-    #editorModal .date-chip.is-active,
-    #editorModal .date-chip.more-chip.is-active {
-      box-shadow: 0 12px 22px rgba(17, 11, 8, 0.14);
-    }
-
-    #editorModal .calendar-day,
-    #editorModal .sheet-option {
-      background: rgba(255, 255, 255, 0.92);
-    }
-
     .feedback-backdrop {
       position: fixed;
       inset: 0;
@@ -1557,15 +1203,6 @@
       border-color: transparent;
       background: linear-gradient(135deg, var(--wine), #b9871f);
       box-shadow: 0 16px 28px rgba(123, 31, 47, 0.18);
-    }
-
-    #editorForm .form-actions {
-      position: sticky;
-      bottom: -22px;
-      margin: 0 -22px -22px;
-      padding: 14px 22px 22px;
-      background: linear-gradient(180deg, rgba(247, 239, 228, 0), rgba(247, 239, 228, 0.97) 24%, rgba(247, 239, 228, 1));
-      border-top: 1px solid rgba(109, 86, 59, 0.08);
     }
 
     .modal-head {
@@ -1745,34 +1382,8 @@
         padding: 18px;
       }
 
-      #editorForm {
-        gap: 14px;
-        padding: 14px 0 0;
-      }
-
-      #editorForm .form-actions {
-        bottom: -18px;
-        margin: 0 -18px -18px;
-        padding: 12px 18px 18px;
-      }
-
       .reservation-list {
         padding: 10px;
-      }
-
-      .reservation-card {
-        width: min(100%, 340px);
-        padding: 12px;
-        margin: 0 auto;
-      }
-
-      .reservation-info-grid {
-        grid-template-columns: 1fr;
-      }
-
-      .reservation-actions {
-        grid-template-columns: 1.08fr 0.86fr 0.98fr;
-        gap: 6px;
       }
 
       .online-grid,
@@ -1802,17 +1413,6 @@
         font-size: 0.68rem;
       }
 
-      .action-btn {
-        gap: 4px;
-        padding: 0 5px;
-        font-size: 0.78rem;
-      }
-
-      .action-icon {
-        width: 18px;
-        height: 18px;
-        font-size: 0.74rem;
-      }
     }
 
     @media (max-width: 420px) {
@@ -1880,35 +1480,6 @@
         padding: 8px 4px 12px;
       }
 
-      .reservation-card {
-        width: min(100%, calc(100vw - 88px));
-      }
-
-      .reservation-info-grid {
-        grid-template-columns: 1fr;
-      }
-
-      .reservation-info-box {
-        padding: 9px 10px;
-      }
-
-      .reservation-guest-name {
-        font-size: 1.24rem;
-      }
-
-      .phone-line {
-        gap: 8px;
-      }
-
-      .phone-actions {
-        gap: 4px;
-      }
-
-      .phone-actions a {
-        min-height: 26px;
-        padding: 0 8px;
-        font-size: 0.68rem;
-      }
     }
 
     @media (min-width: 720px) {
@@ -1936,6 +1507,7 @@
       .metric-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     }
   </style>
+  <link rel="stylesheet" href="../css/king-reservations.css?v=20261217-4" />
 </head>
 <body>
   <div class="shell">
@@ -2005,6 +1577,7 @@
             <div class="range-chips" id="dateFilterChips"></div>
           </div>
 
+          <a id="queenKingLogin" href="../king.html#login" target="_blank" rel="noopener">King 관리자 로그인</a>
           <div class="reservation-list" id="reservationList"></div>
         </section>
       </main>
@@ -2136,26 +1709,6 @@
 
   <iframe name="adminMutationFrame" hidden></iframe>
 
-  <div class="modal-backdrop" id="editorModal" aria-hidden="true">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="editorTitle">
-      <div class="modal-head">
-        <h3 id="editorTitle">Edit Reservation</h3>
-        <button class="modal-close" id="closeEditorModal" type="button">×</button>
-      </div>
-      <form class="booking-form" id="editorForm">
-        <input id="editorAction" name="action" type="hidden" value="update" />
-        <input id="editorRowNumber" name="rowNumber" type="hidden" value="" />
-        <input id="editorSheetName" name="sheetName" type="hidden" value="Uptown Reservation" />
-        <input id="editorStatus" name="status" type="hidden" value="active" />
-        <div class="field-grid" id="editorFields"></div>
-        <div class="form-actions">
-          <button class="pill-btn" id="cancelEditor" type="button">Cancel</button>
-          <button class="pill-btn primary" type="submit">Save Changes</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
   <div class="sheet-backdrop" id="pickerSheet" aria-hidden="true">
     <div class="picker-sheet" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
       <div class="sheet-header">
@@ -2220,6 +1773,9 @@
     </div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
+  <script src="../js/reservation-ui.js?v=20261217-4"></script>
+  <script src="../js/queen-reservations.js?v=20261217-4"></script>
   <script>
     const ADMIN_SHEET_CONFIG = {
       sheetId: "1xa9OZbctYnlbaAL8lKIgmefM5hvSw0Plk01lxp5G2fc",
@@ -2271,24 +1827,11 @@
       return (value ?? "").toString().trim();
     }
 
-    function normalizeReservation(cells = [], index = 0) {
-      const values = cells.map((cell) => getCellText(cell));
-      return {
-        rowNumber: index + 2,
-        sheetName: ADMIN_SHEET_CONFIG.sheetName,
-        branch: ADMIN_SHEET_CONFIG.branchLabel,
-        timestamp: values[0] || "",
-        date: values[1] || "",
-        time: values[2] || "",
-        people: values[3] || "",
-        name: values[4] || "",
-        phone: values[5] || "",
-        notes: values[6] || "",
-        status: values[7] || "active",
-        alertStatus: values[8] || ((values[7] || "").trim().toLowerCase() === "pending" ? "pending" : "confirmed"),
-        alertType: values[9] || "",
-        tableAssignment: values[10] || ""
-      };
+    function normalizeReservation(cells, index) {
+      const { branchLabel, sheetName } = ADMIN_SHEET_CONFIG;
+      return ReservationUI.normalizeReservation(cells, index, {
+        name: sheetName, label: branchLabel, key: branchLabel.toLowerCase(), smsBranch: branchLabel
+      });
     }
 
     function parseTableAssignments(value = "") {
@@ -2554,11 +2097,12 @@
 
     async function fetchReservations() {
       const { sheetId, sheetName } = ADMIN_SHEET_CONFIG;
-      const url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?sheet=${encodeURIComponent(sheetName)}&tqx=out:json`;
-      const response = await fetch(url);
+      const url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?sheet=${encodeURIComponent(sheetName)}&headers=1&range=A:L&tqx=out:json`;
+      const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(15000) });
       if (!response.ok) throw new Error("Failed to fetch reservation sheet");
       const data = parseGvizText(await response.text());
-      return (data.table?.rows || [])
+      if (!Array.isArray(data.table?.rows)) throw new Error("Invalid reservation data");
+      return data.table.rows
         .map((row) => row.c || [])
         .map((cells, index) => normalizeReservation(cells, index))
         .filter((item) => item.timestamp || item.date || item.name)
@@ -2620,102 +2164,6 @@
       return state.trashMode ? filtered.slice().reverse() : filtered;
     }
 
-    function getStatusBadge(item) {
-      if (item.status === "removed") return { label: "Removed", className: "removed" };
-      if (item.status === "pending") return { label: "Pending", className: "active" };
-      if (parseGuestCount(item.people) >= 8) return { label: "Large Party", className: "large" };
-      return { label: "Active", className: "active" };
-    }
-
-    function getReservationBadge(item) {
-      if (item.status !== "removed") {
-        const tableLabel = formatTableAssignments(item.tableAssignment);
-        if (tableLabel) {
-          return { label: tableLabel, className: "table" };
-        }
-      }
-      return getStatusBadge(item);
-    }
-
-    function getPhoneLinkNumber(value = "") {
-      let digits = String(value || "").replace(/\D/g, "");
-      if (!digits) return "";
-      if (digits.length === 10) return `+1${digits}`;
-      if (digits.length === 11 && digits.startsWith("1")) return `+${digits}`;
-      return `+${digits}`;
-    }
-
-    function buildReservationSmsMessage(item = {}) {
-  const branch = ADMIN_SHEET_CONFIG.branchLabel || "EHWA";
-  const name = String(item.name || "").trim();
-  const greeting = name ? `Hi ${name},` : "Hi,";
-  const date = item.date ? formatDateLabel(item.date) : "";
-  const time = item.time || "";
-  const reservationParts = [date, time].filter(Boolean).join(" at ");
-
-  const message = reservationParts
-    ? `${greeting} this is EHWA ${branch}. We're reaching out to confirm your reservation for ${reservationParts}. If any adjustments are needed, please let us know.`
-    : `${greeting} this is EHWA ${branch}. We're reaching out to confirm your reservation. If any adjustments are needed, please let us know.`;
-
-  return `${message}\n\n\nPlease reply "YES" to confirm your reservation. Your reservation will only be confirmed once we receive your reply.`;
-}
-
-    function renderPhoneLinks(value = "", item = {}) {
-      const display = String(value || "").trim();
-      const linkNumber = getPhoneLinkNumber(display);
-      if (!linkNumber) return `<strong class="phone-number">-</strong>`;
-      const smsBody = encodeURIComponent(buildReservationSmsMessage(item));
-      return `
-        <div class="phone-line">
-          <strong class="phone-number">${display}</strong>
-          <div class="phone-actions">
-            <a href="tel:${linkNumber}" aria-label="Call ${display}">📞 Call</a>
-            <a href="sms:${linkNumber}?&body=${smsBody}" aria-label="Text ${display}">💬 Text</a>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderReservationCard(item) {
-      const status = getReservationBadge(item);
-      const primaryLabel = item.status === "removed" ? "Restore" : "Remove";
-      const primaryAction = item.status === "removed" ? "restore" : "remove";
-      const primaryIcon = item.status === "removed" ? "&#8635;" : "&#215;";
-
-      return `
-        <article class="reservation-card ${item.status === "removed" ? "is-removed" : ""}">
-          <div class="reservation-top">
-            <div>
-              <p>${formatDateLabel(item.date)}</p>
-            </div>
-            <span class="status-badge ${status.className}">${status.label}</span>
-          </div>
-          <div class="reservation-focus">
-            <div class="reservation-pill-row">
-              <div class="reservation-time-pill">${item.time || "-"}</div>
-              <div class="reservation-guests-pill">${item.people || "-"}</div>
-            </div>
-          </div>
-          <div class="reservation-info-grid">
-            <div class="reservation-info-box reservation-name-box">
-              <span class="reservation-label">Name</span>
-              <strong class="reservation-guest-name">${item.name || "Guest"}</strong>
-            </div>
-            <div class="reservation-info-box reservation-phone-box">
-              <span class="reservation-label">Phone</span>
-              ${renderPhoneLinks(item.phone, item)}
-            </div>
-          </div>
-          <div class="reservation-notes">${item.notes || "No notes"}</div>
-          <div class="reservation-actions">
-            <button class="action-btn primary" type="button" data-action="${primaryAction}" data-sheet="${item.sheetName}" data-row="${item.rowNumber}"><span class="action-icon" aria-hidden="true">${primaryIcon}</span><span>${primaryLabel}</span></button>
-            <button class="action-btn light" type="button" data-action="edit" data-sheet="${item.sheetName}" data-row="${item.rowNumber}"><span class="action-icon" aria-hidden="true">&#9998;</span><span>Edit</span></button>
-            <button class="action-btn table-btn" type="button" data-action="tables" data-sheet="${item.sheetName}" data-row="${item.rowNumber}"><span class="action-icon" aria-hidden="true">&#9638;</span><span>Tables</span></button>
-          </div>
-        </article>
-      `;
-    }
-
     function renderDateFilters() {
       const chipRow = document.getElementById("dateFilterChips");
       const dates = getFilterDates();
@@ -2774,16 +2222,22 @@
         return;
       }
 
-      reservationList.innerHTML = filtered.map(renderReservationCard).join("");
+      reservationList.innerHTML = filtered.map((item) => queenReservations.render(item)).join("");
     }
 
-    function buildMutationForm(fields) {
+    function buildMutationForm(fields, item) {
       const form = document.createElement("form");
       form.method = "POST";
       form.action = APPS_SCRIPT_URL;
       form.target = "adminMutationFrame";
       form.style.display = "none";
 
+      if (fields.action !== "create") {
+        fields = {
+          ...fields, source: "queen-admin", accessToken: queenReservations.token(),
+          snapshot: ReservationUI.reservationSnapshot(item), expectedStatus: item.status
+        };
+      }
       Object.entries(fields).forEach(([key, value]) => {
         const input = document.createElement("input");
         input.type = "hidden";
@@ -2808,6 +2262,7 @@
     }
 
     function autoRemoveExpiredReservations(reservations = []) {
+      if (!queenReservations.token()) return;
       const now = new Date();
       const expiredReservations = reservations
         .filter((item) => shouldAutoRemoveReservation(item, now))
@@ -2827,7 +2282,7 @@
             status: "removed",
             alertStatus: "confirmed",
             alertType: ""
-          });
+          }, item);
         }, index * AUTO_REMOVE_MUTATION_SPACING_MS);
       });
 
@@ -3039,14 +2494,6 @@
 
     const quickFormFields = setupReservationForm(document.getElementById("quickAddFields"), "quick");
 
-    const editorModal = document.getElementById("editorModal");
-    const editorTitle = document.getElementById("editorTitle");
-    const editorForm = document.getElementById("editorForm");
-    const editorAction = document.getElementById("editorAction");
-    const editorRowNumber = document.getElementById("editorRowNumber");
-    const editorSheetName = document.getElementById("editorSheetName");
-    const editorStatus = document.getElementById("editorStatus");
-    const editorFields = setupReservationForm(document.getElementById("editorFields"), "editor");
     const feedbackModal = document.getElementById("feedbackModal");
     const feedbackTitle = document.getElementById("feedbackTitle");
     const feedbackQueueNote = document.getElementById("feedbackQueueNote");
@@ -3079,7 +2526,7 @@
     const calendarNext = document.getElementById("calendarNext");
 
     function getFormRefs(prefix) {
-      return prefix === "editor" ? editorFields : quickFormFields;
+      return quickFormFields;
     }
 
     function closeSheet() {
@@ -3188,33 +2635,6 @@
       }
     }
 
-    function openEditor(item) {
-      editorTitle.textContent = "Edit Reservation";
-      editorAction.value = "update";
-      editorRowNumber.value = String(item.rowNumber);
-      editorSheetName.value = item.sheetName || ADMIN_SHEET_CONFIG.sheetName;
-      editorStatus.value = item.status === "removed" ? "removed" : "active";
-      editorFields.dateInput.value = getReservationEditorDateValue(item);
-      editorFields.timeInput.value = item.time || "6:00 PM";
-      editorFields.timeDisplay.textContent = item.time || "6:00 PM";
-      editorFields.peopleInput.value = item.people || "4 guests";
-      editorFields.peopleDisplay.textContent = item.people || "4 guests";
-      editorFields.nameInput.value = item.name || "";
-      editorFields.phoneInput.value = item.phone || "";
-      editorFields.notesInput.value = item.notes || "";
-      editorFields.peopleCustomInput.classList.remove("is-open");
-      editorFields.peopleDisplay.style.display = "";
-      editorFields.renderDateGrid();
-      editorFields.renderSummary();
-      editorModal.classList.add("is-open");
-      editorModal.setAttribute("aria-hidden", "false");
-    }
-
-    function closeEditor() {
-      editorModal.classList.remove("is-open");
-      editorModal.setAttribute("aria-hidden", "true");
-    }
-
     function renderTableAssignmentOptions() {
       const selected = new Set(state.selectedTableAssignments);
       const selectedLabel = formatTableAssignments(state.selectedTableAssignments);
@@ -3270,6 +2690,7 @@
     }
 
     function saveTableAssignmentSelection() {
+      if (!queenReservations.requireAccess()) return;
       const reservation = state.activeTableReservation;
       if (!reservation) {
         closeTableAssignmentPicker();
@@ -3280,7 +2701,7 @@
         sheetName: reservation.sheetName || ADMIN_SHEET_CONFIG.sheetName,
         rowNumber: String(reservation.rowNumber),
         tableAssignment: state.selectedTableAssignments.join(", ")
-      });
+      }, reservation);
       closeTableAssignmentPicker();
       refreshAfterMutation();
     }
@@ -3297,19 +2718,19 @@
           <div class="booking-summary-grid">
             <div class="booking-summary-box">
               <span>Date</span>
-              <strong>${item.date ? formatDisplayDate(item.date) : "-"}</strong>
+              <strong>${ReservationUI.escapeHtml(item.date ? formatDisplayDate(item.date) : "-")}</strong>
             </div>
             <div class="booking-summary-box">
               <span>Time</span>
-              <strong>${item.time || "-"}</strong>
+              <strong>${ReservationUI.escapeHtml(item.time || "-")}</strong>
             </div>
             <div class="booking-summary-box">
               <span>Guests</span>
-              <strong>${item.people || "-"}</strong>
+              <strong>${ReservationUI.escapeHtml(item.people || "-")}</strong>
             </div>
             <div class="booking-summary-box">
               <span>Name</span>
-              <strong>${item.name || "Guest"}</strong>
+              <strong>${ReservationUI.escapeHtml(item.name || "Guest")}</strong>
             </div>
           </div>
         </div>
@@ -3339,7 +2760,7 @@
         status: "removed",
         alertStatus: "confirmed",
         alertType: ""
-      });
+      }, reservation);
       closeRemoveConfirm();
       openFeedback("Reservation Removed", "This booking has been moved out of the active list.", {
         ...reservation,
@@ -3365,30 +2786,30 @@
           <div class="booking-summary-grid">
             <div class="booking-summary-box">
               <span>Date</span>
-              <strong>${data.date ? formatDisplayDate(data.date) : "-"}</strong>
+              <strong>${ReservationUI.escapeHtml(data.date ? formatDisplayDate(data.date) : "-")}</strong>
             </div>
             <div class="booking-summary-box">
               <span>Time</span>
-              <strong>${data.time || "-"}</strong>
+              <strong>${ReservationUI.escapeHtml(data.time || "-")}</strong>
             </div>
             <div class="booking-summary-box">
               <span>Guests</span>
-              <strong>${data.people || "-"}</strong>
+              <strong>${ReservationUI.escapeHtml(data.people || "-")}</strong>
             </div>
             <div class="booking-summary-box">
               <span>Name</span>
-              <strong>${(data.name || "").trim() || "Guest"}</strong>
+              <strong>${ReservationUI.escapeHtml((data.name || "").trim() || "Guest")}</strong>
             </div>
             <div class="booking-summary-box">
               <span>Phone</span>
-              <strong>${(data.phone || "").trim() || "-"}</strong>
+              <strong>${ReservationUI.escapeHtml((data.phone || "").trim() || "-")}</strong>
             </div>
             <div class="booking-summary-box">
               <span>Status</span>
               <strong>${data.status === "removed" ? "Removed" : (data.status === "pending" ? "Pending" : "Active")}</strong>
             </div>
           </div>
-          <div class="booking-summary-note">${(data.notes || "").trim() || "No notes."}</div>
+          <div class="booking-summary-note">${ReservationUI.escapeHtml((data.notes || "").trim() || "No notes.")}</div>
         </div>
       `;
     }
@@ -3438,7 +2859,7 @@
         feedbackMessage.textContent = "";
       }
       renderFeedbackDetails(current.details);
-      closeFeedbackModal.textContent = remainingCount > 0 ? `Next · ${remainingCount} More` : "Done";
+      closeFeedbackModal.textContent = current.requiresConfirmation && !queenReservations.token() ? "King 관리자 로그인" : remainingCount > 0 ? `Next · ${remainingCount} More` : "Done";
       feedbackStack.innerHTML = state.feedbackQueue
         .slice(1, 3)
         .map((item, index) => {
@@ -3447,8 +2868,8 @@
           return `
             <div class="feedback-stack-card" style="transform: translateY(${offset}px) scale(${scale}); opacity: ${0.86 - index * 0.18};">
               <div>
-                <strong>${item.title}</strong>
-                <span>${getFeedbackMeta(item.details)}</span>
+                <strong>${ReservationUI.escapeHtml(item.title)}</strong>
+                <span>${ReservationUI.escapeHtml(getFeedbackMeta(item.details))}</span>
               </div>
             </div>
           `;
@@ -3476,6 +2897,10 @@
       if (state.feedbackTransitionLocked || !state.feedbackQueue.length) return;
       const current = state.feedbackQueue[0];
       if (current?.requiresConfirmation && current?.details) {
+        if (!queenReservations.token()) {
+          window.open("../king.html#login", "_blank", "noopener");
+          return;
+        }
         const alertKey = current.key || getAlertQueueKey(current.details);
         const confirmedStatus = shouldAutoRemoveReservation(current.details)
           ? "removed"
@@ -3488,7 +2913,7 @@
           status: confirmedStatus,
           alertStatus: "confirmed",
           alertType: ""
-        });
+        }, current.details);
         refreshAfterMutation();
         window.setTimeout(() => {
           state.confirmingAlertIds.delete(alertKey);
@@ -3519,25 +2944,20 @@
         payload.alertType = "";
         if (payload.status !== "removed") payload.status = "active";
         buildMutationForm(payload);
-        if (form === editorForm) {
-          closeEditor();
-          openFeedback("Reservation Updated", "", feedbackPayload);
-        } else {
-          form.reset();
-          quickFormFields.dateInput.value = formatInputDate(new Date());
-          quickFormFields.timeInput.value = "6:00 PM";
-          quickFormFields.timeDisplay.textContent = "6:00 PM";
-          quickFormFields.peopleInput.value = "4 guests";
-          quickFormFields.peopleDisplay.textContent = "4 guests";
-          quickFormFields.peopleCustomInput.classList.remove("is-open");
-          quickFormFields.peopleDisplay.style.display = "";
-          quickFormFields.nameInput.value = "";
-          quickFormFields.phoneInput.value = "";
-          quickFormFields.notesInput.value = "";
-          quickFormFields.renderDateGrid();
-          quickFormFields.renderSummary();
-          openFeedback("New Reservation", "", feedbackPayload);
-        }
+        form.reset();
+        quickFormFields.dateInput.value = formatInputDate(new Date());
+        quickFormFields.timeInput.value = "6:00 PM";
+        quickFormFields.timeDisplay.textContent = "6:00 PM";
+        quickFormFields.peopleInput.value = "4 guests";
+        quickFormFields.peopleDisplay.textContent = "4 guests";
+        quickFormFields.peopleCustomInput.classList.remove("is-open");
+        quickFormFields.peopleDisplay.style.display = "";
+        quickFormFields.nameInput.value = "";
+        quickFormFields.phoneInput.value = "";
+        quickFormFields.notesInput.value = "";
+        quickFormFields.renderDateGrid();
+        quickFormFields.renderSummary();
+        openFeedback("New Reservation", "", feedbackPayload);
         refreshAfterMutation();
       });
     }
@@ -3564,9 +2984,10 @@
     }
 
     async function performAutoRefresh() {
-      if (document.hidden) return;
+      if (document.hidden || queenReservations.isSaving()) return;
       try {
         const reservations = await fetchReservations();
+        if (queenReservations.isSaving()) return;
         syncReservations(reservations, { detectNew: true });
         syncPendingFeedbackQueue(reservations);
         autoRemoveExpiredReservations(reservations);
@@ -3589,7 +3010,6 @@
     quickFormFields.renderSummary();
 
     bindFormSubmission(document.getElementById("quickAddForm"));
-    bindFormSubmission(editorForm);
 
     const quickAddPanel = document.getElementById("quickAddPanel");
     const toggleQuickAdd = document.getElementById("toggleQuickAdd");
@@ -3599,11 +3019,6 @@
       toggleQuickAdd.setAttribute("aria-expanded", String(!collapsed));
     });
 
-    document.getElementById("closeEditorModal").addEventListener("click", closeEditor);
-    document.getElementById("cancelEditor").addEventListener("click", closeEditor);
-    editorModal.addEventListener("click", (event) => {
-      if (event.target === editorModal) closeEditor();
-    });
     closeTableAssignmentModal.addEventListener("click", closeTableAssignmentPicker);
     cancelTableAssignment.addEventListener("click", closeTableAssignmentPicker);
     clearTableAssignment.addEventListener("click", () => {
@@ -3639,49 +3054,20 @@
       renderReservations();
     });
 
-    document.getElementById("reservationList").addEventListener("click", (event) => {
-      const button = event.target.closest("[data-action]");
-      if (!button) return;
-
-      const rowNumber = Number(button.dataset.row);
-      const sheetName = button.dataset.sheet || ADMIN_SHEET_CONFIG.sheetName;
-      const reservation = state.reservations.find((item) => item.rowNumber === rowNumber && item.sheetName === sheetName);
-      if (!reservation) return;
-
-      if (button.dataset.action === "tables") {
-        openTableAssignmentModal(reservation);
-        return;
-      }
-
-      if (button.dataset.action === "edit") {
-        openEditor(reservation);
-        return;
-      }
-
-      if (button.dataset.action === "remove" || button.dataset.action === "restore") {
-        const isRestore = button.dataset.action === "restore";
-        if (!isRestore) {
-          openRemoveConfirm(reservation);
-          return;
-        }
-        buildMutationForm({
-          action: "status",
-          sheetName,
-          rowNumber: String(rowNumber),
-          status: isRestore ? "active" : "removed",
-          alertStatus: "confirmed",
-          alertType: ""
-        });
-        openFeedback(
-          isRestore ? "Reservation Restored" : "Reservation Removed",
-          "",
-          {
-            ...reservation,
-            status: isRestore ? "active" : "removed"
-          }
-        );
-        refreshAfterMutation();
-      }
+    const queenReservations = bindQueenReservations({
+      state, scriptUrl: APPS_SCRIPT_URL,
+      fetchRows: fetchReservations,
+      sync(rows) {
+        syncReservations(rows);
+        syncPendingFeedbackQueue(rows);
+      },
+      selectDate(item) {
+        const date = getReservationServiceDateValue(item);
+        state.selectedDate = getFilterDates().includes(date) ? date : "";
+      },
+      editTable: openTableAssignmentModal,
+      remove: openRemoveConfirm,
+      pending: () => syncPendingFeedbackQueue(state.reservations)
     });
 
     sheetClose.addEventListener("click", closeSheet);
@@ -3707,8 +3093,6 @@
           closeRemoveConfirm();
         } else if (feedbackModal.classList.contains("is-open")) {
           closeFeedback();
-        } else if (editorModal.classList.contains("is-open")) {
-          closeEditor();
         }
       }
     });

@@ -7,11 +7,11 @@
   };
   const KING_REF_SESSION_KEY = "ehwa:king:ref-session";
   const TRASH_PAGE_SIZE = 30;
-  const NEXT_DAY_TIMES = ["12:00 AM", "12:30 AM", "1:00 AM"];
-  const RESERVATION_TIMES = [
-    "6:00 PM", "6:30 PM", "7:00 PM", "7:30 PM", "8:00 PM", "8:30 PM",
-    "9:00 PM", "9:30 PM", "10:00 PM", "10:30 PM", "11:00 PM", "11:30 PM", ...NEXT_DAY_TIMES
-  ];
+  const {
+    escapeHtml, formatInputDate, addDays, toSafeDate, formatDateLabel, parseGuestCount,
+    parseGvizText, normalizeReservation, needsReservationConfirmation, renderReservationCard,
+    writeReservation, openReservationEditor
+  } = window.ReservationUI;
 
   const ADMIN_SHEET_CONFIG = {
     sheetId: "1xa9OZbctYnlbaAL8lKIgmefM5hvSw0Plk01lxp5G2fc",
@@ -298,15 +298,6 @@
     return null;
   }
 
-  function escapeHtml(value = "") {
-    return String(value ?? "")
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;")
-      .replaceAll("'", "&#39;");
-  }
-
   function byId(id) {
     return document.getElementById(id);
   }
@@ -339,10 +330,6 @@
       "reservationTrashBtn",
       "reservationNotice",
       "reservationEditor",
-      "reservationEditForm",
-      "reservationEditBranch",
-      "reservationEditPreview",
-      "reservationEditCancel",
       "reservationEditSave",
       "reservationEditError",
       "reservationRemoveDialog",
@@ -468,13 +455,6 @@
     });
   }
 
-  function formatInputDate(date) {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
-  }
-
   function startOfDay(date) {
     return new Date(date.getFullYear(), date.getMonth(), date.getDate());
   }
@@ -491,12 +471,6 @@
     return new Date(date.getFullYear(), date.getMonth(), 1);
   }
 
-  function addDays(date, amount) {
-    const next = new Date(date);
-    next.setDate(next.getDate() + amount);
-    return next;
-  }
-
   function addWeeks(date, amount) {
     return addDays(date, amount * 7);
   }
@@ -509,27 +483,6 @@
       a.getDate() === b.getDate();
   }
 
-  function toSafeDate(dateString = "") {
-    const match = String(dateString).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (match) {
-      const [, year, month, day] = match;
-      return new Date(Number(year), Number(month) - 1, Number(day));
-    }
-    const parsed = new Date(dateString);
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
-  }
-
-  function formatDateLabel(value = "") {
-    if (value === "all") return "전체 날짜";
-    const date = toSafeDate(value);
-    if (!date) return value || "날짜 없음";
-    return new Intl.DateTimeFormat("ko-KR", {
-      weekday: "short",
-      month: "short",
-      day: "numeric"
-    }).format(date);
-  }
-
   function parseTimeForSort(value = "") {
     const match = String(value).trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
     if (!match) return Number.MAX_SAFE_INTEGER;
@@ -539,53 +492,6 @@
     if (meridiem === "PM" && hour !== 12) hour += 12;
     if (meridiem === "AM" && hour === 12) hour = 0;
     return hour * 60 + minute;
-  }
-
-  function parseGuestCount(value = "") {
-    const count = Number.parseInt(String(value).replace(/\D/g, ""), 10);
-    return Number.isFinite(count) ? count : 0;
-  }
-
-  function getCellText(cell) {
-    if (!cell) return "";
-    if (typeof cell.f === "string" && cell.f.trim()) return cell.f.trim();
-    return (cell.v ?? "").toString().trim();
-  }
-
-  function parseGvizText(text = "") {
-    return JSON.parse(
-      text.replace("/*O_o*/", "").replace("google.visualization.Query.setResponse(", "").slice(0, -2)
-    );
-  }
-
-  function normalizeReservation(cells = [], index = 0, sheetConfig) {
-    const values = cells.map(getCellText);
-    const status = (values[7] || "active").toLowerCase();
-    return {
-      key: `${sheetConfig.key}-${index + 2}`,
-      rowNumber: index + 2,
-      sheetName: sheetConfig.name,
-      branch: sheetConfig.label,
-      branchKey: sheetConfig.key,
-      smsBranch: sheetConfig.smsBranch,
-      timestamp: values[0] || "",
-      date: values[1] || "",
-      time: values[2] || "",
-      people: values[3] || "",
-      name: values[4] || "",
-      phone: values[5] || "",
-      notes: values[6] || "",
-      status,
-      alertStatus: (values[8] || (status === "pending" ? "pending" : "confirmed")).toLowerCase(),
-      alertType: (values[9] || "").toLowerCase(),
-      replied: values[11] === "replied"
-    };
-  }
-
-  function needsReservationConfirmation(item) {
-    return item.alertStatus === "pending"
-      && (item.status === "pending" || item.status === "active")
-      && (!item.alertType || item.alertType === "new");
   }
 
   async function readReservationSheet(sheet) {
@@ -711,87 +617,6 @@
     refs.reservationDateLabel.textContent = `${state.reservationTrash ? "휴지통" : formatDateLabel(state.reservationDate)} / ${branchLabel}`;
   }
 
-  function buildReservationSmsMessage(item) {
-    const greeting = item.name ? `Hi ${item.name},` : "Hi,";
-    const date = toSafeDate(item.date);
-    const dateLabel = date
-      ? new Intl.DateTimeFormat("en-US", { weekday: "short", month: "long", day: "numeric", year: "numeric" }).format(date)
-      : item.date;
-    const when = [dateLabel, item.time].filter(Boolean).join(" at ");
-    return `${greeting} this is EHWA ${item.smsBranch}. We're reaching out to confirm your reservation${when ? ` for ${when}` : ""}. If any adjustments are needed, please let us know.\n\n\nPlease reply "YES" to confirm your reservation. Your reservation will only be confirmed once we receive your reply.`;
-  }
-
-  function renderReservationContact(item) {
-    const digits = item.phone.replace(/\D/g, "");
-    if (!digits) return '<div class="reservation-notes">전화번호 없음</div>';
-    const number = digits.length === 10 ? `+1${digits}` : `+${digits}`;
-    const sms = encodeURIComponent(buildReservationSmsMessage(item));
-    return `
-      <div class="reservation-contact">
-        <strong>${escapeHtml(item.phone)}</strong>
-        <div class="reservation-contact-actions">
-          <a class="pill-btn" href="tel:${number}">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h3l2 5-2.5 2.5a15 15 0 0 0 6 6L16 14l5 2v3a2 2 0 0 1-2 2C10 21 3 14 3 5a2 2 0 0 1 2-2Z"/></svg>전화
-          </a>
-          <a class="pill-btn" href="sms:${number}?&amp;body=${sms}">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H9l-6 4V7a3 3 0 0 1 3-3Z"/><path d="M8 9h8M8 13h5"/></svg>메시지
-          </a>
-        </div>
-        <button class="pill-btn reservation-reply" type="button" data-reply="${item.key}"
-          aria-pressed="${item.replied}" aria-label="${escapeHtml(item.name || "손님")} 문자 답장 받음">
-          <span aria-hidden="true">${item.replied ? "✓" : ""}</span>${item.replied ? "답장 받음" : "답장 대기"}
-        </button>
-      </div>
-    `;
-  }
-
-  function renderReservationCard(item, inAlert = false) {
-    const large = parseGuestCount(item.people) >= 8;
-    const removed = item.status === "removed";
-    const date = removed ? item.date : formatDateLabel(item.date);
-    return `
-      <article class="reservation-card ${escapeHtml(item.branchKey)}" data-reservation-key="${item.key}">
-        <div class="reservation-top">
-          <p>${escapeHtml(date || "날짜 없음")}</p>
-          <div class="badge-row">
-            <span class="status-badge ${escapeHtml(item.branchKey)}">${escapeHtml(item.branch)}</span>
-            ${removed ? '<span class="status-badge hidden">삭제됨</span>' : ""}
-            ${large ? '<span class="status-badge large">단체 예약</span>' : ""}
-            ${!inAlert && needsReservationConfirmation(item) ? `<button class="status-badge reservation-pending" type="button" data-pending="${item.key}">확인 대기</button>` : ""}
-          </div>
-        </div>
-        <div class="reservation-focus">
-          <div class="reservation-pill-row">
-            <div class="reservation-time-pill">${escapeHtml(item.time || "-")}</div>
-            <div class="reservation-guests-pill">${escapeHtml(item.people || "-")}</div>
-          </div>
-          <h4 class="reservation-name-box">${escapeHtml(item.name || "손님")}</h4>
-        </div>
-        ${removed
-          ? `<div class="reservation-archived-phone">${escapeHtml(item.phone || "전화번호 없음")}${item.replied ? " · ✓ 답장 받음" : ""}</div>`
-          : renderReservationContact(item)}
-        <div class="reservation-footer">
-          <div class="reservation-notes">${escapeHtml(item.notes || "메모 없음")}</div>
-          ${inAlert ? "" : `<div class="reservation-actions">
-            <button class="pill-btn reservation-change" type="button" data-reservation-action="edit"
-              aria-label="${escapeHtml(item.name || "손님")} 예약 수정">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 16 17 3a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L8 20l-5 1Z"/></svg>
-              수정
-            </button>
-            <button class="pill-btn reservation-change" type="button" data-reservation-action="${removed ? "restore" : "remove"}"
-              aria-label="${escapeHtml(item.name || "손님")} 예약 ${removed ? "복구" : "삭제"}">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${removed
-                ? "M3 10h11a6 6 0 0 1 0 12h-3M9 4l-6 6 6 6"
-                : "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"}"/></svg>
-              ${removed ? "복구" : "삭제"}
-            </button>
-          </div>`}
-        </div>
-        ${inAlert ? "" : '<div class="reservation-error" role="alert"></div>'}
-      </article>
-    `;
-  }
-
   function renderReservations() {
     renderReservationDayChips();
     renderReservationBranchChips();
@@ -861,7 +686,7 @@
     } else if (button.hasAttribute("data-reply")) {
       void saveReservationStatus(item, "reply", button);
     } else if (button.dataset.reservationAction === "edit" && requireReservationAdmin()) {
-      openReservationEditor(item);
+      openReservationEditor(item, (edits) => saveReservationStatus(item, "edit", refs.reservationEditSave, edits));
     } else if (button.dataset.reservationAction === "restore") {
       void saveReservationStatus(item, "restore", button);
     } else if (button.dataset.reservationAction === "remove" && requireReservationAdmin()) {
@@ -872,87 +697,6 @@
       refs.reservationRemoveError.textContent = "";
       refs.reservationRemoveDialog.showModal();
     }
-  }
-
-  // Queen displays the service day but stores the calendar date after midnight.
-  function shiftReservationDate(value, time, direction) {
-    const date = toSafeDate(value);
-    if (!date) return "";
-    const offset = NEXT_DAY_TIMES.includes(time.toUpperCase()) ? direction : 0;
-    return formatInputDate(addDays(date, offset));
-  }
-
-  function renderReservationEditPreview() {
-    const item = state.reservationDialogItem;
-    const { date, time } = refs.reservationEditForm.elements;
-    const actualDate = shiftReservationDate(date.value, time.value, 1);
-    const nextDay = actualDate !== date.value ? " (다음 날)" : "";
-    const notice = item.status === "removed" ? " · 휴지통에 유지" : item.alertStatus === "pending" ? " · 저장 시 예약 확인" : "";
-    const when = document.createElement("strong");
-    when.textContent = `${actualDate} ${time.value}`;
-    if (actualDate) refs.reservationEditPreview.replaceChildren(`예약 일시${nextDay} `, when, notice);
-    else refs.reservationEditPreview.textContent = "영업일을 선택해 주세요.";
-  }
-
-  function openReservationEditor(item) {
-    state.reservationDialogItem = item;
-    refs.reservationEditBranch.textContent = item.branch;
-    refs.reservationEditBranch.className = `status-badge ${item.branchKey}`;
-    const fields = refs.reservationEditForm.elements;
-    const times = new Set([...RESERVATION_TIMES, item.time].filter(Boolean));
-    fields.time.replaceChildren(...Array.from(times, (value) => new Option(value, value)));
-    fields.time.value = item.time || RESERVATION_TIMES[0];
-    fields.date.value = shiftReservationDate(item.date, item.time, -1);
-    const count = parseGuestCount(item.people);
-    fields.people.min = count === 1 ? "1" : "2";
-    fields.people.value = count || "";
-    fields.name.value = item.name;
-    fields.phone.value = item.phone;
-    fields.phone.required = Boolean(item.phone);
-    fields.notes.value = item.notes;
-    refs.reservationEditError.textContent = "";
-    renderReservationEditPreview();
-    refs.reservationEditor.showModal();
-  }
-
-  function submitReservationEdit(event) {
-    event.preventDefault();
-    const item = state.reservationDialogItem;
-    if (!item || state.reservationSaving) return;
-    const fields = refs.reservationEditForm.elements;
-    const count = fields.people.valueAsNumber;
-    const edits = {
-      date: shiftReservationDate(fields.date.value, fields.time.value, 1),
-      time: fields.time.value,
-      people: count === parseGuestCount(item.people) ? item.people : `${count} guests`,
-      name: fields.name.value.trim(),
-      phone: fields.phone.value.trim(),
-      notes: fields.notes.value.trim()
-    };
-    if (!edits.name) {
-      refs.reservationEditError.textContent = "예약자 이름을 입력해 주세요.";
-      fields.name.focus();
-      return;
-    }
-    if (edits.phone !== item.phone) {
-      const digits = edits.phone.replace(/\D/g, "");
-      if (!/^[+\d().\s-]+$/.test(edits.phone) || digits.length < 7 || digits.length > 15) {
-        refs.reservationEditError.textContent = "전화번호를 확인해 주세요.";
-        fields.phone.focus();
-        return;
-      }
-      const local = digits.replace(/^1(?=\d{10}$)/, "");
-      if (local.length === 10) edits.phone = `(${local.slice(0, 3)}) ${local.slice(3, 6)}-${local.slice(6)}`;
-    }
-    if (reservationSnapshot(edits) === reservationSnapshot(item)) {
-      refs.reservationEditor.close();
-      return;
-    }
-    void saveReservationStatus(item, "edit", refs.reservationEditSave, edits);
-  }
-
-  function reservationSnapshot(item) {
-    return JSON.stringify([item.date, item.time, item.people, item.name, item.phone, item.notes]);
   }
 
   let reservationNoticeTimer;
@@ -966,23 +710,13 @@
     state.reservationSaving = saving;
     if (saving) button.setAttribute("aria-busy", "true");
     else button.removeAttribute("aria-busy");
-    document.querySelectorAll("[data-reply], [data-reservation-action], #reservationConfirmBtn, #reservationRemoveDialog button, #reservationEditForm :is(button, input, select, textarea)")
+    document.querySelectorAll("[data-reply], [data-reservation-action], #reservationConfirmBtn, #reservationRemoveDialog button, #reservationEditor :is(button, input, textarea)")
       .forEach((el) => { el.disabled = saving; });
   }
 
   async function saveReservationStatus(item, operation, button, edits = null) {
     if (!item || state.reservationSaving || !requireReservationAdmin()) return;
     const sheet = ADMIN_SHEET_CONFIG.sheets.find((entry) => entry.key === item.branchKey);
-    const reply = operation === "reply";
-    const action = { reply: "replyStatus", confirm: "alertStatus", remove: "status", restore: "status", edit: "update" }[operation];
-    const status = operation === "remove" || (edits && item.status === "removed") ? "removed" : "active";
-    const changes = reply
-      ? { replyStatus: item.replied ? "waiting" : "replied" }
-      : { ...edits, status, expectedStatus: item.status, alertStatus: "confirmed", alertType: "" };
-    const body = new URLSearchParams({
-      action, source: "king", sheetName: item.sheetName, rowNumber: item.rowNumber,
-      snapshot: reservationSnapshot(item), accessToken: state.menuSession.access_token, ...changes
-    });
     // Ignore any refresh started before this write.
     state.reservationRequest += 1;
     state.reservationLoading = false;
@@ -991,37 +725,22 @@
     refs.reservationRemoveError.textContent = "";
     refs.reservationEditError.textContent = "";
     try {
-      // The cross-origin form response is opaque. Only the sheet can confirm success.
-      await fetch(ADMIN_SHEET_CONFIG.scriptUrl, {
-        method: "POST", mode: "no-cors", body, signal: AbortSignal.timeout(20000)
+      const { rows, applied } = await writeReservation({
+        item, operation, edits, source: "king", accessToken: state.menuSession.access_token,
+        scriptUrl: ADMIN_SHEET_CONFIG.scriptUrl, readRows: () => readReservationSheet(sheet)
       });
-      for (const delay of [0, 1200, 2500]) {
-        if (delay) await new Promise((resolve) => window.setTimeout(resolve, delay));
-        const rows = await readReservationSheet(sheet);
-        const saved = rows.find((row) => row.key === item.key);
-        const sameRow = saved && saved.timestamp === item.timestamp;
-        const same = sameRow && reservationSnapshot(saved) === reservationSnapshot(item);
-        const applied = sameRow && reservationSnapshot(saved) === reservationSnapshot(edits || item) && (reply
-          ? saved.replied !== item.replied
-          : saved.status === status && saved.alertStatus === "confirmed" && !saved.alertType);
-        if (!applied && same && saved.status === item.status && saved.alertStatus === item.alertStatus
-            && saved.alertType === item.alertType) continue;
-
-        if (operation === "remove") refs.reservationRemoveDialog.close();
-        if (edits) {
-          refs.reservationEditor.close();
-          if (applied && !state.reservationTrash && state.reservationDate === item.date && edits.date !== item.date) {
-            state.reservationDate = getReservationDays().includes(edits.date) ? edits.date : "all";
-          }
+      if (operation === "remove") refs.reservationRemoveDialog.close();
+      if (edits) {
+        refs.reservationEditor.close();
+        if (applied && !state.reservationTrash && state.reservationDate === item.date && edits.date !== item.date) {
+          state.reservationDate = getReservationDays().includes(edits.date) ? edits.date : "all";
         }
-        syncReservations([...state.reservations.filter((row) => row.branchKey !== item.branchKey), ...rows]);
-        if (!applied) showReservationNotice("예약이 변경되었습니다. 최신 내용을 확인해 주세요.");
-        else if (operation === "remove") showReservationNotice("예약을 휴지통으로 옮겼습니다.");
-        else if (operation === "restore") showReservationNotice("예약을 복구했습니다.");
-        else if (edits) showReservationNotice("예약을 수정했습니다.");
-        return;
       }
-      throw new Error("Save not reflected in sheet");
+      syncReservations([...state.reservations.filter((row) => row.branchKey !== item.branchKey), ...rows]);
+      if (!applied) showReservationNotice("예약이 변경되었습니다. 최신 내용을 확인해 주세요.");
+      else if (operation === "remove") showReservationNotice("예약을 휴지통으로 옮겼습니다.");
+      else if (operation === "restore") showReservationNotice("예약을 복구했습니다.");
+      else if (edits) showReservationNotice("예약을 수정했습니다.");
     } catch {
       const card = refs.reservationList.querySelector(`[data-reservation-key="${item.key}"]`);
       const error = refs.reservationEditor.open ? refs.reservationEditError
@@ -4675,10 +4394,6 @@
         if (state.resumeReservationAlert) renderReservationAlert(true);
       });
     }
-    refs.reservationEditForm.elements.date.addEventListener("input", renderReservationEditPreview);
-    refs.reservationEditForm.elements.time.addEventListener("change", renderReservationEditPreview);
-    refs.reservationEditForm.addEventListener("submit", submitReservationEdit);
-    refs.reservationEditCancel.addEventListener("click", () => refs.reservationEditor.close());
     refs.reservationRemoveCancel.addEventListener("click", () => refs.reservationRemoveDialog.close());
     refs.reservationRemoveConfirm.addEventListener("click", () => {
       void saveReservationStatus(state.reservationDialogItem, "remove", refs.reservationRemoveConfirm);
@@ -5028,6 +4743,7 @@
     updateMenuAuthView();
     updateAccessNavigation();
     setActiveTab("reservations");
+    if (window.location.hash === "#login") openKingAccessModal(true);
     if (supabaseClient) {
       supabaseClient.auth.onAuthStateChange((_event, session) => {
         state.menuSession = session;
