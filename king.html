@@ -870,90 +870,6 @@
       box-shadow: 0 12px 24px rgba(123, 31, 47, 0.16);
     }
 
-    .reservation-card {
-      padding: 14px 18px 18px;
-      border-radius: 22px;
-      background:
-        linear-gradient(180deg, rgba(255, 249, 240, 0.96), rgba(246, 236, 223, 0.94));
-      border: 1px solid rgba(177, 132, 78, 0.14);
-      box-shadow: 0 14px 28px rgba(42, 28, 18, 0.1);
-    }
-
-    .reservation-card.downtown {
-      background:
-        radial-gradient(circle at top right, rgba(123, 31, 47, 0.1), transparent 38%),
-        linear-gradient(180deg, rgba(255, 249, 240, 0.97), rgba(247, 233, 225, 0.95));
-      border-color: rgba(123, 31, 47, 0.18);
-    }
-
-    .reservation-card.uptown {
-      background:
-        radial-gradient(circle at top right, rgba(47, 115, 187, 0.1), transparent 38%),
-        linear-gradient(180deg, rgba(248, 251, 255, 0.97), rgba(234, 241, 250, 0.95));
-      border-color: rgba(47, 115, 187, 0.18);
-    }
-
-    .reservation-focus {
-      display: grid;
-      gap: 10px;
-    }
-
-    .reservation-pill-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-    }
-
-    .reservation-time-pill,
-    .reservation-guests-pill {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 48px;
-      padding: 0 18px;
-      border-radius: 999px;
-      font-size: 1.06rem;
-      font-weight: 900;
-      letter-spacing: 0.01em;
-      width: fit-content;
-    }
-
-    .reservation-time-pill {
-      background: linear-gradient(135deg, #5d1624, #a86b13);
-      color: #fff7ed;
-      box-shadow: 0 14px 26px rgba(87, 31, 18, 0.18);
-    }
-
-    .reservation-guests-pill {
-      background: linear-gradient(135deg, #d7a236, #f4d488);
-      color: #4c2600;
-      box-shadow: 0 14px 24px rgba(167, 108, 14, 0.16);
-    }
-
-    .reservation-name-box {
-      margin: 0;
-      padding: 14px 16px;
-      border-radius: 18px;
-      background: linear-gradient(135deg, rgba(123, 31, 47, 0.08), rgba(255, 244, 224, 0.98));
-      border: 1px solid rgba(123, 31, 47, 0.16);
-      font-size: 1.36rem;
-      line-height: 1.08;
-      letter-spacing: -0.04em;
-      color: #20150f;
-      overflow-wrap: anywhere;
-    }
-
-    .reservation-card.uptown .reservation-name-box {
-      background: linear-gradient(135deg, rgba(47, 115, 187, 0.09), rgba(245, 250, 255, 0.98));
-      border-color: rgba(47, 115, 187, 0.16);
-    }
-
-    .status-badge.large {
-      background: rgba(212, 175, 55, 0.18);
-      color: #7a5a07;
-    }
-
     .menu-mode-tabs {
       padding: 0 18px 16px;
     }
@@ -3164,7 +3080,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="css/king-reservations.css?v=20261217-3" />
+  <link rel="stylesheet" href="css/king-reservations.css?v=20261217-4" />
 </head>
 <body>
   <div class="shell">
@@ -3557,47 +3473,6 @@
 
   <div id="reservationNotice" role="status"></div>
 
-  <dialog class="modal reservation-alert" id="reservationEditor" aria-labelledby="reservationEditorTitle">
-    <div class="modal-head">
-      <h3 id="reservationEditorTitle">예약 수정</h3>
-      <span id="reservationEditBranch" class="status-badge"></span>
-    </div>
-    <form class="modal-form" id="reservationEditForm" autocomplete="off">
-      <div class="reservation-edit-grid">
-        <div class="field full">
-          <label for="reservationEditDate">영업일</label>
-          <input id="reservationEditDate" type="date" name="date" required />
-        </div>
-        <div class="field">
-          <label for="reservationEditTime">시간</label>
-          <select id="reservationEditTime" name="time" required></select>
-        </div>
-        <div class="field">
-          <label for="reservationEditPeople">인원</label>
-          <input id="reservationEditPeople" type="number" inputmode="numeric" min="2" step="1" name="people" required />
-        </div>
-        <div class="full" id="reservationEditPreview" aria-live="polite"></div>
-        <div class="field full">
-          <label for="reservationEditName">예약자 이름</label>
-          <input id="reservationEditName" type="text" name="name" required />
-        </div>
-        <div class="field full">
-          <label for="reservationEditPhone">전화번호</label>
-          <input id="reservationEditPhone" type="tel" name="phone" />
-        </div>
-        <div class="field full">
-          <label for="reservationEditNotes">메모</label>
-          <textarea id="reservationEditNotes" name="notes" rows="2" placeholder="요청 사항이나 기념일을 입력하세요"></textarea>
-        </div>
-      </div>
-      <div class="reservation-error" id="reservationEditError" role="alert"></div>
-      <div class="reservation-alert-actions">
-        <button class="pill-btn" id="reservationEditCancel" type="button">취소</button>
-        <button class="pill-btn primary" id="reservationEditSave" type="submit">변경사항 저장</button>
-      </div>
-    </form>
-  </dialog>
-
   <dialog class="modal reservation-alert" id="reservationRemoveDialog" aria-labelledby="reservationRemoveTitle" aria-describedby="reservationRemoveDetails">
     <div class="modal-head">
       <h3 id="reservationRemoveTitle">예약을 삭제할까요?</h3>
@@ -3843,6 +3718,7 @@
     </div>
   </div>
 
-  <script src="js/king-admin.js?v=20261217-3"></script>
+  <script src="js/reservation-ui.js?v=20261217-4"></script>
+  <script src="js/king-admin.js?v=20261217-4"></script>
 </body>
 </html>

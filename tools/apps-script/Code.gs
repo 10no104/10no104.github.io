@@ -23,17 +23,19 @@ function doPost(e) {
     const params = normalizeParams_(e);
     const action = (params.action || "").trim().toLowerCase();
     const fromKing = params.source === "king";
+    const queenForm = params.source === "queen-admin";
     if (fromKing && !["alertstatus", "replystatus", "status", "update"].includes(action)) {
       throw new Error("Unsupported King action");
     }
-    if (fromKing) requireKingAdmin_(params.accessToken);
+    if (fromKing || queenForm) requireKingAdmin_(params.accessToken);
     else if (action !== "create") requireDiningAdmin_(params.accessToken, params.sheetName);
 
     // Serialize checks and writes across both dashboards, including cancellations.
     const lock = LockService.getScriptLock();
     lock.waitLock(5000);
     try {
-      const result = fromKing ? handleKingReservation_(params, action) : handleReservation_(params, action);
+      const dashboardWrite = fromKing || queenForm || (params.source === "queen" && ["replystatus", "update", "status"].includes(action));
+      const result = dashboardWrite ? handleDashboardReservation_(params, action) : handleReservation_(params, action);
       SpreadsheetApp.flush();
       return respond_(result);
     } finally {
@@ -223,8 +225,8 @@ function handleAlertUpdate_(params) {
   };
 }
 
-// King keeps the booking timestamp, table assignment and reply independent of edits.
-function handleKingReservation_(params, action) {
+// Dashboard edits keep the booking timestamp, table assignment and reply independent of edits.
+function handleDashboardReservation_(params, action) {
   const sheet = getSheet_(params.sheetName);
   const row = getRowNumber_(params.rowNumber);
   if (row > sheet.getLastRow()) throw new Error("Reservation not found");
@@ -234,13 +236,28 @@ function handleKingReservation_(params, action) {
   const current = status === "active" || status === "pending";
   const editOrMove = action === "status" || action === "update";
   if (!snapshot.some(Boolean) || JSON.stringify(snapshot) !== params.snapshot ||
-      (!current && !(editOrMove && status === "removed")) ||
-      (editOrMove && params.expectedStatus !== status)) {
+      ((editOrMove || params.source === "queen-admin") && params.expectedStatus !== status)) {
     throw new Error("Reservation has changed");
   }
 
-  if (action === "update") {
-    updateKingBooking_(sheet, row, values, params, status);
+  // Branch forms also acknowledge changes and cancellations. Never reactivate
+  // a canceled reservation, or rewrite guest details when assigning tables.
+  if (params.source === "queen-admin") {
+    if (action === "update" && "tableAssignment" in params) {
+      const table = params.tableAssignment;
+      sheet.getRange(row, COLUMN.tableAssignment).setValue(table.startsWith("=") ? "'" + table : table);
+    } else if (action === "alertstatus" && (values[COLUMN.alertStatus - 1].toLowerCase() || status) === "pending") {
+      const confirmed = current ? (params.status === "removed" ? "removed" : "active") : status;
+      sheet.getRange(row, COLUMN.status, 1, 3).setValues([[confirmed, "confirmed", ""]]);
+    } else if (action === "status" && current && params.status === "removed") {
+      sheet.getRange(row, COLUMN.status, 1, 3).setValues([["removed", "confirmed", ""]]);
+    } else {
+      throw new Error("Invalid Queen action");
+    }
+  } else if (!current && !(editOrMove && status === "removed")) {
+    throw new Error("Reservation has changed");
+  } else if (action === "update") {
+    updateBookingDetails_(sheet, row, values, params, status);
   } else if (action === "status") {
     const removing = current && params.status === "removed";
     const restoring = status === "removed" && params.status === "active";
@@ -272,7 +289,7 @@ function handleKingReservation_(params, action) {
   return { ok: true, action: params.action, sheetName: sheet.getName(), rowNumber: row };
 }
 
-function updateKingBooking_(sheet, row, values, params, status) {
+function updateBookingDetails_(sheet, row, values, params, status) {
   const date = new Date(params.date + "T00:00:00Z");
   if (isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== params.date) {
     throw new Error("Invalid reservation date");
@@ -285,18 +302,12 @@ function updateKingBooking_(sheet, row, values, params, status) {
       (!/^\d+ guests$/.test(params.people) || parseInt(params.people, 10) < 2))) {
     throw new Error("Invalid guest count");
   }
-  if (!params.name || typeof params.notes !== "string" || typeof params.phone !== "string") {
-    throw new Error("Incomplete reservation");
-  }
-  if (params.phone !== values[COLUMN.phone - 1] &&
-      (!/^[+\d().\s-]+$/.test(params.phone) || !/^\d{7,15}$/.test(params.phone.replace(/\D/g, "")))) {
-    throw new Error("Invalid phone number");
-  }
-  const details = [params.date, params.time, params.people, params.name, params.phone, params.notes]
-    .map((value) => value.startsWith("=") ? "'" + value : value);
+  if (typeof params.notes !== "string") throw new Error("Missing notes");
+  const notes = params.notes.startsWith("=") ? "'" + params.notes : params.notes;
   const nextStatus = status === "removed" ? "removed" : "active";
-  sheet.getRange(row, COLUMN.date, 1, COLUMN.alertType - COLUMN.date + 1)
-    .setValues([[...details, nextStatus, "confirmed", ""]]);
+  // B:D and G:J only. Keep name and phone (E:F) as entered by the guest.
+  sheet.getRange(row, COLUMN.date, 1, 3).setValues([[params.date, params.time, params.people]]);
+  sheet.getRange(row, COLUMN.notes, 1, 4).setValues([[notes, nextStatus, "confirmed", ""]]);
 }
 
 function normalizeParams_(e) {
