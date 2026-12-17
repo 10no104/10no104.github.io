@@ -232,7 +232,7 @@
       display: flex;
       align-items: center;
       gap: 7px;
-      padding: 5px 7px 5px 11px;
+      padding: 9px 12px;
       border: 1px solid rgba(113, 88, 60, 0.14);
       border-radius: 999px;
       background: rgba(255, 255, 255, 0.82);
@@ -241,13 +241,6 @@
     .business-day-control strong {
       color: #5f2731;
       font-size: 0.72rem;
-      white-space: nowrap;
-    }
-
-    .business-day-control .pill-btn {
-      min-height: 34px;
-      padding: 7px 11px;
-      font-size: 0.68rem;
     }
 
     .order-alert-bar {
@@ -5263,10 +5256,8 @@
         </div>
       </div>
       <div class="topbar-actions">
-        <div class="business-day-control" id="businessDayControl">
+        <div class="business-day-control" title="Starts automatically at 6 AM Toronto time">
           <strong id="businessDayStatus">Business Day · checking</strong>
-          <button class="pill-btn primary" id="openBusinessDayBtn" type="button" hidden>Open Day</button>
-          <button class="pill-btn" id="closeBusinessDayBtn" type="button" hidden>Close Day</button>
         </div>
         <a class="pill-btn" href="./menu/?qr=1&amp;store=downtown">Open Guest Menu</a>
         <button class="pill-btn" id="staffLogoutBtn" type="button">Log out</button>
@@ -5383,7 +5374,7 @@
           </div>
           <div class="order-history-filters">
             <label class="order-history-field" for="orderHistoryDate">
-              Date
+              Business date
               <input id="orderHistoryDate" type="date" />
             </label>
             <label class="order-history-field" for="orderHistoryTable">
@@ -5852,6 +5843,21 @@
       return `${year}-${month}-${day}`;
     }
 
+    const torontoClock = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Toronto", hourCycle: "h23",
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit"
+    });
+
+    function getBusinessDateValue(value = new Date()) {
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return "";
+      const { year, month, day, hour } = Object.fromEntries(
+        torontoClock.formatToParts(date).map(({ type, value }) => [type, Number(value)])
+      );
+      // Subtract from Toronto wall time so the cutoff stays at 06:00 across DST.
+      return new Date(Date.UTC(year, month - 1, day, hour - 6)).toISOString().slice(0, 10);
+    }
+
     const state = {
       reservations: [],
       selectedDate: "",
@@ -5901,9 +5907,7 @@
       guestLookupBusy: false,
       guestLookupBill: null,
       paymentSaving: false,
-      businessDay: null,
-      businessDayBusy: false,
-      businessDayError: "",
+      businessDate: getBusinessDateValue(),
       activeTableReservation: null,
       selectedTableAssignments: [],
       pendingRemoveReservation: null,
@@ -5912,9 +5916,9 @@
       requestsLoadedAt: null,
       requestLoadError: false,
       requestActionError: "",
-      orderHistoryDate: getDeviceDateValue(),
+      orderHistoryDate: getBusinessDateValue(),
       orderHistoryTableCode: "",
-      servedOrderHistoryDate: getDeviceDateValue(),
+      servedOrderHistoryDate: getBusinessDateValue(),
       qrSessions: [],
       qrSessionLoadError: false,
       qrSessionActionError: "",
@@ -6330,7 +6334,7 @@
         const isLegacyPastOrder = ["completed", "served", "canceled"].includes(request.status);
         if (!qrSession && !partyId && !isLegacyPastOrder) return;
 
-        const fallbackDate = getDeviceDateValue(request.created_at);
+        const fallbackDate = getBusinessDateValue(request.created_at);
         const fallbackTable = String(request.table_code || "unknown").trim().toLowerCase();
         const key = partyId
           ? `party:${partyId}`
@@ -6387,7 +6391,8 @@
           };
         })
         .filter((session) => {
-          const historyDate = getDeviceDateValue(session.openedAt || session.firstOrderAt);
+          const historyDate = session.requests[0]?.business_date
+            || getBusinessDateValue(session.openedAt || session.firstOrderAt);
           const normalizedTable = state.orderHistoryTableCode.toLowerCase();
           const matchesTable = !normalizedTable
             || session.tableCodes.some((tableCode) => tableCode.toLowerCase() === normalizedTable);
@@ -6437,7 +6442,7 @@
           .filter(Boolean)
       );
 
-      if (!state.orderHistoryDate) state.orderHistoryDate = getDeviceDateValue();
+      if (!state.orderHistoryDate) state.orderHistoryDate = state.businessDate;
       dateInput.value = state.orderHistoryDate;
 
       const tableCodes = getOrderHistoryTableCodes();
@@ -7583,85 +7588,37 @@
       return responseText ? JSON.parse(responseText) : null;
     }
 
-    function renderBusinessDayControl() {
-      const status = document.getElementById("businessDayStatus");
-      const openButton = document.getElementById("openBusinessDayBtn");
-      const closeButton = document.getElementById("closeBusinessDayBtn");
-      if (!status || !openButton || !closeButton) return;
-      const day = state.businessDay;
-      if (state.businessDayError) {
-        status.textContent = state.businessDayError;
-      } else if (day?.id) {
-        const remaining = Number(day.total || 0) - Number(day.paid || 0);
-        status.textContent = `Business Day ${day.business_date} · ${formatRequestMoney(Math.max(remaining, 0))} remaining`;
-      } else {
-        status.textContent = "Business Day · CLOSED";
-      }
-      openButton.hidden = Boolean(day?.id);
-      closeButton.hidden = !day?.id;
-      openButton.disabled = state.businessDayBusy;
-      closeButton.disabled = state.businessDayBusy || Number(day?.active_party_count || 0) > 0;
-      openButton.textContent = state.businessDayBusy ? "Opening…" : "Open Day";
-      closeButton.textContent = state.businessDayBusy ? "Closing…" : "Close Day";
-    }
-
+    let businessDayRefreshId = 0;
     async function refreshBusinessDay() {
+      const refreshId = ++businessDayRefreshId;
+      const status = document.getElementById("businessDayStatus");
+      let day;
       try {
-        state.businessDay = await callQueenDiningRpc("get_current_dining_business_day", {
+        day = await callQueenDiningRpc("get_current_dining_business_day", {
           p_branch: branchLabel.toLowerCase()
         });
-        state.businessDayError = "";
+        if (!day?.business_date) throw new Error("Missing Business Day");
       } catch (error) {
+        if (refreshId !== businessDayRefreshId) return;
         console.error("Business Day refresh failed", error);
-        state.businessDay = null;
-        state.businessDayError = /PGRST202|schema cache|function.*not found/i.test(String(error?.message || ""))
-          ? "Business Day migration required"
-          : "Business Day unavailable";
+        status.textContent = "Business Day unavailable";
+        return;
       }
-      renderBusinessDayControl();
-      return state.businessDay;
-    }
-
-    async function openBusinessDay() {
-      if (state.businessDayBusy || state.businessDay?.id) return;
-      state.businessDayBusy = true;
-      state.businessDayError = "";
-      renderBusinessDayControl();
-      try {
-        state.businessDay = await callQueenDiningRpc("open_dining_business_day", {
-          p_branch: branchLabel.toLowerCase(),
-          p_business_date: null
-        });
-      } catch (error) {
-        console.error("Business Day open failed", error);
-        state.businessDayError = /BUSINESS_DAY_ALREADY_OPEN/i.test(String(error?.message || ""))
-          ? "Business Day is already open"
-          : "Business Day could not be opened";
-        await refreshBusinessDay();
-      } finally {
-        state.businessDayBusy = false;
-        renderBusinessDayControl();
+      if (refreshId !== businessDayRefreshId) return;
+      const previous = state.businessDate;
+      state.businessDate = day.business_date;
+      const remaining = Math.max(Number(day.total || 0) - Number(day.paid || 0), 0);
+      status.textContent = `Business Day ${day.business_date} · ${formatRequestMoney(remaining)} remaining`;
+      if (day.prior_remaining > 0) {
+        status.textContent += ` · ${formatRequestMoney(day.prior_remaining)} from earlier days`;
       }
-    }
 
-    async function closeBusinessDay() {
-      if (state.businessDayBusy || !state.businessDay?.id) return;
-      if (!window.confirm(`Close Business Day ${state.businessDay.business_date}? Every Party, QR, and balance must already be closed.`)) return;
-      state.businessDayBusy = true;
-      state.businessDayError = "";
-      renderBusinessDayControl();
-      try {
-        await callQueenDiningRpc("close_dining_business_day", {
-          p_branch: branchLabel.toLowerCase(),
-          p_business_day_id: Number(state.businessDay.id)
-        });
-        state.businessDay = null;
-      } catch (error) {
-        console.error("Business Day close failed", error);
-        state.businessDayError = "Close every Party, QR, and remaining balance first";
-      } finally {
-        state.businessDayBusy = false;
-        renderBusinessDayControl();
+      // Follow the rollover unless staff are browsing an older date.
+      if (previous !== state.businessDate) {
+        if (state.orderHistoryDate === previous) state.orderHistoryDate = state.businessDate;
+        if (state.servedOrderHistoryDate === previous) state.servedOrderHistoryDate = state.businessDate;
+        renderPastOrderHistory();
+        renderServedOrderHistory();
       }
     }
 
@@ -8404,10 +8361,6 @@
       state.partyActionError = "";
       renderQrAssignmentOptions();
       try {
-        const currentBusinessDay = state.businessDay || await refreshBusinessDay();
-        if (!currentBusinessDay?.id) {
-          throw new Error("BUSINESS_DAY_NOT_OPEN");
-        }
         await callQueenDiningRpc("configure_dining_party_qrs", {
           p_branch: branchLabel.toLowerCase(),
           p_table_codes: tableCodes,
@@ -8421,7 +8374,7 @@
       } catch (error) {
         console.error("Party setup failed", error);
         state.partyActionError = /BUSINESS_DAY_NOT_OPEN/i.test(String(error?.message || ""))
-          ? "Open the Business Day before activating a table."
+          ? "Business Day unavailable. Refresh and try again."
           : /PGRST202|schema cache/i.test(String(error?.message || ""))
             ? "Run test/dining-complete-setup.sql in Supabase, then try again."
             : "The session was not started. Check that the table and QR are still available.";
@@ -9074,9 +9027,10 @@
     }
 
     function getRequestBusinessDate(request) {
+      if (request.business_date) return request.business_date;
       const party = request.party_id ? getDiningParty(request.party_id) : null;
       const qrSession = findOrderHistoryQrSession(request);
-      return getDeviceDateValue(
+      return getBusinessDateValue(
         party?.created_at
         || qrSession?.started_at
         || request.created_at
@@ -9128,7 +9082,7 @@
       if (!dateInput || !summary || !list) return;
 
       if (!state.servedOrderHistoryDate) {
-        state.servedOrderHistoryDate = getDeviceDateValue();
+        state.servedOrderHistoryDate = state.businessDate;
       }
       dateInput.value = state.servedOrderHistoryDate;
 
@@ -9469,6 +9423,7 @@
       state.diningRealtimeNeedsPartyRefresh = false;
 
       const refreshes = [];
+      if (needsRequestReconcile || requestChanges.size) refreshes.push(refreshBusinessDay());
       if (needsRequestReconcile) refreshes.push(reconcileDiningRequests());
       else if (requestChanges.size) refreshes.push(refreshDiningRequestIds(requestChanges));
       if (needsSessionRefresh) {
@@ -10788,12 +10743,12 @@
     });
 
     document.getElementById("orderHistoryDate").addEventListener("change", (event) => {
-      state.orderHistoryDate = event.currentTarget.value || getDeviceDateValue();
+      state.orderHistoryDate = event.currentTarget.value || state.businessDate;
       renderPastOrderHistory();
     });
 
     document.getElementById("servedOrderHistoryDate").addEventListener("change", (event) => {
-      state.servedOrderHistoryDate = event.currentTarget.value || getDeviceDateValue();
+      state.servedOrderHistoryDate = event.currentTarget.value || state.businessDate;
       renderServedOrderHistory();
     });
 
@@ -11018,8 +10973,6 @@
         markDiningGuestPaid(guestCode);
       }
     });
-    document.getElementById("openBusinessDayBtn")?.addEventListener("click", openBusinessDay);
-    document.getElementById("closeBusinessDayBtn")?.addEventListener("click", closeBusinessDay);
     document.getElementById("tableOrderHistoryModal").addEventListener("click", (event) => {
       if (event.target === event.currentTarget) closeTableOrderHistoryModal();
     });
