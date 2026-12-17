@@ -85,6 +85,21 @@ figure {
 .poster-frame { box-shadow: 0 6px 16px #32140924; }
 .poster { box-shadow: none; }
 
+.poster--front { --brand-title-size: 6cqw; }
+
+.brand-location {
+  color: var(--ivory);
+  font-size: 4cqw;
+  letter-spacing: 0.1em;
+}
+
+/* Keep the larger caption between the gold frame and the illustration. */
+.caption { top: 58.6%; }
+.caption-title {
+  font-size: 4.5cqw;
+  letter-spacing: 0.19em;
+}
+
 /* Keep four clear modules around each 41-module menu code. */
 .qr-paper {
   padding: 8.2%;

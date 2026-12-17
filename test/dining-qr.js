@@ -48,10 +48,14 @@ function drawCenteredNumber(canvas, qrNumber) {
   context.stroke();
 
   context.fillStyle = "#762436";
-  context.font = `900 ${Math.round(boxSize * 0.52)}px Arial, sans-serif`;
+  // Keep the badge footprint fixed. Fit two digits to the same height as one.
+  const label = String(qrNumber);
+  context.font = `900 ${Math.round(boxSize * 0.8)}px Arial, sans-serif`;
   context.textAlign = "center";
-  context.textBaseline = "middle";
-  context.fillText(String(qrNumber), center, center + Math.round(boxSize * 0.03));
+  context.textBaseline = "alphabetic";
+  const { actualBoundingBoxAscent, actualBoundingBoxDescent } = context.measureText(label);
+  const baseline = center + (actualBoundingBoxAscent - actualBoundingBoxDescent) / 2;
+  context.fillText(label, center, baseline, boxSize * 0.8);
 }
 
 function renderQrToCanvas(container, targetUrl, qrNumber) {
