@@ -1,0 +1,57 @@
+.booking-form .field-grid[hidden],
+.booking-form .submit-btn[hidden] {
+  display: none;
+}
+
+.date-note {
+  margin: 4px 0 0;
+  color: var(--wine);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.modal {
+  max-height: calc(100vh - 36px);
+  max-height: calc(100dvh - 36px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+
+dialog.modal {
+  margin: auto;
+  width: min(calc(100% - 36px), 420px);
+}
+
+dialog.modal::backdrop {
+  background: rgba(18, 12, 9, 0.56);
+  backdrop-filter: blur(6px);
+}
+
+.modal .call-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.modal .change-date {
+  margin-top: 8px;
+  color: var(--wine);
+  background: transparent;
+  border: 1px solid var(--paper-line);
+}
+
+.modal .reply-note {
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: rgba(123, 31, 47, 0.07);
+  font-size: 0.95rem;
+  color: var(--ink);
+}
+
+.reply-note strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--wine);
+}

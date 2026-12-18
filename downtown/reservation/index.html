@@ -600,6 +600,7 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="../../css/reservation-policy.css" />
 </head>
 <body>
   <div class="shell">
@@ -620,13 +621,14 @@
 
     <section class="booking-card">
       <form class="booking-form" id="reservationForm" method="post">
-        <div class="field-grid">
-          <div class="field full">
-            <label for="date">Date</label>
-            <div class="date-grid" id="dateGrid"></div>
-            <input id="date" name="date" type="hidden" required />
-          </div>
+        <div class="field" role="group" aria-labelledby="dateLabel">
+          <strong id="dateLabel">Choose a date</strong>
+          <div class="date-grid" id="dateGrid"></div>
+          <input id="date" name="date" type="hidden" />
+          <p class="date-note">Once we open, same-day reservations are by phone only.</p>
+        </div>
 
+        <div class="field-grid" id="reservationDetails" hidden>
           <div class="field">
             <label for="timeDisplay">Time</label>
             <button class="picker-trigger" id="timeDisplay" type="button" data-picker="time">6:00 PM</button>
@@ -646,7 +648,7 @@
           </div>
 
           <div class="field">
-            <label for="phone">Phone</label>
+            <label for="phone">Mobile phone</label>
             <input id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel" enterkeyhint="done" placeholder="Phone number" required />
           </div>
 
@@ -657,16 +659,28 @@
         </div>
 
         <p id="reservationError" role="alert" hidden></p>
-        <button class="submit-btn" type="submit">Request Reservation</button>
+        <button class="submit-btn" type="submit" hidden>Request Reservation</button>
       </form>
     </section>
   </div>
 
   <script src="../../js/reservation-api.js?v=20261217-5"></script>
 
+  <dialog class="modal" id="sameDayDialog" aria-labelledby="sameDayTitle" aria-describedby="sameDayInfo">
+    <h2 id="sameDayTitle">EHWA Downtown</h2>
+    <p id="sameDayInfo">Same-day reservations are by phone only.</p>
+    <a class="modal-btn call-link" href="tel:+14372672266">Call (437) 267-2266</a>
+    <button class="modal-btn change-date" type="button" id="changeDate">Choose another date</button>
+  </dialog>
+
   <div class="modal-backdrop" id="reservationModal" aria-hidden="true">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="reservationModalTitle">
-      <h2 id="reservationModalTitle">Reservation Request Received</h2>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="reservationModalTitle" aria-describedby="replyNote">
+      <h2 id="reservationModalTitle" tabindex="-1">Reservation request received</h2>
+      <p class="reply-note" id="replyNote">
+        <strong>Your reservation is pending until you reply to our text.</strong>
+        <span id="replyTiming"></span>
+        Please reply to confirm your table and help us reduce no-shows.
+      </p>
       <div class="modal-details" id="reservationModalDetails" hidden></div>
       <button class="modal-btn" type="button" id="reservationModalClose">Close</button>
     </div>
@@ -699,12 +713,12 @@
     </div>
   </div>
 
+  <script src="../../js/reservation-dates.js?v=20261217-2"></script>
   <script>
     (function () {
       const form = document.getElementById("reservationForm");
       const submitButton = form.querySelector(".submit-btn");
       const dateInput = document.getElementById("date");
-      const dateGrid = document.getElementById("dateGrid");
       const timeInput = document.getElementById("time");
       const peopleInput = document.getElementById("people");
       const timeDisplay = document.getElementById("timeDisplay");
@@ -782,57 +796,8 @@
         }).format(date);
       };
 
-      const dateOptions = [];
-      const start = new Date();
-      start.setHours(0, 0, 0, 0);
-      for (let i = 0; i < 10; i += 1) {
-        const optionDate = new Date(start);
-        optionDate.setDate(start.getDate() + i);
-        dateOptions.push(formatInputDate(optionDate));
-      }
-      let calendarCursor = new Date(start.getFullYear(), start.getMonth(), 1);
+      let calendarCursor;
       let submittedReservation = null;
-
-      const renderDateGrid = () => {
-        dateGrid.innerHTML = "";
-        const visibleDates = dateOptions.slice(0, 5);
-
-        visibleDates.forEach((value) => {
-          const date = new Date(value + "T00:00:00");
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "date-chip";
-          if (dateInput.value === value) {
-            button.classList.add("is-active");
-          }
-          const weekdayLabel = value === visibleDates[0] ? "Today" : new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(date);
-          button.innerHTML = `<strong>${weekdayLabel}</strong><span>${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(date)}</span>`;
-          button.addEventListener("click", () => {
-            dateInput.value = value;
-            syncDateState();
-          });
-          dateGrid.appendChild(button);
-        });
-
-        const moreButton = document.createElement("button");
-        moreButton.type = "button";
-        moreButton.className = "date-chip more-chip";
-        const selectedIsCustom = dateInput.value && !visibleDates.includes(dateInput.value);
-        moreButton.innerHTML = selectedIsCustom
-          ? `<span>Chosen</span><strong>${formatDisplayDate(dateInput.value)}</strong>`
-          : "<span>More</span><strong>Choose</strong>";
-        if (selectedIsCustom) {
-          moreButton.classList.add("is-active");
-        }
-        moreButton.addEventListener("click", () => {
-          openSheet("date");
-        });
-        dateGrid.appendChild(moreButton);
-      };
-
-      const syncDateState = () => {
-        renderDateGrid();
-      };
 
       const isNextDayReservationTime = (value) => {
         return ["12:00 AM", "12:30 AM", "1:00 AM"].includes(String(value).trim().toUpperCase());
@@ -860,7 +825,6 @@
 
       const resetReservationForm = () => {
         form.reset();
-        dateInput.value = dateOptions[0];
         timeInput.value = "6:00 PM";
         timeDisplay.textContent = "6:00 PM";
         peopleInput.value = "4 guests";
@@ -873,7 +837,7 @@
         phoneInput.setCustomValidity("");
         notesInput.value = "";
         closeSheet();
-        syncDateState();
+        dates.reset();
       };
 
       const renderModalDetails = () => {
@@ -914,13 +878,16 @@
 
       const openModal = () => {
         renderModalDetails();
+        dates.showReplyTiming(submittedReservation.date);
         modal.classList.add("is-open");
         modal.setAttribute("aria-hidden", "false");
+        document.getElementById("reservationModalTitle").focus();
       };
 
       const closeModal = () => {
         modal.classList.remove("is-open");
         modal.setAttribute("aria-hidden", "true");
+        document.querySelector("#dateGrid button").focus();
       };
 
       const closeSheet = () => {
@@ -936,12 +903,14 @@
 
         if (key === "date") {
           sheetTitle.textContent = "Choose date";
-          const selectedDate = dateInput.value ? new Date(dateInput.value + "T00:00:00") : new Date();
+          const selectedDate = new Date((dateInput.value || dates.bookingWindow().today) + "T00:00:00");
           calendarCursor = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
           calendarShell.hidden = false;
           renderCalendar();
           sheet.classList.add("is-open");
           sheet.setAttribute("aria-hidden", "false");
+          const day = calendarGrid.querySelector(".is-selected") || calendarGrid.querySelector("button:not(:disabled)");
+          day?.focus();
           return;
         }
 
@@ -1061,7 +1030,7 @@
 
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
-        if (submitButton.disabled) return;
+        if (submitButton.disabled || !dates.canSubmit()) return;
         if (!isValidCanadianPhone(phoneInput.value)) {
           phoneInput.setCustomValidity("Please enter a valid Canadian phone number.");
           phoneInput.reportValidity();
@@ -1106,8 +1075,7 @@
         const monthStart = new Date(calendarCursor.getFullYear(), calendarCursor.getMonth(), 1);
         const monthEnd = new Date(calendarCursor.getFullYear(), calendarCursor.getMonth() + 1, 0);
         const firstWeekday = monthStart.getDay();
-        const todayFloor = new Date();
-        todayFloor.setHours(0, 0, 0, 0);
+        const { first, phoneOnly } = dates.bookingWindow();
 
         for (let i = 0; i < firstWeekday; i += 1) {
           const empty = document.createElement("div");
@@ -1123,15 +1091,15 @@
           button.className = "calendar-day";
           button.textContent = String(day);
 
-          if (date < todayFloor) {
+          if (value < first) {
             button.classList.add("is-disabled");
             button.disabled = true;
           } else {
-            button.addEventListener("click", () => {
-              dateInput.value = value;
-              syncDateState();
-              closeSheet();
-            });
+            if (value === phoneOnly) {
+              button.setAttribute("aria-label", "Call for a same-day reservation");
+              button.setAttribute("aria-haspopup", "dialog");
+            }
+            button.addEventListener("click", () => dates.select(value));
           }
 
           if (dateInput.value === value) {
@@ -1169,9 +1137,7 @@
         }
       });
 
-      dateInput.value = dateOptions[0];
-      renderDateGrid();
-      syncDateState();
+      const dates = createReservationDates({ openSheet, closeSheet, formatDisplayDate });
     })();
   </script>
 </body>
