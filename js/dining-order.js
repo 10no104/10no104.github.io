@@ -1770,6 +1770,7 @@ function scheduleDiningRealtimeRefresh() {
   diningRealtimeRefreshTimer = window.setTimeout(() => {
     diningRealtimeRefreshTimer = null;
     flushDiningRealtimeRefresh().catch((error) => {
+      window.ehwaReportError?.("realtime", error);
       console.error("Dining Realtime refresh failed", error);
     });
   }, DINING_REALTIME_DEBOUNCE_MS);
@@ -1915,6 +1916,7 @@ async function refreshQrSession({ manual = false, reconcileOnly = false } = {}) 
       if (diningRealtimeChannel && diningRealtimeTopic !== expectedTopic) stopDiningRealtime();
       if (!diningRealtimeChannel && expectedTopic) {
         startDiningRealtime().catch((error) => {
+          window.ehwaReportError?.("realtime", error);
           console.error("Dining Realtime setup failed; using recovery sync.", error);
         });
       }
@@ -1953,6 +1955,7 @@ async function refreshQrSession({ manual = false, reconcileOnly = false } = {}) 
     }
     qrSessionLoadError = false;
   } catch (error) {
+    window.ehwaReportError?.("qr-refresh", error);
     if (!qrSessionLoadError) console.error("QR session refresh failed", error);
     guestPartyConflict = null;
     currentQrSession = null;
@@ -2272,6 +2275,7 @@ function setupOrderForm() {
       statusEl.className = "order-status is-success";
       showRequestToast(`Order${requestNumber} sent.`);
     } catch (error) {
+      window.ehwaReportError?.("order-submit", error);
       console.error("Order submission failed", error);
       const conflictMessage = getGuestPartyConflictMessage(error);
       statusEl.textContent = conflictMessage || "Could not send the order. Please try again or call a server.";
@@ -3039,6 +3043,7 @@ function setupPageControls() {
       showRequestToast(`${selectedServerRequestType} request sent.`);
       closeServerModal();
     } catch (error) {
+      window.ehwaReportError?.("server-call", error);
       console.error("Server call failed", error);
       const conflictMessage = getGuestPartyConflictMessage(error);
       statusEl.textContent = conflictMessage || "Could not call a server. Please try again.";
@@ -3146,6 +3151,7 @@ async function bootstrap() {
     allMenus = prepareMenuFlavorFamilies(remoteMenus);
     menuStatus = allMenus.length ? "" : "No items are available at this location right now.";
   } catch (error) {
+    window.ehwaReportError?.("menu-load", error);
     console.error(error);
     menuStatus = "Could not load the menu. Refresh this page or ask your server.";
   }

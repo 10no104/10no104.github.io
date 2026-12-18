@@ -6,6 +6,15 @@ window.ReservationAPI = (()=> {
   const apikey = "sb_publishable_3Ox2JIQXVLwusT-xzIMJ4g_YXTR5q8e";
 
   async function rpc(name, args, token, ref) {
+    try {
+      return await request(name, args, token, ref);
+    } catch (error) {
+      window.ehwaReportError?.(`reservation-${name}`, error);
+      throw error;
+    }
+  }
+
+  async function request(name, args, token, ref) {
     const headers = { apikey, "Content-Type": "application/json" };
     if (token) headers.Authorization = `Bearer ${token}`;
     if (ref) headers["x-king-ref-session"] = ref;
@@ -19,6 +28,7 @@ window.ReservationAPI = (()=> {
     if (!response.ok || data?.error || data?.duplicate) {
       const reason = data?.duplicate ? "duplicate" : data?.error || data?.message;
       const error = new Error(reason || "Request failed");
+      error.status = response.status;
       error.denied = response.status === 401 || response.status === 403;
       throw error;
     }

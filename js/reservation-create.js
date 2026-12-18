@@ -69,6 +69,11 @@ window.createGuestReservation = (() => {
       if (result?.duplicate) throw new Error("duplicate");
       if (!response.ok || result?.error || !result?.saved) throw new Error(result?.error || "unknown");
       return result;
+    } catch (error) {
+      if (!["verification", "booking_limit"].includes(error.message)) {
+        window.ehwaReportError?.("reservation-guest", error);
+      }
+      throw error;
     } finally {
       // Turnstile tokens are single use, including a failed booking attempt.
       if (widget != null) {
