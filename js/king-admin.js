@@ -1238,6 +1238,7 @@
           item.romanized_name,
           item.flavor_group?.nameKo,
           item.flavor_group?.nameEn,
+          item.flavor_group?.description,
           item.name_en,
           item.description,
           item.tags,
@@ -1597,17 +1598,19 @@
     if (container) container.innerHTML = renderTokenPicker(field, value);
   }
 
-  function menuPreview(item) {
+  function menuPreview(item, count = 0) {
     return `
       <div class="menu-preview-visual">
+        ${count ? `<div class="menu-qr-cover" data-count="${count} MENUS">` : ""}
         <img class="menu-preview-image" data-preview-image src="${escapeHtml(item.image_url || FALLBACK_IMAGE)}" alt="${escapeHtml(item.name_en || item.name_ko || "메뉴 사진")}" loading="lazy" />
+        ${count ? "</div>" : ""}
         <div class="menu-preview-content">
           <p class="menu-preview-name-ko" data-preview-name-ko>${escapeHtml(item.name_ko || item.name_en || "이름 없음")}</p>
           <p class="menu-preview-name-en" data-preview-name-en>${escapeHtml(item.name_en)}</p>
           <p class="menu-preview-desc" data-preview-description>${escapeHtml(item.description)}</p>
           <div class="menu-meta" data-preview-tags>${renderTagBadgesFromValues(item.tags, item.ingredient)}</div>
         </div>
-        <div class="menu-preview-price" data-preview-price>${escapeHtml(formatPrice(item.price))}</div>
+        <div class="menu-preview-price" data-preview-price>${count && item.price != null ? "From " : ""}${escapeHtml(formatPrice(item.price))}</div>
       </div>`;
   }
 
@@ -1663,31 +1666,75 @@
     </section>`;
   }
 
+  function comparisonInfo(row) {
+    const { downtown, uptown } = row;
+    const paired = Boolean(downtown && uptown);
+    const changes = KingMenu.differences(downtown, uptown);
+    const photo = paired && (downtown.image_url || "") !== (uptown.image_url || "");
+    const summary = paired
+      ? [changes.length ? changes.map(key => KingMenu.fields[key]).join(", ") + " 다름" : "메뉴 정보 동일",
+        photo ? "사진 다름" : "사진 동일"].join(" · ")
+      : row.ambiguous ? "이름 중복" : "한 지점만 등록";
+    return { row, paired, changes, photo, summary };
+  }
+
+  function renderComparisonRow({ row, paired, changes, summary }) {
+    return `<article class="menu-comparison">
+      <div class="menu-diff ${changes.length || !paired ? "has-diff" : ""}">${summary}</div>
+      ${KingMenu.branches.map(branch => comparisonSide(row, branch, changes)).join("")}
+    </article>`;
+  }
+
+  function renderFamilySide(card, branch) {
+    const previews = card[branch].map(item => {
+      const count = item.group?.members.length || 0;
+      return `<div class="menu-qr-preview">
+        ${menuCaption(item, branch)}
+        ${menuPreview(item, count)}
+      </div>`;
+    });
+    return `<div class="menu-side">${previews.join("") ||
+      `<b>${formatBranchLabel(branch)}</b><small>등록된 메뉴가 없습니다.</small>`}</div>`;
+  }
+
   function renderComparison(items) {
-    // Match before filtering so a search hit in one description still shows both sides.
-    const visible = new Map(items.map((item, index) => [item, index]));
-    const rank = row => Math.min(visible.get(row.downtown) ?? Infinity, visible.get(row.uptown) ?? Infinity);
     const filter = byId("menuCompareFilter").value;
-    return KingMenu.compare(state.menuItems)
-      .filter(row => Number.isFinite(rank(row)))
-      .sort((a, b) => rank(a) - rank(b))
-      .map(row => {
-        const { downtown, uptown } = row;
-        const paired = downtown && uptown;
-        const changes = KingMenu.differences(downtown, uptown);
-        const photo = paired && (downtown.image_url || "") !== (uptown.image_url || "");
-        if (filter === "photo" && !photo) return "";
-        if (state.menuUnique && (paired || row.ambiguous)) return "";
-        if (filter === "details" && !changes.includes("price") && !changes.includes("description")) return "";
-        const summary = paired
-          ? [changes.length ? changes.map(key => KingMenu.fields[key]).join(", ") + " 다름" : "메뉴 정보 동일",
-            photo ? "사진 다름" : "사진 동일"].join(" · ")
-          : row.ambiguous ? "이름 중복" : "한 지점만 등록";
-        return `<article class="menu-comparison">
-          <div class="menu-diff ${changes.length || !paired ? "has-diff" : ""}">${summary}</div>
-          ${KingMenu.branches.map(branch => comparisonSide(row, branch, changes)).join("")}
-        </article>`;
-      }).join("");
+    const matches = ({ row, paired, photo, changes }) => {
+      if (state.menuUnique) return !paired && !row.ambiguous;
+      if (filter === "photo") return photo;
+      if (filter === "details") return changes.includes("price") || changes.includes("description");
+      return true;
+    };
+    return KingMenu.comparisonCards(state.menuItems, items, MenuFlavors).map(card => {
+      const rows = card.rows.map(comparisonInfo);
+      const hits = rows.filter(matches);
+      if (!card.grouped) return hits.map(renderComparisonRow).join("");
+
+      // Covers and descriptions can differ even if every individual flavor matches.
+      const preview = card.downtown.length === 1 && card.uptown.length === 1
+        ? comparisonInfo({ downtown: card.downtown[0], uptown: card.uptown[0] }) : null;
+      if (!hits.length && !(preview && matches(preview))) return "";
+      const unique = rows.filter(info => !info.paired && !info.row.ambiguous).length;
+      const changed = rows.filter(info => info.paired && (info.photo || info.changes.length)).length;
+      const notes = [
+        preview?.changes.length ? "묶음 정보 다름" : "",
+        preview?.photo ? "대표 사진 다름" : "",
+        changed ? `차이 있는 맛 ${changed}개` : "",
+        unique ? `지점 고유 ${unique}개` : "",
+        rows.some(info => info.row.ambiguous) ? "이름 중복" : ""
+      ].filter(Boolean);
+      const details = hits.length ? hits : rows;
+      return `<details class="menu-family-compare">
+        <summary>
+          <div class="menu-comparison">
+            <div class="menu-diff ${notes.length ? "has-diff" : ""}">${notes.join(" · ") || "메뉴 정보 및 사진 동일"}</div>
+            ${KingMenu.branches.map(branch => renderFamilySide(card, branch)).join("")}
+          </div>
+          <span class="menu-family-toggle">맛별 비교 · 편집</span>
+        </summary>
+        <div class="menu-family-rows">${details.map(renderComparisonRow).join("")}</div>
+      </details>`;
+    }).join("");
   }
 
   function renderComparisonPanel() {

@@ -48,6 +48,91 @@ const KingMenu = (() => {
     return rows;
   }
 
+  // Keep the original comparison rows as edit targets. Only the previews are
+  // collapsed, using the same available items and branch scope as QR ordering.
+  function comparisonCards(items, visible, flavors) {
+    const rows = compare(items);
+    const rank = new Map(visible.map((item, index) => [item, index]));
+    const owner = new Map(rows.map(row => [row, { rows: [row], downtown: [], uptown: [] }]));
+    const families = [];
+
+    // A group on one side can correspond to several singles on the other.
+    function join(list) {
+      const card = owner.get(list[0]);
+      for (const row of list) {
+        const other = owner.get(row);
+        if (other === card) continue;
+        card.rows.push(...other.rows);
+        for (const child of other.rows) owner.set(child, card);
+      }
+    }
+
+    for (const branch of branches) {
+      const byItem = new Map(rows.filter(row => row[branch]).map(row => [row[branch], row]));
+      const available = items.filter(item => includes(item, branch) && item.is_available);
+      const previews = flavors.collapse(available, group => {
+        const children = group.members.map(member => byItem.get(member));
+        join(children);
+        const cover = group.cover || group.members[0];
+        const prices = group.members.map(item => item.price).filter(price => price != null && price !== "");
+        const tags = group.members.map(item => String(item.tags || "").split(",").map(tag => tag.trim()).filter(Boolean));
+        const ingredient = group.members[0].ingredient || "";
+        return {
+          branches: branch, group, children,
+          category: group.members[0].category, label: group.members[0].label,
+          name_ko: group.nameKo, name_en: group.nameEn, description: group.description,
+          tags: tags[0].filter(tag => tags.every(list => list.includes(tag))).join(","),
+          ingredient: group.members.every(item => (item.ingredient || "") === ingredient) ? ingredient : "",
+          price: prices.length ? Math.min(...prices) : null,
+          image_url: cover.image_url, is_available: true
+        };
+      });
+      families.push(...previews.filter(item => item.group));
+    }
+
+    // Branch copies may keep a group ID, or be created independently by name.
+    const ids = new Map();
+    const matched = new Set();
+    for (const family of families) {
+      const first = family.children[0];
+      if (ids.has(family.group.id)) {
+        join([ids.get(family.group.id), first]);
+        matched.add(family.group.id);
+      } else ids.set(family.group.id, first);
+    }
+    const unpaired = families.filter(family => !matched.has(family.group.id));
+    for (const { downtown, uptown } of compare(unpaired)) {
+      if (downtown && uptown) {
+        join([downtown.children[0], uptown.children[0]]);
+      }
+    }
+
+    const grouped = { downtown: new Set(), uptown: new Set() };
+    for (const family of families) {
+      owner.get(family.children[0])[family.branches].push(family);
+      for (const item of family.group.members) grouped[family.branches].add(item);
+    }
+    const cards = [...new Set(owner.values())];
+    for (const card of cards) {
+      card.rank = Infinity;
+      card.grouped = card.rows.length > 1;
+      for (const row of card.rows) {
+        for (const branch of branches) {
+          const item = row[branch];
+          if (!item) continue;
+          card.rank = Math.min(card.rank, rank.get(item) ?? Infinity);
+          if (!grouped[branch].has(item)) card[branch].push(item);
+        }
+      }
+      if (!card.grouped) continue;
+      // Keep configured flavor order in the expanded comparison as well.
+      const ordered = branches.flatMap(branch => card[branch].flatMap(item => item.children || []));
+      const order = new Map([...new Set(ordered)].map((row, i) => [row, i]));
+      card.rows.sort((a, b) => (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity));
+    }
+    return cards.filter(card => Number.isFinite(card.rank)).sort((a, b) => a.rank - b.rank);
+  }
+
   function differences(a, b) {
     if (!a || !b) return [];
     return Object.keys(fields).filter(field => {
@@ -72,7 +157,7 @@ const KingMenu = (() => {
     return { id: item.id, updated_at: item.updated_at, fields };
   }
 
-  return { branches, fields, includes, compare, differences, change };
+  return { branches, fields, includes, compare, comparisonCards, differences, change };
 })();
 
 if (typeof module !== "undefined") module.exports = KingMenu;
