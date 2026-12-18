@@ -2478,6 +2478,7 @@ async function loadDiningStaffMenu() {
     })).filter((item) => Number.isFinite(item.id));
     state.staffMenuLoaded = true;
   } catch (error) {
+    window.ehwaReportError?.("menu-load", error);
     console.error("Staff menu load failed", error);
     state.staffMenuError = "Staff menu could not be loaded.";
   } finally {
@@ -2520,6 +2521,7 @@ async function submitDiningStaffOrder() {
     state.tableOrderAuditPartyId = null;
     await refreshBusinessDay();
   } catch (error) {
+    window.ehwaReportError?.("staff-order", error);
     console.error("Staff manual order failed", error);
     state.partyActionError = "The staff order was not added. Check the active session and try again.";
   } finally {
@@ -2551,6 +2553,7 @@ async function adjustDiningOrderItem(orderItemId, newQuantity, reason = "") {
     await refreshDiningRequests({ manual: true });
     await refreshBusinessDay();
   } catch (error) {
+    window.ehwaReportError?.("item-adjust", error);
     console.error("Order Item adjustment failed", error);
     state.partyActionError = /PAID_ORDER_ITEM_LOCKED/i.test(String(error?.message || ""))
       ? "This item is payment locked and cannot be changed."
@@ -2586,6 +2589,7 @@ async function recordSelectedPartyPayment() {
     state.tableOrderAuditPartyId = null;
     await refreshBusinessDay();
   } catch (error) {
+    window.ehwaReportError?.("payment", error);
     console.error("Party payment failed", error);
     state.partyActionError = /EXCEEDS_REMAINING/i.test(String(error?.message || ""))
       ? "The remaining balance changed. Refresh and try again."
@@ -2758,6 +2762,7 @@ async function closeDiningParty(partyId) {
     state.selectedMapTableCode = null;
     succeeded = true;
   } catch (error) {
+    window.ehwaReportError?.("party-close", error);
     console.error("Party close failed", error);
     state.partyActionError = "The dining session could not be closed. Please try again.";
   }
@@ -2805,6 +2810,7 @@ async function endSelectedTableSession() {
       succeeded = await endQrSession(activeSession.qr_number);
     }
   } catch (error) {
+    window.ehwaReportError?.("payment", error);
     console.error("Checkout payment failed", error);
     const errorMessage = String(error?.message || "");
     state.partyActionError = /PARTY_HAS_REMAINING_BALANCE/i.test(errorMessage)
@@ -2835,6 +2841,7 @@ async function markDiningGuestPaid(displayCode) {
       renderGuestLookupBill(bill);
     }
   } catch (error) {
+    window.ehwaReportError?.("payment", error);
     console.error("Guest payment update failed", error);
     state.partyActionError = `Guest ${normalizedCode} was not marked paid. Please try again.`;
   }
@@ -2938,6 +2945,7 @@ async function recordSelectedGuestPayment() {
       await loadTableOrderBalance(bill.party_id);
     }
   } catch (error) {
+    window.ehwaReportError?.("payment", error);
     console.error("Guest payment failed", error);
     const result = document.getElementById("guestLookupResult");
     if (result) {
@@ -3678,6 +3686,7 @@ async function refreshDiningRequests({ manual = false } = {}) {
       state.requestLoadError = false;
       state.requestActionError = "";
     } else {
+      window.ehwaReportError?.("dashboard-load", requestResult.reason);
       console.error("Dining request refresh failed", requestResult.reason);
       state.requestLoadError = true;
     }
@@ -3687,6 +3696,7 @@ async function refreshDiningRequests({ manual = false } = {}) {
       state.qrSessionLoadError = false;
       state.qrSessionActionError = "";
     } else {
+      window.ehwaReportError?.("qr-refresh", qrSessionResult.reason);
       console.error("QR session refresh failed", qrSessionResult.reason);
       state.qrSessionLoadError = true;
     }
@@ -3695,6 +3705,7 @@ async function refreshDiningRequests({ manual = false } = {}) {
       state.tableLayouts = new Map(tableLayoutResult.value.map((layout) => [layout.zone, layout]));
       state.tableLayoutLoadError = false;
     } else {
+      window.ehwaReportError?.("table-load", tableLayoutResult.reason);
       console.error("Table layout refresh failed", tableLayoutResult.reason);
       state.tableLayoutLoadError = true;
     }
@@ -3742,6 +3753,7 @@ function scheduleDiningRealtimeRefresh() {
   state.diningRealtimeRefreshTimer = window.setTimeout(() => {
     state.diningRealtimeRefreshTimer = null;
     flushDiningRealtimeRefresh().catch((error) => {
+      window.ehwaReportError?.("realtime", error);
       console.error("Dining Realtime refresh failed", error);
     });
   }, DINING_REALTIME_DEBOUNCE_MS);
@@ -3900,6 +3912,7 @@ async function startDiningRealtime() {
         if (error) console.error("Dining Realtime subscription failed", error);
       });
   } catch (error) {
+    window.ehwaReportError?.("realtime", error);
     console.error("Dining Realtime setup failed; using 5-minute recovery sync.", error);
   }
 }
@@ -3951,6 +3964,7 @@ async function updateDiningRequestStatus(requestId, nextStatus) {
     state.requestLoadError = false;
     state.requestActionError = "";
   } catch (error) {
+    window.ehwaReportError?.("order-update", error);
     console.error("Dining request status update failed", error);
     state.requestActionError = "Status was not updated. Please try again.";
   } finally {
@@ -4915,21 +4929,25 @@ function bootstrapAdmin() {
   return Promise.all([
     queenReservations.fetchRows().catch(() => []),
     fetchDiningRequests().catch((error) => {
+      window.ehwaReportError?.("dashboard-load", error);
       console.error("Dining request load failed", error);
       state.requestLoadError = true;
       return [];
     }),
     fetchQrSessions().catch((error) => {
+      window.ehwaReportError?.("qr-refresh", error);
       console.error("QR session load failed", error);
       state.qrSessionLoadError = true;
       return [];
     }),
     fetchDiningTableLayouts().catch((error) => {
+      window.ehwaReportError?.("table-load", error);
       console.error("Table layout load failed", error);
       state.tableLayoutLoadError = true;
       return [];
     }),
     fetchDiningAdminSnapshot().catch((error) => {
+      window.ehwaReportError?.("dashboard-load", error);
       console.error("Party architecture load failed", error);
       state.partyArchitectureAvailable = false;
       state.partyQrPoolAvailable = false;
@@ -4985,6 +5003,7 @@ async function performAutoRefresh() {
     if (!state.reservations.length) {
       document.getElementById("reservationList").innerHTML = '<div class="empty-state">예약을 불러올 수 없습니다. 로그인과 연결을 확인해 주세요.</div>';
     }
+    window.ehwaReportError?.("dashboard-load", error);
     console.error("Auto refresh failed", error);
   }
 }

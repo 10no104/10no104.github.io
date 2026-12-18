@@ -1520,6 +1520,7 @@
       .order("sort_order", { ascending: true, nullsFirst: false })
       .order("id", { ascending: true });
     if (error) {
+      window.ehwaReportError?.("menu-load", error);
       setMenuStatus(error.message, "error");
       return;
     }
@@ -1988,6 +1989,7 @@
       renderMenu();
       setMenuStatus("카테고리 버튼 순서를 저장했습니다.", "success");
     } catch (error) {
+      window.ehwaReportError?.("menu-save", error);
       setMenuStatus(error.message, "error");
     }
   }
@@ -2007,6 +2009,7 @@
       renderMenu();
       setMenuStatus(`${formatOrderScopeLabel(isAll ? "all" : state.menuOrderView)} 순서를 저장했습니다.`, "success");
     } catch (error) {
+      window.ehwaReportError?.("menu-save", error);
       setMenuStatus(error.message, "error");
     }
   }
@@ -2119,6 +2122,7 @@
       renderMenu();
       setMenuStatus(`${formatBranchLabel(branch)} 메뉴를 ${action}했습니다.`, "success");
     } catch (error) {
+      window.ehwaReportError?.("menu-save", error);
       status.textContent = error.message;
     }
   }
@@ -4258,6 +4262,7 @@
       renderScheduleBoard();
       setScheduleStatus("스케줄을 확정했습니다.", "success");
     } catch (error) {
+      window.ehwaReportError?.("schedule-save", error);
       setScheduleStatus(error.message || "스케줄 저장에 실패했습니다.", "error");
     }
   }
@@ -4307,6 +4312,7 @@
       renderScheduleBoard();
       setScheduleStatus("해당 주간을 초기화했습니다.", "success");
     } catch (error) {
+      window.ehwaReportError?.("schedule-save", error);
       setScheduleStatus(error.message || "주간 초기화에 실패했습니다.", "error");
     }
   }

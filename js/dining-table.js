@@ -893,6 +893,7 @@ async function saveCurrentLayout() {
     state.layouts.set(state.zone, normalized);
     setSaveState(`${FLOOR_LABELS[state.zone]} saved · revision ${normalized.revision}`, "is-saved");
   } catch (error) {
+    window.ehwaReportError?.("table-save", error);
     console.error(error);
     setSaveState("Map was not saved. Check Supabase setup.", "is-error");
   } finally {
@@ -913,6 +914,7 @@ async function reloadCurrentLayout() {
     state.databaseAvailable = true;
     setSaveState(saved.revision ? `${FLOOR_LABELS[state.zone]} loaded · revision ${saved.revision}` : "No saved map yet");
   } catch (error) {
+    window.ehwaReportError?.("table-load", error);
     console.error(error);
     state.databaseAvailable = false;
     setSaveState("Could not reload map storage", "is-error");

@@ -209,6 +209,7 @@ async function refreshBill() {
     const bill = await lookupBill();
     renderBill(bill);
   } catch (error) {
+    window.ehwaReportError?.("bill-load", error);
     console.error(error);
     root.innerHTML = `
       <section class="empty-card">
