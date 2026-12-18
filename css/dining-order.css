@@ -1,3 +1,8 @@
+.menu-page {
+  --dish-background: #d4ded3;
+  --dish-shadow: 0 2px 2.5px rgba(48, 28, 15, 0.22);
+}
+
 .menu-card-badges {
   display: none;
 }
@@ -13,14 +18,14 @@
   overflow: hidden;
   border: 0;
   border-radius: 30px;
-  background: rgba(44, 33, 22, 0.08);
+  background: var(--dish-background);
   box-shadow: 0 16px 28px rgba(39, 22, 11, 0.14);
   cursor: pointer;
   isolation: isolate;
 }
 
 .menu-preview-gallery.is-single {
-  display: block;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .menu-preview-shot {
@@ -28,7 +33,7 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: #eee6da;
+  background: inherit;
 }
 
 .menu-preview-shot:first-child,
@@ -48,11 +53,16 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  filter: drop-shadow(var(--dish-shadow));
   transition: opacity 0.2s ease, transform 0.35s ease;
 }
 
 .menu-preview-image.is-lazy {
   opacity: 0.18;
+}
+
+.menu-preview-gallery:not(.is-single) {
+  --dish-shadow: 0 1px 1.5px rgba(48, 28, 15, 0.2);
 }
 
 .menu-preview-shot:nth-child(2) .menu-preview-image {
@@ -63,8 +73,10 @@
   object-position: 42% 62%;
 }
 
-.menu-preview-gallery:hover .menu-preview-image {
-  transform: scale(1.035);
+@media (hover: hover) {
+  .menu-preview-gallery:hover .menu-preview-image {
+    transform: scale(1.035);
+  }
 }
 
 .menu-preview-flavor-marker {
@@ -538,12 +550,19 @@
   width: 64px;
   height: 64px;
   border-radius: 18px;
-  object-fit: cover;
+  overflow: hidden;
   align-self: center;
   justify-self: end;
   border: 1px solid rgba(125, 98, 63, 0.14);
-  background: rgba(248, 240, 228, 0.9);
+  background: var(--dish-background);
   box-shadow: 0 10px 18px rgba(45, 30, 17, 0.08);
+}
+
+.order-item-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: drop-shadow(var(--dish-shadow));
 }
 
 .order-qty {
@@ -1792,7 +1811,7 @@ body.menu-page.is-detail-view .to-top {
   width: 100%;
   aspect-ratio: 1 / 1;
   overflow: hidden;
-  background: #eee6da;
+  background: var(--dish-background);
 }
 
 .menu-detail-slide img {
@@ -1801,6 +1820,7 @@ body.menu-page.is-detail-view .to-top {
   height: 100%;
   object-fit: cover;
   object-position: center;
+  filter: drop-shadow(0 6px 9px rgba(48, 28, 15, 0.18));
 }
 
 .menu-detail-gallery.is-single .menu-detail-slide-media {
@@ -2374,13 +2394,14 @@ body.menu-page.is-detail-view .to-top {
   position: relative;
   height: 132px;
   overflow: hidden;
-  background: #e8ddcf;
+  background: var(--dish-background);
 }
 
 .menu-customization-option-media img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  filter: drop-shadow(var(--dish-shadow));
   transition: transform 0.28s ease;
 }
 

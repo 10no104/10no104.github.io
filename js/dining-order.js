@@ -2205,7 +2205,9 @@ function renderOrderSummary() {
                 <button class="order-remove-btn" type="button" data-remove-id="${escapeHtml(item.cartKey)}">Remove</button>
               </div>
             </div>
-            <img class="order-item-thumb" src="${escapeHtml(item.imageUrl || MENU_IMAGE_PLACEHOLDER)}" alt="${escapeHtml(item.nameEn || item.nameKo)}" />
+            <span class="order-item-thumb">
+              <img src="${escapeHtml(item.imageUrl || MENU_IMAGE_PLACEHOLDER)}" alt="${escapeHtml(item.nameEn || item.nameKo)}" />
+            </span>
           </article>
         `;
       })
