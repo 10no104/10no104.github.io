@@ -1,4 +1,5 @@
 body.menu-page {
+  --dish-background: #222a28;
   position: relative;
   min-height: 100vh;
   isolation: isolate;
@@ -35,6 +36,16 @@ body.menu-page::before {
     url("../assets/pattern.webp") center / 460px auto;
   border: 1px solid rgba(125, 98, 63, 0.14);
   box-shadow: 0 10px 22px rgba(45, 30, 17, 0.08);
+}
+
+.menu-page .menu-image {
+  background: var(--dish-background);
+  box-shadow: 0 16px 28px rgba(39, 22, 11, 0.14);
+  transition: opacity 0.2s ease;
+}
+
+.menu-page .menu-image.is-lazy {
+  opacity: 0.18;
 }
 
 .menu-sticky-shell {
