@@ -1,2 +1,6 @@
 [functions.dining-staff-pin-login]
 verify_jwt = false
+
+# Guests have no login. The function authenticates each create via Siteverify.
+[functions.reservation-create]
+verify_jwt = false

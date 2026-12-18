@@ -580,6 +580,7 @@
 
   function getVisibleReservations() {
     const items = state.reservations.filter((item) => {
+      if (item.reviewReason) return false;
       if (state.reservationBranch !== "all" && item.branchKey !== state.reservationBranch) return false;
       if (state.reservationTrash) return item.status === "removed";
       return item.status !== "removed" && (state.reservationDate === "all" || item.date === state.reservationDate);
@@ -609,9 +610,13 @@
     const visible = state.reservationTrash ? items.slice(0, state.trashLimit) : items;
     const more = items.length > visible.length
       ? `<button class="pill-btn" type="button" data-trash-more>삭제된 예약 더 보기 (${visible.length}/${items.length})</button>` : "";
-    refs.reservationList.innerHTML = visible.length
+    const review = state.reservationTrash ? "" : ReservationUI.renderReviewQueue(
+      state.reservations.filter(item => state.reservationBranch === "all" || item.branchKey === state.reservationBranch),
+      refs.reservationList
+    );
+    refs.reservationList.innerHTML = review + (visible.length
       ? visible.map((item) => renderReservationCard(item)).join("") + more
-      : `<div class="empty-state">${state.reservationTrash ? "휴지통이 비어 있습니다." : "현재 조건에 맞는 예약이 없습니다."}</div>`;
+      : `<div class="empty-state">${state.reservationTrash ? "휴지통이 비어 있습니다." : "현재 조건에 맞는 예약이 없습니다."}</div>`);
   }
 
   function renderReservationAlert(open = false) {
@@ -670,8 +675,8 @@
       void saveReservationStatus(item, "reply", button);
     } else if (button.dataset.reservationAction === "edit" && requireReservationAdmin()) {
       openReservationEditor(item, (edits) => saveReservationStatus(item, "edit", refs.reservationEditSave, edits));
-    } else if (button.dataset.reservationAction === "restore") {
-      void saveReservationStatus(item, "restore", button);
+    } else if (["restore", "release"].includes(button.dataset.reservationAction)) {
+      void saveReservationStatus(item, button.dataset.reservationAction, button);
     } else if (button.dataset.reservationAction === "remove" && requireReservationAdmin()) {
       state.reservationDialogItem = item;
       refs.reservationRemoveName.textContent = item.name || "손님";

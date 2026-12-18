@@ -37,6 +37,11 @@ window.ReservationAPI = (()=> {
       case "duplicate": return "We already have this reservation. Use View or Edit Reservation to check your booking.";
       case "invalid_booking": return "Please check the date, time, number of guests, name and phone number.";
       case "rate_limit": return "Too many requests. Please wait a minute and try again.";
+      case "booking_limit": return "Please check your existing reservations or wait 10 minutes before making another request.";
+      case "verification_required": return "Please reload this page to use the updated reservation form.";
+      case "verification":
+      case "verification_unavailable": return "We couldn’t verify your browser. Please try again or call the restaurant to book.";
+      case "check_details": return "Your reservation is unchanged. Please check the group size and remove promotional text or extra links, or call the restaurant.";
       default: return "We couldn't verify your request. Check your connection and look up your reservation before trying again.";
     }
   }
@@ -66,7 +71,7 @@ window.ReservationAPI = (()=> {
         if (result && (!cache || result.revision >= cache.revision)) {
           cache = {
             ...result,
-            rows: result.rows.map(item => ({ ...item, key: item.id, smsBranch: item.branch }))
+            rows: result.rows.concat(result.review ?? []).map(item => ({ ...item, key: item.id, smsBranch: item.branch }))
           };
         }
         return cache;

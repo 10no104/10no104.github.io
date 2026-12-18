@@ -4080,14 +4080,14 @@ function getReservationSnapshot(item) {
 function getActiveReservationKeys(reservations = []) {
   return new Set(
     reservations
-      .filter((item) => item.status !== "removed")
+      .filter((item) => !item.reviewReason && item.status !== "removed")
       .map((item) => item.id)
   );
 }
 
 function getReservationSnapshots(reservations = []) {
   return new Map(
-    reservations.map((item) => [getReservationIdentity(item), getReservationSnapshot(item)])
+    reservations.filter(item => !item.reviewReason).map((item) => [getReservationIdentity(item), getReservationSnapshot(item)])
   );
 }
 
@@ -4104,7 +4104,7 @@ function syncReservations(reservations, { detectNew = false } = {}) {
   const shouldDetectNew = detectNew && state.reservationsLoaded;
   state.reservationsLoaded = true;
   const newReservations = shouldDetectNew
-    ? reservations.filter((item) => item.status !== "removed" && item.alertStatus !== "pending" && !state.knownReservationKeys.has(item.id))
+    ? reservations.filter((item) => !item.reviewReason && item.status !== "removed" && item.alertStatus !== "pending" && !state.knownReservationKeys.has(item.id))
     : [];
   const canceledReservations = shouldDetectNew
     ? reservations.filter((item) => {
@@ -4118,7 +4118,7 @@ function syncReservations(reservations, { detectNew = false } = {}) {
   const updatedReservations = shouldDetectNew
     ? reservations.filter((item) => {
         if (item.alertStatus === "pending") return false;
-        if (item.status === "removed") return false;
+        if (item.reviewReason || item.status === "removed") return false;
         const identity = getReservationIdentity(item);
         const previousSnapshot = state.knownReservationSnapshots.get(identity);
         if (!previousSnapshot) return false;
@@ -4211,6 +4211,7 @@ function getFilterDates() {
 
 function filterReservations() {
   const filtered = state.reservations.filter((item) => {
+    if (item.reviewReason) return false;
     if (state.trashMode) return item.status === "removed";
     if (item.status === "removed") return false;
     if (!state.selectedDate) return true;
@@ -4284,12 +4285,10 @@ function renderReservations() {
   renderMetrics(filtered);
   renderDateFilters();
 
-  if (!filtered.length) {
-    reservationList.innerHTML = `<div class="empty-state">${state.trashMode ? "Trash is empty." : "No reservations for this date."}</div>`;
-    return;
-  }
-
-  reservationList.innerHTML = filtered.map((item) => queenReservations.render(item, buildReservationSmsMessage(item))).join("");
+  const review = state.trashMode ? "" : ReservationUI.renderReviewQueue(state.reservations, reservationList);
+  reservationList.innerHTML = review + (filtered.length
+    ? filtered.map((item) => queenReservations.render(item, buildReservationSmsMessage(item))).join("")
+    : `<div class="empty-state">${state.trashMode ? "Trash is empty." : "No reservations for this date."}</div>`);
 }
 
 function formatPhoneNumber(value) {

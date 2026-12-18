@@ -158,8 +158,9 @@ function bindQueenReservations({ state, branch, staffToken, sync, selectDate, ed
           ...item, branch: item.branchKey === "uptown" ? "업타운" : "다운타운"
         }, (edits) => save(item, "edit", document.getElementById("reservationEditSave"), edits));
         break;
+      case "release":
       case "restore":
-        void save(item, "restore", button);
+        void save(item, button.dataset.reservationAction, button);
         break;
       case "remove":
         if (requireAccess()) remove(item);

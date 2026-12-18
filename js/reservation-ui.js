@@ -179,6 +179,27 @@ window.ReservationUI = (() => {
     `;
   }
 
+  function renderReviewQueue(items, list) {
+    const held = items.filter(item => item.reviewReason);
+    if (!held.length) return "";
+    const reasons = { form: "자동 입력 의심", party: "대규모 인원", links: "링크 확인", promotion: "광고성 문구" };
+    const open = list.querySelector(".reservation-review")?.open;
+    return `<details class="reservation-review"${open ? " open" : ""}>
+      <summary>예약 검토 ${held.length}건 · 알림 보류</summary>
+      ${held.map(item => `<article class="reservation-card" data-reservation-key="${item.key}">
+        <strong>${escapeHtml(item.branch)} · ${escapeHtml(reasons[item.reviewReason] || "내용 확인")}</strong>
+        <div>${escapeHtml(item.date)} · ${escapeHtml(item.time)} · ${escapeHtml(item.people)}</div>
+        <div>${escapeHtml(item.name)} · ${escapeHtml(item.phone)}</div>
+        <div class="reservation-notes">${escapeHtml(item.notes || "메모 없음")}</div>
+        <div class="reservation-actions">
+          <button class="pill-btn primary" type="button" data-reservation-action="release">확인 대기로 이동</button>
+          <button class="pill-btn" type="button" data-reservation-action="remove">휴지통으로</button>
+        </div>
+        <div class="reservation-error" role="alert"></div>
+      </article>`).join("")}
+    </details>`;
+  }
+
   function renderReservationCard(item, inAlert = false, tables = false, text = "") {
     const large = parseGuestCount(item.people) >= 8;
     const removed = item.status === "removed";
@@ -485,6 +506,6 @@ window.ReservationUI = (() => {
   return {
     escapeHtml, formatInputDate, addDays, toSafeDate, formatDateLabel, parseGuestCount,
     messageLink, changeSummary, alertTitle, needsReservationConfirmation, renderReservationCard,
-    writeReservation, openReservationEditor
+    writeReservation, openReservationEditor, renderReviewQueue
   };
 })();

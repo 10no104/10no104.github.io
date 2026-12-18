@@ -600,7 +600,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="../../css/reservation-policy.css?v=20261217-3" />
+  <link rel="stylesheet" href="../../css/reservation-policy.css?v=20261218-1" />
 </head>
 <body>
   <div class="shell">
@@ -656,13 +656,18 @@
           </div>
         </div>
 
+        <input name="contact_website" type="text" hidden tabindex="-1" autocomplete="off" aria-hidden="true" />
         <p id="reservationError" role="alert" hidden></p>
-        <button class="submit-btn" type="submit" hidden>Request Reservation</button>
+        <div class="booking-submit">
+          <div id="reservationCheck"></div>
+          <button class="submit-btn" type="submit" hidden>Request Reservation</button>
+        </div>
       </form>
     </section>
   </div>
 
-  <script src="../../js/reservation-api.js?v=20261217-5"></script>
+  <script src="../../js/reservation-api.js?v=20261218-1"></script>
+  <script src="../../js/reservation-create.js?v=20261218-1"></script>
 
   <dialog class="modal" id="sameDayDialog" aria-labelledby="sameDayTitle" aria-describedby="sameDayInfo">
     <h2 id="sameDayTitle">EHWA Downtown</h2>
@@ -1038,17 +1043,23 @@
         const errorBox = document.getElementById("reservationError");
         errorBox.hidden = true;
         const booking = getReservationSnapshot();
-        const data = { ...booking, branch: branchLabel.toLowerCase(), name: nameInput.value.trim(), notes: notesInput.value.trim() };
+        const data = {
+          ...booking, branch: branchLabel.toLowerCase(), name: nameInput.value.trim(), notes: notesInput.value.trim(),
+          contact_website: form.elements.contact_website.value
+        };
         submitButton.disabled = true;
         submitButton.textContent = "Sending…";
         try {
-          const result = await ReservationAPI.guest("create", booking.phone, data);
-          if (!result?.saved) throw new Error("Save failed");
+          await createGuestReservation(data);
           submittedReservation = booking;
           openModal();
           resetReservationForm();
         } catch (error) {
           errorBox.textContent = window.ReservationAPI ? ReservationAPI.guestError(error) : "Please reload this page and try again.";
+          if (error.message === "verification" || error.message === "verification_unavailable") {
+            const call = document.querySelector("#sameDayDialog .call-link").cloneNode(true);
+            errorBox.append(" ", call);
+          }
           errorBox.hidden = false;
         } finally {
           submitButton.disabled = false;
