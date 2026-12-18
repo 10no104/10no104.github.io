@@ -687,7 +687,9 @@
       state.reservationAlerts.unshift(...state.reservationAlerts.splice(index, 1));
       renderReservationAlert(true);
     } else if (button.hasAttribute("data-reply")) {
-      void saveReservationStatus(item, "reply", button);
+      if (requireReservationAdmin()) {
+        ReservationUI.chooseContactStatus(item, action => saveReservationStatus(item, action, button));
+      }
     } else if (button.dataset.reservationAction === "edit" && requireReservationAdmin()) {
       openReservationEditor(item, (edits) => saveReservationStatus(item, "edit", refs.reservationEditSave, edits));
     } else if (["restore", "release"].includes(button.dataset.reservationAction)) {
@@ -713,8 +715,32 @@
     state.reservationSaving = saving;
     if (saving) button.setAttribute("aria-busy", "true");
     else button.removeAttribute("aria-busy");
-    document.querySelectorAll("[data-reply], [data-reservation-action], #reservationConfirmBtn, #reservationRemoveDialog button, #reservationEditor :is(button, input, textarea)")
+    document.querySelectorAll("[data-reply], [data-reservation-action], #reservationCreateBtn, #reservationConfirmBtn, #reservationRemoveDialog button, #reservationEditor :is(button, input, textarea, select)")
       .forEach((el) => { el.disabled = saving; });
+  }
+
+  async function createPhoneReservation(details, branchKey) {
+    if (state.reservationSaving || !requireReservationAdmin()) return;
+    state.reservationRequest++;
+    state.reservationLoading = false;
+    setReservationSaving(refs.reservationEditSave, true);
+    refs.reservationEditError.textContent = "";
+    try {
+      await ReservationAPI.staff(branchKey, "create", details, state.menuSession.access_token);
+      refs.reservationEditor.close();
+      state.reservationBranch = branchKey;
+      state.reservationTrash = false;
+      state.reservationDate = getReservationDays().includes(details.date) ? details.date : "all";
+      renderReservations();
+      showReservationNotice("전화 예약을 추가했습니다.");
+    } catch (error) {
+      refs.reservationEditError.textContent = error.message === "duplicate"
+        ? "이미 같은 예약이 있습니다." : "저장을 확인하지 못했습니다. 예약 목록을 확인해 주세요.";
+      return;
+    } finally {
+      setReservationSaving(refs.reservationEditSave, false);
+    }
+    await fetchReservations();
   }
 
   async function saveReservationStatus(item, operation, button, edits = null) {
@@ -4391,6 +4417,15 @@
       state.trashLimit = TRASH_PAGE_SIZE;
       state.reservationBranch = button.dataset.reservationBranch;
       renderReservations();
+    });
+    byId("reservationCreateBtn").addEventListener("click", () => {
+      if (!requireReservationAdmin() || state.reservationSaving) return;
+      const today = ReservationUI.businessDate();
+      openReservationEditor({
+        branchKey: state.reservationBranch === "all" ? "" : state.reservationBranch,
+        date: state.reservationDate === "all" || state.reservationDate < today ? today : state.reservationDate,
+        time: "6:00 PM"
+      }, createPhoneReservation);
     });
     refs.reservationRefreshBtn.addEventListener("click", () => void fetchReservations());
     refs.reservationTrashBtn.addEventListener("click", () => {

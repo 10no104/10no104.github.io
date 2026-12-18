@@ -158,9 +158,81 @@ window.ReservationUI = (() => {
       title="길게 누르면 문구 없이 대화 열기">${icon}<span>${compact ? "메시지" : "문자 보내기"}</span></a>`;
   }
 
+  const toronto = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", hourCycle: "h23"
+  });
+
+  function businessDate(now = new Date()) {
+    const parts = Object.fromEntries(toronto.formatToParts(now).map(p => [p.type, Number(p.value)]));
+    // Queen's business day starts at 06:00 Toronto wall time, including DST transitions.
+    return new Date(Date.UTC(parts.year, parts.month - 1, parts.day - (parts.hour < 6 ? 1 : 0)))
+      .toISOString().slice(0, 10);
+  }
+
+  const contactLabels = {
+    phone: "전화 예약", unsent: "문자 미발송", unknown: "발송 미확인",
+    waiting: "답장 대기", overdue: "답장 없음", replied: "✓ 답장 받음"
+  };
+
+  function contactStatus(item) {
+    if (item.phoneBooking) return "phone";
+    if (item.replied) return "replied";
+    if (item.messageSent === false) return "unsent";
+    return item.messageSent === true ? "waiting" : "unknown";
+  }
+
+  function contactLabel(status, overdue) {
+    if (!overdue) return contactLabels[status];
+    const detail = status === "waiting" ? "" : `<small>${contactLabels[status]}</small>`;
+    return `<span>${contactLabels.overdue}${detail}</span>`;
+  }
+
+  function renderContactStatus(item) {
+    if (item.status === "removed") return "";
+    const status = contactStatus(item);
+    if (status === "phone") {
+      return '<span class="pill-btn reservation-reply" data-contact="phone">전화 예약</span>';
+    }
+    const service = shiftReservationDate(item.date, item.time, -1);
+    const overdue = status !== "replied" && service && service <= businessDate();
+    return `<button class="pill-btn reservation-reply" type="button" data-reply="${escapeHtml(item.key)}"
+      data-contact="${status}" data-service="${service}" aria-haspopup="dialog" ${overdue ? "data-overdue" : ""}
+      title="확인 문자 발송 및 답장 상태 변경">${contactLabel(status, overdue)}</button>`;
+  }
+
+  // A quiet dashboard reuses the same rows. Update the badge without replacing
+  // the card or interrupting an SMS long press, even if the DB revision is unchanged.
+  function refreshContactDay() {
+    const today = businessDate();
+    for (const button of document.querySelectorAll('[data-reply]:not([data-overdue], [data-contact="replied"])')) {
+      if (!button.dataset.service || button.dataset.service > today) continue;
+      button.setAttribute("data-overdue", "");
+      button.innerHTML = contactLabel(button.dataset.contact, true);
+    }
+  }
+  window.setInterval(refreshContactDay, 60000);
+  document.addEventListener("visibilitychange", refreshContactDay);
+
+  function chooseContactStatus(item, save) {
+    if (item.phoneBooking || item.status === "removed") return;
+    const status = contactStatus(item);
+    showPicker(`${item.name || "손님"} · 확인 문자`);
+    for (const [action, label, selected] of [
+      ["message_unsent", "문자 미발송", status === "unsent"],
+      ["message_sent", "발송 완료 · 답장 대기", status === "waiting"],
+      ["message_replied", "답장 받음", status === "replied"]
+    ]) {
+      choices.appendChild(option(label, () => {
+        picker.close();
+        if (!selected) save(action);
+      }, selected));
+    }
+  }
+
   function renderReservationContact(item, text) {
     const digits = item.phone.replace(/\D/g, "");
-    if (!digits) return '<div class="reservation-notes">전화번호 없음</div>';
+    if (!digits) return `<div class="reservation-contact">전화번호 없음${renderContactStatus(item)}</div>`;
     const number = digits.length === 10 ? `+1${digits}` : `+${digits}`;
     return `
       <div class="reservation-contact">
@@ -171,10 +243,7 @@ window.ReservationUI = (() => {
           </a>
           ${messageLink(item, text, true)}
         </div>
-        ${item.status === "removed" ? "" : `<button class="pill-btn reservation-reply" type="button" data-reply="${item.key}"
-          aria-pressed="${item.replied}" aria-label="${escapeHtml(item.name || "손님")} 문자 답장 받음">
-          <span aria-hidden="true">${item.replied ? "✓" : ""}</span>${item.replied ? "답장 받음" : "답장 대기"}
-        </button>`}
+        ${renderContactStatus(item)}
       </div>
     `;
   }
@@ -225,7 +294,7 @@ window.ReservationUI = (() => {
         </div>
         ${changeSummary(item)}
         ${removed && item.alertType !== "canceled"
-          ? `<div class="reservation-archived-phone">${escapeHtml(item.phone || "전화번호 없음")}${item.replied ? " · ✓ 답장 받음" : ""}</div>`
+          ? `<div class="reservation-archived-phone">${escapeHtml(item.phone || "전화번호 없음")}${item.phoneBooking ? " · 전화 예약" : item.replied ? " · ✓ 답장 받음" : ""}</div>`
           : renderReservationContact(item, text)}
         <div class="reservation-footer">
           <div class="reservation-notes">${escapeHtml(item.notes || "메모 없음")}</div>
@@ -254,10 +323,10 @@ window.ReservationUI = (() => {
   }
 
   // Queen displays the service day but stores the calendar date after midnight.
-  function shiftReservationDate(value, time, direction) {
+  function shiftReservationDate(value, time = "", direction) {
     const date = toSafeDate(value);
     if (!date) return "";
-    const offset = NEXT_DAY_TIMES.includes(time.toUpperCase()) ? direction : 0;
+    const offset = NEXT_DAY_TIMES.includes(String(time).trim().toUpperCase()) ? direction : 0;
     return formatInputDate(addDays(date, offset));
   }
 
@@ -282,6 +351,19 @@ window.ReservationUI = (() => {
       </div>
       <form id="reservationEditForm">
         <strong id="reservationEditGuest"></strong>
+        <fieldset id="reservationPhoneFields" hidden disabled>
+          <label>지점
+            <select name="location" required>
+              <option value="">지점 선택</option>
+              <option value="downtown">다운타운</option>
+              <option value="uptown">업타운</option>
+            </select>
+          </label>
+          <div class="booking-pair">
+            <label>이름<input name="guestName" required maxlength="120" pattern=".*\\S.*"></label>
+            <label>전화번호<input name="phone" type="tel" required maxlength="40" pattern=".*[0-9].*"></label>
+          </div>
+        </fieldset>
         <div>
           <span class="booking-field-label" id="reservationDatePrompt">영업일</span>
           <div class="booking-dates" role="group" aria-labelledby="reservationDatePrompt"></div>
@@ -353,7 +435,7 @@ window.ReservationUI = (() => {
   function selectDate(value) {
     day.value = value;
     dates.replaceChildren();
-    const today = new Date();
+    const today = toSafeDate(businessDate());
     let customDate = true;
     for (let i = 0; i < 5; i++) {
       const date = addDays(today, i);
@@ -380,7 +462,7 @@ window.ReservationUI = (() => {
   function renderMonth(date) {
     const first = new Date(date.getFullYear(), date.getMonth(), 1);
     const next = new Date(date.getFullYear(), date.getMonth() + 1, 1);
-    const today = formatInputDate(new Date());
+    const today = businessDate();
     const bar = document.createElement("div");
     bar.className = "booking-month";
     const prevButton = option("‹", () => renderMonth(addDays(first, -1)));
@@ -459,14 +541,24 @@ window.ReservationUI = (() => {
   function openReservationEditor(item, onSave) {
     booking = item;
     saveEdits = onSave;
+    const creating = !item.id;
+    const fields = document.getElementById("reservationPhoneFields");
+    fields.hidden = fields.disabled = !creating;
+    form.elements.location.value = item.branchKey || "";
+    form.elements.guestName.value = form.elements.phone.value = "";
+    document.getElementById("reservationEditorTitle").textContent = creating ? "전화 예약 추가" : "예약 수정";
+    document.getElementById("reservationEditSave").textContent = creating ? "예약 추가" : "변경 사항 저장";
     const branch = document.getElementById("reservationEditBranch");
+    branch.hidden = creating;
     branch.className = `status-badge ${item.branchKey}`;
     branch.textContent = item.branch;
-    document.getElementById("reservationEditGuest").textContent = item.name || "손님";
+    const guest = document.getElementById("reservationEditGuest");
+    guest.hidden = creating;
+    guest.textContent = item.name || "손님";
     time.textContent = time.value = item.time || RESERVATION_TIMES[0];
     setGuests(parseGuestCount(item.people) || 4);
-    selectDate(shiftReservationDate(item.date, item.time, -1) || formatInputDate(new Date()));
-    form.elements.notes.value = item.notes;
+    selectDate(shiftReservationDate(item.date, item.time, -1) || businessDate());
+    form.elements.notes.value = item.notes || "";
     error.textContent = "";
     editor.showModal();
     editor.scrollTop = 0;
@@ -481,6 +573,11 @@ window.ReservationUI = (() => {
       people: count === parseGuestCount(booking.people) ? booking.people : `${count} guests`,
       notes: form.elements.notes.value.trim()
     };
+    if (!booking.id) {
+      edits.name = form.elements.guestName.value.trim();
+      edits.phone = form.elements.phone.value.trim();
+      return saveEdits(edits, form.elements.location.value);
+    }
     if (Object.keys(edits).every((field) => edits[field] === booking[field])) {
       editor.close();
       return;
@@ -506,6 +603,6 @@ window.ReservationUI = (() => {
   return {
     escapeHtml, formatInputDate, addDays, toSafeDate, formatDateLabel, parseGuestCount,
     messageLink, changeSummary, alertTitle, needsReservationConfirmation, renderReservationCard,
-    writeReservation, openReservationEditor, renderReviewQueue
+    writeReservation, openReservationEditor, renderReviewQueue, chooseContactStatus, businessDate
   };
 })();

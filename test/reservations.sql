@@ -63,7 +63,27 @@ declare
   op text;
   rev bigint;
 begin
+  select x into strict item from jsonb_array_elements(public.reservation_dashboard('downtown',null,false)->'rows') x
+    where x->>'name'='Staff QA';
+  if item->>'phoneBooking' is distinct from 'true' then raise exception 'staff booking source'; end if;
+  if public.reservation_staff('downtown','message_sent',item)->>'error' is distinct from 'changed'
+    then raise exception 'phone status must stay fixed'; end if;
   select x into strict item from jsonb_array_elements(public.reservation_dashboard('downtown',null)->'rows') x where x->>'name'='Reservation QA';
+  if item->>'messageSent' is distinct from 'false' or item->>'phoneBooking' is distinct from 'false'
+    then raise exception 'new online booking'; end if;
+  if public.reservation_staff('downtown','message_sent',item)->>'saved' is distinct from 'true'
+    then raise exception 'mark sent'; end if;
+  if public.reservation_staff('downtown','message_replied',item)->>'error' is distinct from 'changed'
+    then raise exception 'stale contact update'; end if;
+  select x into strict item from jsonb_array_elements(public.reservation_dashboard('downtown',null,false)->'rows') x where x->>'name'='Reservation QA';
+  if item->>'messageSent' is distinct from 'true' or item->>'replied' is distinct from 'false' then raise exception 'waiting'; end if;
+  perform public.reservation_staff('downtown','message_replied',item);
+  select x into strict item from jsonb_array_elements(public.reservation_dashboard('downtown',null)->'rows') x where x->>'name'='Reservation QA';
+  if item->>'replied' is distinct from 'true' then raise exception 'reply received'; end if;
+  perform public.reservation_staff('downtown','message_unsent',item);
+  select x into strict item from jsonb_array_elements(public.reservation_dashboard('downtown',null)->'rows') x where x->>'name'='Reservation QA';
+  if item->>'replied' is distinct from 'false' or item->>'messageSent' is distinct from 'false'
+    then raise exception 'undo sent'; end if;
   if item->'previous'->>'notes' is distinct from 'testing' or item->>'alertType'<>'updated' or item->>'tableAssignment'<>'' then raise exception 'alert'; end if;
   if public.reservation_staff('uptown','remove',item)->>'error' is distinct from 'changed' then raise exception 'wrong branch'; end if;
   foreach op in array array['confirm','reply','tables','edit','remove','restore'] loop
@@ -72,6 +92,10 @@ begin
   end loop;
   select x into strict item from jsonb_array_elements(public.reservation_dashboard('downtown',null)->'rows') x where x->>'name'='Reservation QA';
   if item->>'replied'<>'true' or item->>'tableAssignment'<>'A1, A2' then raise exception 'independent fields'; end if;
+  perform public.reservation_staff('downtown','edit',item||'{"time":"9:00 PM"}');
+  select x into strict item from jsonb_array_elements(public.reservation_dashboard('downtown',null)->'rows') x where x->>'name'='Reservation QA';
+  if item->>'replied' is distinct from 'false' or item->>'messageSent' is distinct from 'false'
+    then raise exception 'time change requires fresh confirmation'; end if;
   if public.reservation_guest('cancel','4165550198',item)->>'status' is distinct from 'removed' then raise exception 'cancel'; end if;
   select x into strict item from jsonb_array_elements(public.reservation_dashboard('downtown',null)->'rows') x where x->>'name'='Reservation QA';
   if item->>'alertType'<>'canceled' or item->>'replied'<>'false' then raise exception 'cancel alert'; end if;

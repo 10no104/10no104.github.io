@@ -350,24 +350,38 @@ a[data-sms].sms-ready::after { content: "대화 열기"; }
   border-color: #e0c9a0;
 }
 
-.reservation-reply span {
-  width: 17px;
-  height: 17px;
-  border-radius: 5px;
-  border: 1.5px solid currentColor;
-  line-height: 14px;
+.reservation-contact button.reservation-reply:not([aria-busy])::after {
+  content: "▾";
+  font-size: 0.75rem;
 }
 
-.reservation-reply[aria-pressed="true"] {
+.reservation-contact .reservation-reply[data-contact="replied"] {
   background: #e2f5e9;
   border-color: #91c5a4;
   color: #17673d;
 }
 
-.reservation-reply[aria-pressed="true"] span {
-  border-color: #17673d;
-  background: #17673d;
-  color: white;
+.reservation-contact .reservation-reply[data-overdue] {
+  background: #ffebeb;
+  border-color: #e98686;
+  color: #b31626;
+  font-weight: 800;
+}
+
+.reservation-reply small { display: block; font-size: 0.73rem; font-weight: 600; }
+.reservation-reply[aria-busy] span { display: none; }
+
+.reservation-contact .reservation-reply:not([data-overdue]):is([data-contact="unsent"], [data-contact="unknown"]) {
+  background: #f3f2ef;
+  border-color: #cecac3;
+  color: #514a44;
+}
+
+.reservation-contact .reservation-reply[data-contact="phone"] {
+  background: #e7f1ff;
+  border-color: #aac5e4;
+  color: #194f84;
+  cursor: default;
 }
 
 .reservation-alert {
@@ -422,7 +436,6 @@ body:has(.reservation-alert[open]) {
   font-size: 0;
 }
 
-.reservation-reply[aria-busy] span,
 .reservation-change[aria-busy] svg {
   display: none;
 }
@@ -520,11 +533,21 @@ body:has(.reservation-alert[open]) {
 }
 
 #reservationEditGuest { overflow-wrap: anywhere; font-size: 1.08rem; }
+#reservationPhoneFields {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+#reservationPhoneFields[hidden] { display: none; }
+#reservationPhoneFields label { display: grid; gap: 6px; min-width: 0; font-weight: 700; }
 #reservationEditForm { display: grid; gap: 14px; padding-top: 10px; grid-template-columns: minmax(0, 1fr); }
 .booking-field-label { display: block; font-weight: 700; font-size: 0.9rem; margin-bottom: 6px; }
 .booking-pair, .booking-dates { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .booking-dates { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.booking-editor :is(input, textarea, .booking-trigger, .booking-dates button),
+.booking-editor :is(input, select, textarea, .booking-trigger, .booking-dates button),
 .booking-options > button, .booking-calendar button {
   width: 100%;
   min-width: 0;
