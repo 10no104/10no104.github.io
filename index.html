@@ -18,38 +18,23 @@
     }
 
     html {
-      overflow-x: hidden;
+      scrollbar-gutter: stable;
     }
 
-    html,
-    body {
-      scroll-behavior: auto !important;
-      scroll-snap-type: none !important;
+    html:has(.reservation-modal[open]) {
+      overflow: hidden;
     }
 
     body.home-page {
       position: relative;
+      display: flow-root;
       min-height: 100vh;
       background:
         radial-gradient(circle at top left, rgba(212, 175, 55, 0.18), transparent 28%),
         radial-gradient(circle at 85% 12%, rgba(90, 17, 34, 0.12), transparent 22%),
         linear-gradient(180deg, rgba(251, 247, 241, 0.96) 0%, rgba(245, 239, 228, 0.98) 100%);
       color: var(--hub-bg-ink);
-      overflow-x: hidden;
-      overflow-anchor: none;
-      touch-action: pan-y pinch-zoom;
       font-family: "Noto Sans KR", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-    }
-
-    .home-hub,
-    .hub-hero,
-    .hub-section,
-    .location-grid,
-    .location-card {
-      scroll-snap-align: none !important;
-      scroll-snap-stop: normal !important;
-      scroll-margin-top: 0 !important;
-      overflow-anchor: none;
     }
 
     body.home-page::before {
@@ -64,14 +49,16 @@
       z-index: -2;
     }
 
+    /* Offset the glow inside its box so it can't extend the scroll area. */
     body.home-page::after {
       content: "";
       position: absolute;
-      inset: auto -8vw -10vh auto;
+      inset: auto 0 0 auto;
       width: min(42vw, 460px);
       height: min(42vw, 460px);
-      border-radius: 50%;
       background: radial-gradient(circle, rgba(212, 175, 55, 0.18) 0%, rgba(212, 175, 55, 0.04) 48%, transparent 72%);
+      background-repeat: no-repeat;
+      background-position: 8vw 10vh;
       filter: blur(10px);
       pointer-events: none;
       z-index: -1;
@@ -199,7 +186,6 @@
       font-weight: 700;
       text-align: center;
       transition: transform 0.2s ease, opacity 0.2s ease, box-shadow 0.2s ease;
-      touch-action: pan-y pinch-zoom;
     }
 
     .hub-btn:hover {
@@ -289,6 +275,7 @@
       position: relative;
       z-index: 1;
       width: min(100%, 430px);
+      height: auto;
       max-height: 100%;
       object-fit: contain;
       object-position: center bottom;
@@ -353,11 +340,6 @@
       box-shadow: 0 12px 22px rgba(90, 17, 34, 0.14);
     }
 
-    .location-card a,
-    .location-list a {
-      touch-action: pan-y pinch-zoom;
-    }
-
     .location-card h3 {
       margin: 0;
       font-size: 1.3rem;
@@ -385,25 +367,17 @@
       padding-bottom: 16px;
     }
 
-    .reservation-modal-backdrop {
-      position: fixed;
-      inset: 0;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 18px;
+    .reservation-modal::backdrop {
       background: rgba(14, 10, 8, 0.48);
       backdrop-filter: blur(8px);
-      z-index: 120;
-    }
-
-    .reservation-modal-backdrop.is-open {
-      display: flex;
     }
 
     .reservation-modal {
-      width: min(100%, 420px);
-      padding: 24px;
+      width: min(100% - 36px, 420px);
+      max-height: calc(100% - 36px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 0;
       border-radius: 28px;
       background:
         radial-gradient(circle at top left, rgba(212, 175, 55, 0.16), transparent 30%),
@@ -413,10 +387,14 @@
       border: 1px solid rgba(255, 255, 255, 0.08);
     }
 
+    .reservation-modal-content {
+      padding: 24px;
+    }
+
     .reservation-modal h3 {
       margin: 0 0 20px;
       color: rgba(212, 175, 55, 0.96);
-      font-size: clamp(2rem, 7vw, 2.8rem);
+      font-size: min(8vw, clamp(2rem, 7vw, 2.8rem));
       font-weight: 900;
       letter-spacing: 0.12em;
       line-height: 0.92;
@@ -514,8 +492,7 @@
       body.home-page::after {
         width: 62vw;
         height: 62vw;
-        right: -16vw;
-        bottom: -4vh;
+        background-position: 16vw 4vh;
       }
 
       .home-hub {
@@ -601,7 +578,7 @@
       </div>
 
       <div class="hub-hero-visual">
-        <img class="hub-hero-image" src="assets/woman.webp" alt="EHWA hero visual" />
+        <img class="hub-hero-image" src="assets/woman.webp" width="682" height="1208" alt="EHWA hero visual" />
       </div>
     </section>
 
@@ -647,8 +624,8 @@
       &copy; EHWA Restaurant. All rights reserved.
     </footer>
   </main>
-  <div class="reservation-modal-backdrop" id="reservationModal" aria-hidden="true">
-    <div class="reservation-modal" role="dialog" aria-modal="true" aria-labelledby="reservationModalTitle">
+  <dialog class="reservation-modal" id="reservationModal" aria-labelledby="reservationModalTitle">
+    <div class="reservation-modal-content">
       <h3 id="reservationModalTitle">Reservation</h3>
       <div class="reservation-modal-links">
         <a class="reservation-choice" href="downtown/reservation/">
@@ -665,36 +642,24 @@
       </div>
       <button class="hub-btn hub-btn-secondary reservation-close" id="closeReservationModal" type="button">Close</button>
     </div>
-  </div>
+  </dialog>
   <script>
     (function () {
       const openButton = document.getElementById("openReservationModal");
       const modal = document.getElementById("reservationModal");
       const closeButton = document.getElementById("closeReservationModal");
 
-      if (!openButton || !modal || !closeButton) return;
+      if (!openButton || !modal?.showModal || !closeButton) return;
 
-      const openModal = (event) => {
+      openButton.addEventListener("click", (event) => {
         event.preventDefault();
-        modal.classList.add("is-open");
-        modal.setAttribute("aria-hidden", "false");
-      };
-
-      const closeModal = () => {
-        modal.classList.remove("is-open");
-        modal.setAttribute("aria-hidden", "true");
-      };
-
-      openButton.addEventListener("click", openModal);
-      closeButton.addEventListener("click", closeModal);
-      modal.addEventListener("click", (event) => {
-        if (event.target === modal) closeModal();
+        modal.showModal();
+        modal.scrollTop = 0;
       });
 
-      document.addEventListener("keydown", (event) => {
-        if (event.key === "Escape" && modal.classList.contains("is-open")) {
-          closeModal();
-        }
+      closeButton.addEventListener("click", () => modal.close());
+      modal.addEventListener("click", (event) => {
+        if (event.target === modal) modal.close();
       });
     })();
   </script>
