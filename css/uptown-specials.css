@@ -1,0 +1,63 @@
+.menu-homebar .specials-trigger {
+  margin-left: auto;
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 1px solid #30556a;
+  border-radius: 999px;
+  background: #15374c;
+  color: #fff6e3;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+html.specials-open {
+  overflow: hidden;
+}
+
+.specials-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  width: min(96vw, 54vh, 540px);
+  width: min(96vw, 54dvh, 540px);
+  max-width: none;
+  max-height: none;
+  border-radius: 16px;
+  background: #17364f;
+  box-shadow: 0 18px 60px #0006;
+  overscroll-behavior: contain;
+}
+
+.specials-dialog::backdrop {
+  background: rgb(10 16 23 / 76%);
+}
+
+.specials-dialog img {
+  width: 100%;
+  height: auto;
+}
+
+.specials-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #ffefd6;
+  border-radius: 50%;
+  background: #102d43;
+  color: #fff6e3;
+  font: 28px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.specials-close:focus-visible,
+.specials-trigger:focus-visible {
+  outline: 3px solid #287cc2;
+  outline-offset: 2px;
+}
