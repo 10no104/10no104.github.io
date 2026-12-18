@@ -18,43 +18,7 @@
     { key: "uptown", label: "업타운", dashboard: ReservationAPI.dashboard("uptown") }
   ];
 
-  const BASE_MENU_COLUMNS = [
-    "id",
-    "branches",
-    "sort_order",
-    "category",
-    "label",
-    "name_ko",
-    "romanized_name",
-    "name_en",
-    "description",
-    "price",
-    "image_url",
-    "tags",
-    "ingredient",
-    "is_available"
-  ];
-
-  const EXTENDED_MENU_COLUMNS = [
-    "id",
-    "branches",
-    "sort_order",
-    "all_sort_order",
-    "category",
-    "label",
-    "name_ko",
-    "romanized_name",
-    "name_en",
-    "description",
-    "price",
-    "image_url",
-    "tags",
-    "ingredient",
-    "is_available"
-  ];
-
-  const BASE_MENU_SELECT = BASE_MENU_COLUMNS.join(",");
-  const EXTENDED_MENU_SELECT = EXTENDED_MENU_COLUMNS.join(",");
+  const MENU_SELECT = "id,branches,sort_order,all_sort_order,category,label,name_ko,romanized_name,name_en,description,price,image_url,tags,ingredient,is_available,updated_at";
 
   const DEFAULT_CATEGORY_ORDER = [
     "Tteokbokki",
@@ -69,7 +33,6 @@
   ];
 
   const DETAIL_FIELDS = [
-    "branches",
     "sort_order",
     "all_sort_order",
     "category",
@@ -86,7 +49,7 @@
   ];
 
   const ASSET_PREFIX = window.location.pathname.includes("/test/") ? "../" : "";
-  const FALLBACK_IMAGE = `${ASSET_PREFIX}assets/edited/ehwa.png`;
+  const FALLBACK_IMAGE = `${ASSET_PREFIX}img/edited/ehwa.png`;
   const SORT_BASE_STEP = 1000;
   const FALLBACK_SERVER_REFS = [];
   const SCHEDULE_BRANCHES = [
@@ -117,11 +80,12 @@
     menuItems: [],
     menuSearch: "",
     menuCategory: "all",
-    menuBranch: "all",
+    menuBranch: "downtown",
     menuMode: "visual",
     menuOrderView: "all",
     categoryOrder: [],
-    supportsAllSortOrder: true,
+    menuSaving: false,
+    menuEditor: null,
     scheduleWeekStart: "",
     scheduleWeekWindowStart: "",
     scheduleMonthCursor: null,
@@ -1193,37 +1157,12 @@
     return text.startsWith("$") ? text : `$${text}`;
   }
 
-  function normalizeBranch(value = "") {
-    const normalized = String(value || "both").trim().toLowerCase();
-    return ["both", "downtown", "uptown"].includes(normalized) ? normalized : "both";
-  }
-
-  function menuMatchesBranch(item) {
-    if (state.menuBranch === "all") return true;
-    const branch = normalizeBranch(item.branches);
-    if (state.menuBranch === "both") return branch === "both";
-    return branch === "both" || branch === state.menuBranch;
-  }
-
-  function getMenuSelect() {
-    return state.supportsAllSortOrder ? EXTENDED_MENU_SELECT : BASE_MENU_SELECT;
-  }
-
-  function isMissingAllSortOrderError(error) {
-    const message = `${error?.code || ""} ${error?.message || ""} ${error?.details || ""}`;
-    return message.includes("all_sort_order");
-  }
-
-  function normalizeMenuItem(item) {
-    if (!item) return item;
-    return {
-      ...item,
-      all_sort_order: item.all_sort_order ?? item.sort_order ?? null
-    };
+  function branchItems() {
+    return state.menuItems.filter(item => state.menuBranch === "compare" || KingMenu.includes(item, state.menuBranch));
   }
 
   function getOrderValue(item, field) {
-    const value = Number(item?.[field]);
+    const value = Number(item?.[field] ?? item?.sort_order);
     return Number.isFinite(value) ? value : Number.MAX_SAFE_INTEGER;
   }
 
@@ -1245,23 +1184,17 @@
     return compareMenuItems(a, b);
   }
 
-  function getCategoryOrder(category) {
-    const index = state.categoryOrder.indexOf(category);
-    return index >= 0 ? index : Number.MAX_SAFE_INTEGER;
+  function pinnedCategory(category) {
+    return category.toLowerCase().includes("drink");
   }
 
   function getCategories() {
-    const fromItems = [...new Set(state.menuItems.map((item) => item.category).filter(Boolean))];
-    const ordered = state.categoryOrder.filter((category) => fromItems.includes(category));
-    const remainder = fromItems
-      .filter((category) => !ordered.includes(category))
-      .sort((a, b) => a.localeCompare(b));
-    return [...ordered, ...remainder];
+    return [...state.categoryOrder.filter(pinnedCategory), ...state.categoryOrder.filter(category => !pinnedCategory(category))];
   }
 
   function syncCategoryOrder() {
     const categoryStats = new Map();
-    state.menuItems.forEach((item) => {
+    branchItems().forEach((item) => {
       if (!item.category) return;
       const order = Number.isFinite(Number(item.sort_order)) ? Number(item.sort_order) : Number.MAX_SAFE_INTEGER;
       if (!categoryStats.has(item.category)) {
@@ -1282,9 +1215,7 @@
       })
       .map(([category]) => category);
 
-    const current = state.categoryOrder.filter((category) => discovered.includes(category));
-    const next = current.length ? [...current, ...discovered.filter((category) => !current.includes(category))] : discovered;
-    state.categoryOrder = next;
+    state.categoryOrder = discovered;
     if (state.menuCategory !== "all" && !state.categoryOrder.includes(state.menuCategory)) {
       state.menuCategory = "all";
     }
@@ -1295,10 +1226,9 @@
 
   function getVisibleMenuItems() {
     const query = state.menuSearch.trim().toLowerCase();
-    return state.menuItems
+    return branchItems()
       .filter((item) => {
         if (state.menuCategory !== "all" && item.category !== state.menuCategory) return false;
-        if (!menuMatchesBranch(item)) return false;
         if (!query) return true;
         return [
           item.category,
@@ -1580,32 +1510,18 @@
   async function fetchMenuItems() {
     if (!supabaseClient) return;
     setMenuStatus("메뉴를 불러오는 중...");
-    let { data, error } = await supabaseClient
+    const { data, error } = await supabaseClient
       .from("menu_items")
-      .select(EXTENDED_MENU_SELECT)
+      .select(MENU_SELECT)
       .order("sort_order", { ascending: true, nullsFirst: false })
       .order("id", { ascending: true });
-
-    if (error && isMissingAllSortOrderError(error)) {
-      state.supportsAllSortOrder = false;
-      ({ data, error } = await supabaseClient
-        .from("menu_items")
-        .select(BASE_MENU_SELECT)
-        .order("sort_order", { ascending: true, nullsFirst: false })
-        .order("id", { ascending: true }));
-    } else if (!error) {
-      state.supportsAllSortOrder = true;
-    }
-
     if (error) {
       setMenuStatus(error.message, "error");
       return;
     }
-
-    state.menuItems = (data || []).map(normalizeMenuItem);
-    syncCategoryOrder();
+    state.menuItems = data || [];
     renderMenu();
-    setMenuStatus(`메뉴 ${state.menuItems.length}개를 불러왔습니다.`, "success");
+    setMenuStatus();
   }
 
   function getMenuById(id) {
@@ -1619,31 +1535,31 @@
       .filter(Boolean);
   }
 
-  function getTagClass(tag = "") {
-    const text = String(tag).toLowerCase();
-    if (text.includes("popular")) return "popular";
-    if (text.includes("spicy")) return "spicy";
-    if (text.includes("vegan") || text.includes("vegetarian")) return "vegan";
-    if (text.includes("seafood")) return "seafood";
-    return "";
-  }
-
   function renderTagBadgesFromValues(tagsValue, ingredientValue) {
-    const tags = [...parseList(tagsValue), ...parseList(ingredientValue)].slice(0, 8);
-    if (!tags.length) return "";
-    return tags.map((tag) => `<span class="menu-tag ${escapeHtml(getTagClass(tag))}">${escapeHtml(tag)}</span>`).join("");
-  }
-
-  function renderTagBadges(item) {
-    const badges = renderTagBadgesFromValues(item.tags, item.ingredient);
-    if (!badges) return "";
-    return `
-      <div class="menu-meta" data-preview-tags>${badges}</div>
-    `;
+    const badges = [];
+    const icons = { "ask server": "🙋", popular: "⭐", seafood: "🐟", sweet: "🍬",
+      vegetarian: "🌱", dairy: "🥛", egg: "🥚", chicken: "🐔", beef: "🐮", pork: "🐷" };
+    const add = (label, key) => {
+      const spicy = key.match(/^spicy(\d*)$/);
+      const text = spicy ? "🌶️".repeat(Math.min(10, Number(spicy[1]) || 1))
+        : [icons[key], label].filter(Boolean).join(" ");
+      badges.push(`<span class="menu-tag ${spicy ? "spicy" : escapeHtml(key)}">${escapeHtml(text)}</span>`);
+    };
+    for (const tag of parseList(tagsValue)) {
+      const label = tag.split("|")[0].trim();
+      if (!/vegan/i.test(label)) add(label, label.toLowerCase());
+    }
+    const ingredients = parseList(ingredientValue).map(value => value.toLowerCase());
+    for (const key of ["vegetarian", "seafood", "egg", "dairy", "chicken", "beef", "pork"]) {
+      if (ingredients.includes(key)) add(key[0].toUpperCase() + key.slice(1), key);
+    }
+    return badges.join("");
   }
 
   function getMenuOptionValues(field) {
-    const values = new Set();
+    const values = new Set(field === "tags"
+      ? ["Popular", "Spicy", "Spicy2", "Spicy3", "Spicy4", "Spicy5", "Ask Server", "Vegan"]
+      : field === "ingredient" ? ["Vegetarian", "Seafood", "Egg", "Dairy", "Chicken", "Beef", "Pork"] : []);
     state.menuItems.forEach((item) => {
       if (field === "tags" || field === "ingredient") {
         parseList(item[field]).forEach((value) => values.add(value));
@@ -1652,16 +1568,6 @@
       }
     });
     return [...values].sort((a, b) => String(a).localeCompare(String(b)));
-  }
-
-  function renderSelectOptions(values, current = "", placeholder = "") {
-    const safeCurrent = String(current || "");
-    const hasCurrent = safeCurrent && !values.includes(safeCurrent);
-    return [
-      placeholder ? `<option value="">${escapeHtml(placeholder)}</option>` : "",
-      ...values.map((value) => `<option value="${escapeHtml(value)}" ${safeCurrent === value ? "selected" : ""}>${escapeHtml(value)}</option>`),
-      hasCurrent ? `<option value="${escapeHtml(safeCurrent)}" selected>${escapeHtml(safeCurrent)}</option>` : ""
-    ].join("");
   }
 
   function renderTokenPicker(field, value = "", attrName = "data-visual-field") {
@@ -1688,11 +1594,23 @@
     if (container) container.innerHTML = renderTokenPicker(field, value, "data-editor-field");
   }
 
-  function branchOptions(current = "both") {
-    const value = normalizeBranch(current);
-    return ["both", "downtown", "uptown"]
-      .map((option) => `<option value="${option}" ${value === option ? "selected" : ""}>${formatBranchLabel(option)}</option>`)
-      .join("");
+  function menuPreview(item) {
+    return `
+      <div class="menu-preview-visual">
+        <img class="menu-preview-image" data-preview-image src="${escapeHtml(item.image_url || FALLBACK_IMAGE)}" alt="${escapeHtml(item.name_en || item.name_ko || "메뉴 사진")}" loading="lazy" />
+        <div class="menu-preview-content">
+          <p class="menu-preview-name-ko" data-preview-name-ko>${escapeHtml(item.name_ko || item.name_en || "이름 없음")}</p>
+          <p class="menu-preview-name-en" data-preview-name-en>${escapeHtml(item.name_en)}</p>
+          <p class="menu-preview-desc" data-preview-description>${escapeHtml(item.description)}</p>
+          <div class="menu-meta" data-preview-tags>${renderTagBadgesFromValues(item.tags, item.ingredient)}</div>
+        </div>
+        <div class="menu-preview-price" data-preview-price>${escapeHtml(formatPrice(item.price))}</div>
+      </div>`;
+  }
+
+  function menuCaption(item, branch) {
+    return `<div class="menu-caption">${escapeHtml([formatBranchLabel(branch), item.category, item.label].filter(Boolean).join(" · "))}
+      ${item.is_available ? "" : "<strong>숨김</strong>"}</div>`;
   }
 
   function renderVisualMenuCard(item) {
@@ -1700,16 +1618,8 @@
     return `
       <article class="menu-preview-card ${hiddenClass}" data-menu-id="${escapeHtml(item.id)}">
         <div class="menu-preview-main">
-          <div class="menu-preview-visual">
-            <img class="menu-preview-image" data-preview-image src="${escapeHtml(item.image_url || FALLBACK_IMAGE)}" alt="${escapeHtml(item.name_en || item.name_ko || "메뉴 이미지")}" loading="lazy" />
-            <div class="menu-preview-content">
-              <p class="menu-preview-name-ko" data-preview-name-ko>${escapeHtml(item.name_ko || item.name_en || "이름 없음")}</p>
-              <p class="menu-preview-name-en" data-preview-name-en>${escapeHtml(item.name_en || item.romanized_name || "")}</p>
-              <p class="menu-preview-desc" data-preview-description>${escapeHtml(item.description || "설명 없음")}</p>
-              <div class="menu-meta" data-preview-tags>${renderTagBadgesFromValues(item.tags, item.ingredient)}</div>
-              <div class="menu-preview-price" data-preview-price>${escapeHtml(formatPrice(item.price))}</div>
-            </div>
-          </div>
+          ${menuCaption(item, state.menuBranch)}
+          ${menuPreview(item)}
           <div class="preview-actions">
             <button class="pill-btn" data-menu-edit="${escapeHtml(item.id)}" type="button">전체 편집</button>
             <button class="pill-btn primary" data-visual-save="${escapeHtml(item.id)}" type="button">카드 저장</button>
@@ -1718,7 +1628,7 @@
         <div class="preview-edit-grid">
           <div class="preview-field">
             <label>한국어</label>
-            <input data-visual-field="name_ko" type="text" value="${escapeHtml(item.name_ko || "")}" />
+            <input data-visual-field="name_ko" type="text" required value="${escapeHtml(item.name_ko || "")}" />
           </div>
           <div class="preview-field">
             <label>영어</label>
@@ -1730,14 +1640,14 @@
           </div>
           <div class="preview-field">
             <label>카테고리</label>
-            <select data-visual-field="category">${renderSelectOptions(getCategories(), item.category, "카테고리 선택")}</select>
+            <input data-visual-field="category" list="menuCategoryOptions" value="${escapeHtml(item.category)}" required />
           </div>
           <div class="preview-field full">
             <label>설명</label>
             <textarea data-visual-field="description">${escapeHtml(item.description || "")}</textarea>
           </div>
           <div class="preview-field full">
-            <label>이미지 URL</label>
+            <label>이 지점 사진 URL</label>
             <input data-visual-field="image_url" type="url" value="${escapeHtml(item.image_url || "")}" />
           </div>
         </div>
@@ -1767,21 +1677,69 @@
     state.sortables[key] = window.Sortable.create(element, config);
   }
 
+  function comparisonSide(row, branch, changes) {
+    const item = row[branch];
+    const label = formatBranchLabel(branch);
+    if (!item) {
+      const source = row.downtown || row.uptown;
+      return `<section class="menu-side is-empty"><b>${label}</b>
+        ${row.ambiguous ? "이름이 겹쳐 자동 비교할 수 없습니다." : `등록된 메뉴가 없습니다.
+          <button class="pill-btn" type="button" data-menu-create="${source.id}" data-branch="${branch}">사진 제외하고 추가</button>`}
+      </section>`;
+    }
+    return `<section class="menu-side">
+      ${menuCaption(item, branch)}
+      ${menuPreview(item)}
+      ${changes.filter(key => ["tags", "ingredient", "romanized_name"].includes(key))
+        .map(key => `<small>${KingMenu.fields[key]} · ${escapeHtml(item[key] || "없음")}</small>`).join("")}
+      <button class="pill-btn" type="button" data-menu-edit="${item.id}" data-branch="${branch}">${label} 편집</button>
+    </section>`;
+  }
+
+  function renderComparison(items) {
+    // Match before filtering so a search hit in one description still shows both sides.
+    const visible = new Map(items.map((item, index) => [item, index]));
+    const rank = row => Math.min(visible.get(row.downtown) ?? Infinity, visible.get(row.uptown) ?? Infinity);
+    const filter = byId("menuCompareFilter").value;
+    return KingMenu.compare(state.menuItems)
+      .filter(row => Number.isFinite(rank(row)))
+      .sort((a, b) => rank(a) - rank(b))
+      .map(row => {
+        const { downtown, uptown } = row;
+        const paired = downtown && uptown;
+        const changes = KingMenu.differences(downtown, uptown);
+        const photo = paired && (downtown.image_url || "") !== (uptown.image_url || "");
+        if (filter === "photo" && !photo) return "";
+        if (filter === "single" && (paired || row.ambiguous)) return "";
+        if (filter === "details" && !changes.includes("price") && !changes.includes("description")) return "";
+        const summary = paired
+          ? [changes.length ? changes.map(key => KingMenu.fields[key]).join(", ") + " 다름" : "메뉴 정보 동일",
+            photo ? "사진 다름" : "사진 동일"].join(" · ")
+          : row.ambiguous ? "이름 중복" : "한 지점만 등록";
+        return `<article class="menu-comparison">
+          <div class="menu-diff ${changes.length || !paired ? "has-diff" : ""}">${summary}</div>
+          ${KingMenu.branches.map(branch => comparisonSide(row, branch, changes)).join("")}
+        </article>`;
+      }).join("");
+  }
+
   function renderVisualMenu() {
     destroySortable("all");
     destroySortable("category");
     destroySortable("menu");
     destroySortable("visual");
     const items = getVisibleMenuItems();
-    refs.menuList.innerHTML = items.length
-      ? items.map(renderVisualMenuCard).join("")
-      : '<div class="empty-state">현재 조건에 맞는 메뉴가 없습니다.</div>';
+    const html = state.menuBranch === "compare" ? renderComparison(items) : items.map(renderVisualMenuCard).join("");
+    refs.menuList.innerHTML = html || '<div class="empty-state">현재 조건에 맞는 메뉴가 없습니다.</div>';
   }
 
   function renderCategoryOrder() {
-    refs.menuCategoryOrderList.innerHTML = state.categoryOrder.length
-      ? state.categoryOrder.map((category) => {
-        const count = state.menuItems.filter((item) => item.category === category).length;
+    const categories = state.categoryOrder.filter(category => !pinnedCategory(category));
+    const pinned = state.categoryOrder.filter(pinnedCategory);
+    byId("menuOrderNote").textContent = pinned.length ? `${pinned.join(", ")} 탭은 전체 바로 뒤에 고정됩니다.` : "";
+    refs.menuCategoryOrderList.innerHTML = categories.length
+      ? categories.map((category) => {
+        const count = branchItems().filter((item) => item.category === category).length;
         return `
           <article class="category-order-row" data-category="${escapeHtml(category)}">
             <div class="order-row-title">
@@ -1808,11 +1766,11 @@
   function renderMenuOrder() {
     const isAll = state.menuOrderView === "all";
     const items = isAll
-      ? [...state.menuItems].sort(compareAllMenuItems)
-      : state.menuItems
+      ? branchItems().sort(compareAllMenuItems)
+      : branchItems()
         .filter((item) => item.category === state.menuOrderView)
         .sort(compareMenuItems);
-    refs.menuOrderHeading.textContent = isAll ? "전체 보기 순서" : `${state.menuOrderView} 순서`;
+    refs.menuOrderHeading.textContent = `${formatBranchLabel(state.menuBranch)} · ${isAll ? "전체 보기" : state.menuOrderView} 순서`;
     refs.menuOrderList.innerHTML = items.length
       ? items.map((item) => `
         <article class="menu-order-row" data-menu-id="${escapeHtml(item.id)}">
@@ -1833,6 +1791,16 @@
   }
 
   function renderMenuModePanels() {
+    const compare = state.menuBranch === "compare";
+    refs.menuBranchFilter.querySelectorAll("[data-menu-branch]").forEach(button => {
+      button.setAttribute("aria-pressed", String(button.dataset.menuBranch === state.menuBranch));
+    });
+    refs.menuModeTabs.hidden = compare;
+    refs.menuAddBtn.hidden = compare;
+    byId("menuComparisonFilter").hidden = !compare;
+    refs.menuSearchInput.parentElement.hidden = state.menuMode === "order";
+    refs.menuCategoryFilter.parentElement.hidden = state.menuMode === "order";
+    refs.menuAddBtn.textContent = formatBranchLabel(state.menuBranch) + " 메뉴 추가";
     refs.menuModeTabs.querySelectorAll("[data-menu-mode]").forEach((button) => {
       button.classList.toggle("is-active", button.dataset.menuMode === state.menuMode);
     });
@@ -1845,6 +1813,8 @@
     refreshCategoryControls();
     renderMenuModePanels();
     if (!state.menuSession) {
+      closeMenuEditor();
+      closeCategoryOrderModal();
       destroySortable("visual");
       destroySortable("all");
       destroySortable("category");
@@ -1880,8 +1850,6 @@
         payload[field] = nullableNumber(value);
       } else if (field === "sort_order" || field === "all_sort_order") {
         payload[field] = nullableNumber(value, true);
-      } else if (field === "branches") {
-        payload[field] = normalizeBranch(value);
       } else {
         payload[field] = nullableText(value);
       }
@@ -1898,20 +1866,24 @@
     return coerceMenuPayload(rawPayload);
   }
 
-  async function updateMenuItem(id, payload) {
-    if (!supabaseClient || !state.menuSession) {
-      throw new Error("저장하려면 먼저 로그인하세요.");
+  async function saveBranchChanges(branch, changes) {
+    if (!supabaseClient || !state.menuSession) throw new Error("저장하려면 먼저 로그인하세요.");
+    if (state.menuSaving || !KingMenu.branches.includes(branch)) throw new Error("지점과 저장 상태를 확인하세요.");
+    const pending = changes.filter(Boolean);
+    if (!pending.length) return;
+    state.menuSaving = true;
+    const sections = [refs.menuWorkspace, refs.menuEditorModal, refs.menuCategoryOrderModal];
+    sections.forEach(section => { section.inert = true; });
+    try {
+      const { data, error } = await supabaseClient.rpc("king_save_branch_menu", {
+        p_branch: branch, p_changes: pending
+      });
+      if (error) throw error;
+      state.menuItems = data || [];
+    } finally {
+      state.menuSaving = false;
+      sections.forEach(section => { section.inert = false; });
     }
-    const { data, error } = await supabaseClient
-      .from("menu_items")
-      .update(payload)
-      .eq("id", id)
-      .select(getMenuSelect())
-      .single();
-    if (error) throw error;
-    const normalized = normalizeMenuItem(data);
-    state.menuItems = state.menuItems.map((item) => String(item.id) === String(id) ? normalized : item);
-    return normalized;
   }
 
   function syncVisualPreview(card) {
@@ -1924,7 +1896,7 @@
     const tags = card.querySelector("[data-preview-tags]");
     if (nameKo) nameKo.textContent = payload.name_ko || payload.name_en || "이름 없음";
     if (nameEn) nameEn.textContent = payload.name_en || "";
-    if (description) description.textContent = payload.description || "설명 없음";
+    if (description) description.textContent = payload.description || "";
     if (price) price.textContent = formatPrice(payload.price);
     if (image) image.src = payload.image_url || FALLBACK_IMAGE;
     if (tags && ("tags" in payload || "ingredient" in payload)) {
@@ -1945,6 +1917,11 @@
     const tokenToggle = event.target.closest("[data-token-toggle]");
     if (tokenToggle) {
       const group = tokenToggle.closest("[data-token-group]");
+      if (/^spicy\d*$/i.test(tokenToggle.dataset.tokenToggle)) {
+        group.querySelectorAll("[data-token-toggle]").forEach(button => {
+          if (button !== tokenToggle && /^spicy\d*$/i.test(button.dataset.tokenToggle)) button.classList.remove("is-selected");
+        });
+      }
       tokenToggle.classList.toggle("is-selected");
       updateTokenGroup(group);
       const card = tokenToggle.closest(".menu-preview-card");
@@ -1984,36 +1961,30 @@
     if (!card) return;
     setMenuStatus("메뉴 카드를 저장하는 중...");
     try {
-      const data = await updateMenuItem(id, readPayloadFromContainer(card, "data-visual-field"));
-      syncCategoryOrder();
+      for (const field of card.querySelectorAll("[data-visual-field]")) {
+        if (!field.reportValidity()) {
+          setMenuStatus("입력한 메뉴 정보를 확인하세요.", "error");
+          return;
+        }
+      }
+      const payload = readPayloadFromContainer(card, "data-visual-field");
+      await saveBranchChanges(state.menuBranch, [KingMenu.change(getMenuById(id), payload)]);
       renderMenu();
-      setMenuStatus(`${data.name_ko || data.name_en || "메뉴"} 저장 완료.`, "success");
+      setMenuStatus(`${formatBranchLabel(state.menuBranch)} · ${payload.name_ko} 저장 완료.`, "success");
     } catch (error) {
       setMenuStatus(error.message, "error");
     }
   }
 
   function getSortBaseForCategory(category) {
-    const index = Math.max(state.categoryOrder.indexOf(category), 0);
+    const movable = state.categoryOrder.filter(value => !pinnedCategory(value));
+    const index = pinnedCategory(category) ? movable.length : movable.indexOf(category);
     return (index + 1) * SORT_BASE_STEP;
   }
 
   async function saveSortUpdates(updates, field = "sort_order") {
-    if (!supabaseClient || !state.menuSession) {
-      throw new Error("순서를 저장하려면 먼저 로그인하세요.");
-    }
-    const results = await Promise.all(
-      updates.map((item) => supabaseClient
-        .from("menu_items")
-        .update({ [field]: item[field] })
-        .eq("id", item.id)
-        .select(getMenuSelect())
-        .single())
-    );
-    const failed = results.find((result) => result.error);
-    if (failed) throw failed.error;
-    const byId = new Map(results.map((result) => [String(result.data.id), normalizeMenuItem(result.data)]));
-    state.menuItems = state.menuItems.map((item) => byId.get(String(item.id)) || item);
+    const changes = updates.map(item => KingMenu.change(getMenuById(item.id), { [field]: item[field] }));
+    await saveBranchChanges(state.menuBranch, changes);
   }
 
   async function saveCategoryOrder() {
@@ -2023,7 +1994,7 @@
     if (!categories.length) return;
     const updates = [];
     categories.forEach((category, categoryIndex) => {
-      state.menuItems
+      branchItems()
         .filter((item) => item.category === category)
         .sort(compareMenuItems)
         .forEach((item, itemIndex) => {
@@ -2036,7 +2007,6 @@
     setMenuStatus("카테고리 버튼 순서를 저장하는 중...");
     try {
       await saveSortUpdates(updates);
-      state.categoryOrder = categories;
       closeCategoryOrderModal();
       renderMenu();
       setMenuStatus("카테고리 버튼 순서를 저장했습니다.", "success");
@@ -2048,10 +2018,6 @@
   async function saveMenuOrder() {
     const rows = [...refs.menuOrderList.querySelectorAll("[data-menu-id]")];
     const isAll = state.menuOrderView === "all";
-    if (isAll && !state.supportsAllSortOrder) {
-      setMenuStatus("전체 순서를 저장하려면 Supabase에 all_sort_order 컬럼을 먼저 추가하세요.", "error");
-      return;
-    }
     const base = isAll ? 0 : getSortBaseForCategory(state.menuOrderView);
     const field = isAll ? "all_sort_order" : "sort_order";
     const updates = rows.map((row, index) => ({
@@ -2068,37 +2034,59 @@
     }
   }
 
-  function openMenuEditor(item = null) {
-    const isNew = !item;
-    refs.menuEditorTitle.textContent = isNew ? "메뉴 추가" : "메뉴 편집";
+  function refreshEditorPreview() {
+    byId("menuEditorPreview").innerHTML = menuPreview(readMenuEditorPayload());
+  }
+
+  function openMenuEditor(item = null, branch = state.menuBranch, source = null) {
+    if (!KingMenu.branches.includes(branch)) return;
+    const other = branch === "downtown" ? "uptown" : "downtown";
+    const pair = item && KingMenu.compare(state.menuItems).find(row => row[branch] === item);
+    const peer = pair?.[other];
+    state.menuEditor = { branch, item, peer };
+    const label = formatBranchLabel(branch);
+    refs.menuEditorTitle.textContent = `${label} · 메뉴 ${item ? "편집" : "추가"}`;
     refs.menuEditorForm.reset();
-    byId("menuEditId").value = item?.id ?? "";
-    byId("menuEditNameKo").value = item?.name_ko ?? "";
-    byId("menuEditNameEn").value = item?.name_en ?? "";
-    byId("menuEditRomanizedName").value = item?.romanized_name ?? "";
-    byId("menuEditPrice").value = item?.price ?? "";
-    byId("menuEditCategory").value = item?.category ?? (state.menuCategory !== "all" ? state.menuCategory : "");
-    byId("menuEditLabel").innerHTML = renderSelectOptions(getMenuOptionValues("label"), item?.label ?? "", "라벨 없음");
-    byId("menuEditLabel").value = item?.label ?? "";
-    byId("menuEditBranch").value = item?.branches ?? "both";
-    byId("menuEditSortOrder").value = item?.sort_order ?? "";
-    byId("menuEditDescription").value = item?.description ?? "";
-    byId("menuEditImageUrl").value = item?.image_url ?? "";
-    renderEditorTokenPicker("menuEditTagsPicker", "tags", item?.tags ?? "");
-    renderEditorTokenPicker("menuEditIngredientPicker", "ingredient", item?.ingredient ?? "");
-    byId("menuEditAvailable").checked = item?.is_available !== false;
-    refs.menuDeleteBtn.hidden = isNew;
+    const card = item && state.menuBranch !== "compare"
+      ? refs.menuList.querySelector(`[data-menu-id="${item.id}"]`) : null;
+    const values = card ? { ...item, ...readPayloadFromContainer(card, "data-visual-field") } : item || source || {};
+    byId("menuEditNameKo").value = values.name_ko ?? "";
+    byId("menuEditNameEn").value = values.name_en ?? "";
+    byId("menuEditRomanizedName").value = values.romanized_name ?? "";
+    byId("menuEditPrice").value = values.price ?? "";
+    byId("menuEditCategory").value = values.category ?? (state.menuCategory !== "all" ? state.menuCategory : "");
+    byId("menuLabelOptions").innerHTML = getMenuOptionValues("label").map(value => `<option value="${escapeHtml(value)}"></option>`).join("");
+    byId("menuEditLabel").value = values.label ?? "";
+    byId("menuEditSortOrder").value = values.sort_order ?? "";
+    byId("menuEditAllSortOrder").value = values.all_sort_order ?? "";
+    byId("menuEditDescription").value = values.description ?? "";
+    byId("menuEditImageUrl").value = item ? values.image_url ?? "" : "";
+    renderEditorTokenPicker("menuEditTagsPicker", "tags", values.tags ?? "");
+    renderEditorTokenPicker("menuEditIngredientPicker", "ingredient", values.ingredient ?? "");
+    byId("menuEditAvailable").checked = values.is_available !== false;
+    refs.menuDeleteBtn.hidden = !item;
+    refs.menuDeleteBtn.textContent = label + "에서 삭제";
+    byId("menuEditorPeer").hidden = !peer;
+    byId("menuPeerInfo").textContent = peer
+      ? `${formatBranchLabel(other)} · ${peer.name_ko} · ${formatPrice(peer.price)} · ${peer.description || "설명 없음"}` : "";
+    byId("menuEditorStatus").textContent = `${label} 메뉴에만 저장됩니다.`;
+    refs.menuEditorForm.querySelector('[type="submit"]').textContent = label + " 저장";
+    refreshEditorPreview();
     refs.menuEditorModal.classList.add("is-open");
     refs.menuEditorModal.setAttribute("aria-hidden", "false");
+    refs.menuEditorModal.querySelector(".modal").scrollTop = 0;
   }
 
   function closeMenuEditor() {
+    if (state.menuSaving) return;
+    state.menuEditor = null;
     refs.menuEditorModal.classList.remove("is-open");
     refs.menuEditorModal.setAttribute("aria-hidden", "true");
   }
 
   function openCategoryOrderModal() {
     renderCategoryOrder();
+    byId("menuCategoryOrderTitle").textContent = formatBranchLabel(state.menuBranch) + " · 카테고리 순서";
     refs.menuCategoryOrderModal.classList.add("is-open");
     refs.menuCategoryOrderModal.setAttribute("aria-hidden", "false");
   }
@@ -2117,7 +2105,7 @@
       price: byId("menuEditPrice").value,
       category: byId("menuEditCategory").value,
       label: byId("menuEditLabel").value,
-      branches: byId("menuEditBranch").value,
+      all_sort_order: byId("menuEditAllSortOrder").value,
       sort_order: byId("menuEditSortOrder").value,
       description: byId("menuEditDescription").value,
       image_url: byId("menuEditImageUrl").value,
@@ -2127,60 +2115,34 @@
     });
   }
 
-  async function saveMenuEditor(event) {
-    event.preventDefault();
-    if (!supabaseClient || !state.menuSession) {
-      setMenuStatus("저장하려면 먼저 로그인하세요.", "error");
-      return;
+  async function submitMenuEditor(change, action) {
+    const { branch } = state.menuEditor;
+    const status = byId("menuEditorStatus");
+    status.textContent = "저장 중…";
+    try {
+      await saveBranchChanges(branch, [change]);
+      closeMenuEditor();
+      renderMenu();
+      setMenuStatus(`${formatBranchLabel(branch)} 메뉴를 ${action}했습니다.`, "success");
+    } catch (error) {
+      status.textContent = error.message;
     }
-    const id = byId("menuEditId").value;
-    const payload = readMenuEditorPayload();
-    if (!payload.name_ko && !payload.name_en) {
-      setMenuStatus("메뉴 이름을 입력하세요.", "error");
-      return;
-    }
-    if (!payload.category) {
-      setMenuStatus("카테고리를 입력하세요.", "error");
-      return;
-    }
-
-    setMenuStatus("메뉴를 저장하는 중...");
-    const query = id
-      ? supabaseClient.from("menu_items").update(payload).eq("id", id)
-      : supabaseClient.from("menu_items").insert(payload);
-    const { data, error } = await query.select(getMenuSelect()).single();
-    if (error) {
-      setMenuStatus(error.message, "error");
-      return;
-    }
-    if (id) {
-      state.menuItems = state.menuItems.map((item) => String(item.id) === String(id) ? normalizeMenuItem(data) : item);
-    } else {
-      state.menuItems = [...state.menuItems, normalizeMenuItem(data)];
-    }
-    closeMenuEditor();
-    syncCategoryOrder();
-    renderMenu();
-    setMenuStatus("메뉴를 저장했습니다.", "success");
   }
 
-  async function deleteMenuItem() {
-    const id = byId("menuEditId").value;
-    if (!id || !supabaseClient || !state.menuSession) return;
-    const item = getMenuById(id);
-    const ok = window.confirm(`${item?.name_ko || item?.name_en || "이 메뉴"}를 삭제할까요?`);
-    if (!ok) return;
-    setMenuStatus("메뉴를 삭제하는 중...");
-    const { error } = await supabaseClient.from("menu_items").delete().eq("id", id);
-    if (error) {
-      setMenuStatus(error.message, "error");
+  function saveMenuEditor(event) {
+    event.preventDefault();
+    const payload = readMenuEditorPayload();
+    if (!payload.name_ko || !payload.category) {
+      byId("menuEditorStatus").textContent = "한국어 이름과 카테고리를 입력하세요.";
       return;
     }
-    state.menuItems = state.menuItems.filter((menuItem) => String(menuItem.id) !== String(id));
-    closeMenuEditor();
-    syncCategoryOrder();
-    renderMenu();
-    setMenuStatus("메뉴를 삭제했습니다.", "success");
+    return submitMenuEditor(KingMenu.change(state.menuEditor.item, payload), "저장");
+  }
+
+  function deleteMenuItem() {
+    const { branch, item } = state.menuEditor;
+    if (!item || !window.confirm(`${formatBranchLabel(branch)}에서만 ‘${item.name_ko}’ 메뉴를 삭제할까요?`)) return;
+    return submitMenuEditor({ id: item.id, updated_at: item.updated_at, remove: true }, "삭제");
   }
 
   function setScheduleStatus(message = "", type = "") {
@@ -4659,8 +4621,13 @@
       state.menuCategory = event.target.value;
       renderMenu();
     });
-    refs.menuBranchFilter.addEventListener("change", (event) => {
-      state.menuBranch = event.target.value;
+    byId("menuCompareFilter").addEventListener("change", renderMenu);
+    refs.menuBranchFilter.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-menu-branch]");
+      if (!button) return;
+      state.menuBranch = button.dataset.menuBranch;
+      if (state.menuBranch === "compare") state.menuMode = "visual";
+      setMenuStatus();
       renderMenu();
     });
     refs.menuModeTabs.addEventListener("click", (event) => {
@@ -4684,7 +4651,12 @@
       }
       const editButton = event.target.closest("[data-menu-edit]");
       if (editButton) {
-        openMenuEditor(getMenuById(editButton.dataset.menuEdit));
+        const item = getMenuById(editButton.dataset.menuEdit);
+        openMenuEditor(item, editButton.dataset.branch || state.menuBranch);
+      }
+      const create = event.target.closest("[data-menu-create]");
+      if (create) {
+        openMenuEditor(null, create.dataset.branch, getMenuById(create.dataset.menuCreate));
       }
     });
     refs.menuList.addEventListener("input", (event) => {
@@ -4706,8 +4678,22 @@
     refs.menuSaveCategoryOrderBtn.addEventListener("click", () => void saveCategoryOrder());
     refs.menuSaveMenuOrderBtn.addEventListener("click", () => void saveMenuOrder());
 
+    byId("menuCopyDetails").addEventListener("click", () => {
+      const { peer } = state.menuEditor;
+      if (!peer) return;
+      byId("menuEditPrice").value = peer.price ?? "";
+      byId("menuEditDescription").value = peer.description ?? "";
+      refreshEditorPreview();
+      byId("menuEditorStatus").textContent = "가격과 설명을 가져왔습니다. 확인 후 저장하세요.";
+    });
+    refs.menuEditorForm.addEventListener("input", refreshEditorPreview);
+    refs.menuEditorForm.addEventListener("keydown", event => {
+      if (event.key !== "Enter" || !event.target.matches("[data-token-custom]")) return;
+      event.preventDefault();
+      event.target.closest("[data-token-group]").querySelector("[data-token-add]").click();
+    });
     refs.menuEditorForm.addEventListener("click", (event) => {
-      handleTokenPickerClick(event);
+      if (handleTokenPickerClick(event)) refreshEditorPreview();
     });
     refs.menuEditorForm.addEventListener("submit", (event) => void saveMenuEditor(event));
     refs.menuDeleteBtn.addEventListener("click", () => void deleteMenuItem());

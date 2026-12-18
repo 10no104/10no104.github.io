@@ -611,7 +611,8 @@ function prioritizeDrinkSubcategories(subcategories = []) {
 }
 
 function getCategories(menuItems) {
-  const unique = [...new Set(menuItems.map((item) => item.category).filter(Boolean))];
+  const ordered = [...menuItems].sort((a, b) => compareMenusByOrder("categorySortOrder", a, b));
+  const unique = [...new Set(ordered.map((item) => item.category).filter(Boolean))];
   const base = ["All", ...unique];
   if (!base.includes(VEGAN_CATEGORY)) base.push(VEGAN_CATEGORY);
   if (!base.includes(SPICY_CATEGORY)) base.push(SPICY_CATEGORY);

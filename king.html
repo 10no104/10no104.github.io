@@ -3081,6 +3081,7 @@
     }
   </style>
   <link rel="stylesheet" href="css/king-reservations.css?v=20261217-6" />
+  <link rel="stylesheet" href="css/king-menu.css?v=20261217-1" />
 </head>
 <body>
   <div class="shell">
@@ -3325,6 +3326,11 @@
         </div>
 
         <div class="workspace" id="menuWorkspace" hidden>
+          <div class="menu-branch-tabs" id="menuBranchFilter" role="group" aria-label="관리 지점">
+            <button type="button" data-menu-branch="downtown" aria-pressed="true">다운타운</button>
+            <button type="button" data-menu-branch="uptown" aria-pressed="false">업타운</button>
+            <button type="button" data-menu-branch="compare" aria-pressed="false">두 지점 비교</button>
+          </div>
           <div class="toolbar">
             <div class="field-grid">
               <div class="field">
@@ -3335,13 +3341,13 @@
                 <label for="menuCategoryFilter">카테고리</label>
                 <select id="menuCategoryFilter"></select>
               </div>
-              <div class="field">
-                <label for="menuBranchFilter">지점</label>
-                <select id="menuBranchFilter">
-                  <option value="all">전체 지점</option>
-                  <option value="both">공통</option>
-                  <option value="downtown">다운타운</option>
-                  <option value="uptown">업타운</option>
+              <div class="field" id="menuComparisonFilter" hidden>
+                <label for="menuCompareFilter">비교 필터</label>
+                <select id="menuCompareFilter">
+                  <option value="all">전체 메뉴</option>
+                  <option value="details">가격·설명이 다른 메뉴</option>
+                  <option value="photo">사진이 다른 메뉴</option>
+                  <option value="single">한 지점에만 있는 메뉴</option>
                 </select>
               </div>
             </div>
@@ -3350,7 +3356,7 @@
               <button class="chip-btn" id="menuAddBtn" type="button">메뉴 추가</button>
               <button class="chip-btn" id="menuSignOutBtn" type="button">로그아웃</button>
             </div>
-            <div class="status-line" id="menuStatus"></div>
+            <div class="status-line" id="menuStatus" role="status"></div>
           </div>
 
           <div class="segmented menu-mode-tabs" id="menuModeTabs" aria-label="메뉴 편집 모드">
@@ -3560,11 +3566,15 @@
         <button class="icon-btn" id="menuEditorClose" type="button" aria-label="닫기">X</button>
       </div>
       <form class="modal-form" id="menuEditorForm">
-        <input id="menuEditId" type="hidden" />
+        <div id="menuEditorPreview"></div>
+        <div id="menuEditorPeer" class="menu-peer" hidden>
+          <span id="menuPeerInfo"></span>
+          <button id="menuCopyDetails" class="pill-btn" type="button">가격·설명 가져오기</button>
+        </div>
         <div class="field-grid">
           <div class="field">
             <label for="menuEditNameKo">한국어 이름</label>
-            <input id="menuEditNameKo" name="name_ko" type="text" />
+            <input id="menuEditNameKo" name="name_ko" type="text" required />
           </div>
           <div class="field">
             <label for="menuEditNameEn">영어 이름</label>
@@ -3580,22 +3590,19 @@
           </div>
           <div class="field">
             <label for="menuEditCategory">카테고리</label>
-            <input id="menuEditCategory" name="category" type="text" list="menuCategoryOptions" />
+            <input id="menuEditCategory" name="category" type="text" required list="menuCategoryOptions" />
           </div>
           <div class="field">
-            <label for="menuEditLabel">라벨</label>
-            <select id="menuEditLabel" name="label"></select>
+            <label for="menuEditLabel">세부 분류</label>
+            <input id="menuEditLabel" name="label" type="text" list="menuLabelOptions" placeholder="예: Soju, Topping" />
+            <datalist id="menuLabelOptions"></datalist>
           </div>
           <div class="field">
-            <label for="menuEditBranch">지점</label>
-            <select id="menuEditBranch" name="branches">
-              <option value="both">공통</option>
-              <option value="downtown">다운타운</option>
-              <option value="uptown">업타운</option>
-            </select>
+            <label for="menuEditAllSortOrder">전체 메뉴 순서</label>
+            <input id="menuEditAllSortOrder" name="all_sort_order" type="number" inputmode="numeric" />
           </div>
           <div class="field">
-            <label for="menuEditSortOrder">정렬 순서</label>
+            <label for="menuEditSortOrder">카테고리 안 순서</label>
             <input id="menuEditSortOrder" name="sort_order" type="number" inputmode="numeric" />
           </div>
           <div class="field full">
@@ -3603,11 +3610,11 @@
             <textarea id="menuEditDescription" name="description"></textarea>
           </div>
           <div class="field full">
-            <label for="menuEditImageUrl">이미지 URL</label>
+            <label for="menuEditImageUrl">이 지점 사진 URL</label>
             <input id="menuEditImageUrl" name="image_url" type="url" />
           </div>
           <div class="field full">
-            <label>태그</label>
+            <label>태그 · Spicy 숫자는 매운맛 단계, Vegan은 필터용</label>
             <div id="menuEditTagsPicker"></div>
           </div>
           <div class="field full">
@@ -3620,6 +3627,7 @@
           </label>
         </div>
         <datalist id="menuCategoryOptions"></datalist>
+        <div class="status-line" id="menuEditorStatus" role="status"></div>
         <div class="form-actions">
           <button class="pill-btn danger" id="menuDeleteBtn" type="button">삭제</button>
           <button class="pill-btn" id="menuEditorCancel" type="button">취소</button>
@@ -3636,6 +3644,7 @@
         <button class="icon-btn" id="menuCategoryOrderClose" type="button" aria-label="닫기">X</button>
       </div>
       <div class="modal-form">
+        <div id="menuOrderNote"></div>
         <div class="category-order-list" id="menuCategoryOrderList"></div>
         <div class="form-actions">
           <button class="pill-btn" id="menuCategoryOrderCancel" type="button">취소</button>
@@ -3720,6 +3729,7 @@
 
   <script src="js/reservation-api.js?v=20261217-5"></script>
   <script src="js/reservation-ui.js?v=20261217-6"></script>
-  <script src="js/king-admin.js?v=20261217-5"></script>
+  <script src="js/king-menu.js?v=20261217-1"></script>
+  <script src="js/king-admin.js?v=20261217-6"></script>
 </body>
 </html>
