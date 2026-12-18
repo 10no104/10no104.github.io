@@ -2361,15 +2361,24 @@ function renderSubtabs() {
 
 }
 
+function getMenuPreviewImages(item, gallery) {
+  if (!item.flavorPreview) return gallery.length ? gallery.slice(0, 3) : [item];
+
+  // Keep the cover first on the card without changing the detail swipe order.
+  const images = [];
+  for (const image of [item.flavorPreview, ...gallery]) {
+    if (/\/ehwa\.(png|webp)(?:$|\?)/i.test(image.imageUrl)) continue;
+    if (images.some(shown => shown.imageUrl === image.imageUrl)) continue;
+    images.push(image);
+    if (images.length === 3) break;
+  }
+  return images.length ? images : [item.flavorPreview];
+}
+
 function renderMenuPreviewGallery(item) {
   const gallery = getMenuGallery(item);
-  const visibleImages = item.flavorPreview ? [item.flavorPreview] : (gallery.length ? gallery : [{
-    imageUrl: item.imageUrl || MENU_IMAGE_PLACEHOLDER,
-    imageAlt: item.nameEn || item.nameKo || "Menu item",
-    label: item.nameEn || item.nameKo || "Menu item",
-    emoji: ""
-  }]).slice(0, 3);
-  const galleryClass = visibleImages.length > 1 ? "" : " is-single";
+  const visibleImages = getMenuPreviewImages(item, gallery);
+  const galleryClass = visibleImages.length === 1 ? " is-single" : visibleImages.length === 2 ? " is-pair" : "";
   const countLabel = gallery.length > 1
     ? `<span class="menu-preview-count">${escapeHtml(gallery.length)} MENUS</span>`
     : "";
@@ -2387,7 +2396,7 @@ function renderMenuPreviewGallery(item) {
             class="menu-preview-image is-lazy"
             src="${MENU_IMAGE_PLACEHOLDER}"
             data-src="${escapeHtml(image.imageUrl || MENU_IMAGE_PLACEHOLDER)}"
-            alt="${escapeHtml(image.imageAlt || image.label || item.nameEn || item.nameKo)}"
+            alt="${escapeHtml(image.imageAlt || image.label || item.nameEn || item.nameKo || "Menu item")}"
             loading="lazy"
             decoding="async"
             fetchpriority="low"

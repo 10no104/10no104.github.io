@@ -5,7 +5,7 @@
 .menu-preview-gallery {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 0.85fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: repeat(2, minmax(0, 1fr));
   width: 230px;
   height: 230px;
@@ -31,7 +31,8 @@
   background: #eee6da;
 }
 
-.menu-preview-shot:first-child {
+.menu-preview-shot:first-child,
+.menu-preview-gallery.is-pair .menu-preview-shot {
   grid-row: 1 / 3;
 }
 
@@ -80,6 +81,11 @@
   color: #fff;
   font-size: 0.78rem;
   box-shadow: 0 5px 12px rgba(26, 15, 9, 0.2);
+}
+
+.menu-preview-gallery:not(.is-single) .menu-preview-shot:first-child .menu-preview-flavor-marker {
+  top: 6px;
+  bottom: auto;
 }
 
 .menu-preview-count {

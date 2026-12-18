@@ -51,21 +51,46 @@ test("the cover follows a flavor, independent of price, position, and branch row
   assert.ok(cleared.some(edit => edit.item === family.cover && !edit.value.cover));
 });
 
-test("QR gallery, cart and submitted order all use the selected flavor's real menu row", () => {
+function createOrderContext() {
   const source = fs.readFileSync(require.resolve("../js/dining-order"), "utf8");
   const context = vm.createContext({
     MenuFlavors, QR_STORE: "downtown", QR_STORE_LABEL: "Downtown", console,
     document: { getElementById: () => ({}) }
   });
   vm.runInContext(source.slice(0, source.lastIndexOf("bootstrap();")), context);
+  return context;
+}
+
+test("QR cards lead with the cover and show up to two other distinct flavor photos", () => {
+  const context = createOrderContext();
+  const preview = (rows) => {
+    const [card] = context.prepareMenuFlavorFamilies(context.normalizeMenuRows(rows));
+    const html = context.renderMenuPreviewGallery(card);
+    const photos = Array.from(html.matchAll(/data-src="([^"]+)"/g), match => match[1]);
+    return { html, photos };
+  };
+  const original = { ...plain, image_url: "original.jpg" };
+  const cover = { ...original, flavor_group: { ...plain.flavor_group, cover: true } };
+  const extra = (id, image_url) => ({ ...plain, id, image_url, flavor_group: MenuFlavors.membership(group, id) });
+  assert.deepEqual(preview([original]).photos, ["original.jpg"]);
+  const pair = preview([spicy, cover]);
+  assert.deepEqual(pair.photos, ["original.jpg", "hot.jpg"]);
+  assert.match(pair.html, /is-pair/);
+  const many = preview([spicy, cover, extra(3, "hot.jpg"), extra(4, ""), extra(5, "soy.jpg"), extra(6, "garlic.jpg")]);
+  assert.deepEqual(many.photos, ["original.jpg", "hot.jpg", "soy.jpg"]);
+  assert.match(many.html, /6 MENUS/);
+  assert.deepEqual(preview([spicy, original, extra(3, "soy.jpg")]).photos, ["hot.jpg", "original.jpg", "soy.jpg"]);
+});
+
+test("QR gallery, cart and submitted order all use the selected flavor's real menu row", () => {
+  const context = createOrderContext();
   const rows = context.normalizeMenuRows([plain, spicy]);
   const [priced] = context.prepareMenuFlavorFamilies(context.normalizeMenuRows([
     { ...plain, image_url: "original.jpg", flavor_group: { ...plain.flavor_group, sort: "price" } },
     { ...spicy, flavor_group: { ...spicy.flavor_group, sort: "price", cover: true } }
   ]));
   const preview = context.renderMenuPreviewGallery(priced);
-  assert.match(preview, /hot\.jpg/);
-  assert.doesNotMatch(preview, /original\.jpg/);
+  assert.match(preview, /hot\.jpg.*original\.jpg/s);
   assert.match(preview, /2 MENUS/);
   assert.equal(context.getMenuDetailVariant(priced).price, 12);
   assert.equal(context.getMenuGallery(priced)[1].imageUrl, "hot.jpg");
