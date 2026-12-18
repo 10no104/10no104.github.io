@@ -3,13 +3,6 @@
   display: none;
 }
 
-.date-note {
-  margin: 4px 0 0;
-  color: var(--wine);
-  font-size: 0.92rem;
-  line-height: 1.5;
-}
-
 .modal {
   max-height: calc(100vh - 36px);
   max-height: calc(100dvh - 36px);
@@ -21,6 +14,11 @@
 dialog.modal {
   margin: auto;
   width: min(calc(100% - 36px), 420px);
+  background: #fffaf4;
+}
+
+dialog.modal p {
+  color: var(--ink);
 }
 
 dialog.modal::backdrop {
@@ -29,6 +27,7 @@ dialog.modal::backdrop {
 }
 
 .modal .call-link {
+  background: var(--wine);
   display: flex;
   align-items: center;
   justify-content: center;

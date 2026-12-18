@@ -38,6 +38,7 @@ function createReservationDates({ openSheet, closeSheet, formatDisplayDate }) {
       button.type = "button";
       button.className = "date-chip";
       button.classList.toggle("is-active", selected === value);
+      button.setAttribute("aria-pressed", String(selected === value));
       const weekday = value === today ? "Today" : date.toLocaleDateString("en-US", { weekday: "short" });
       const label = date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
       button.innerHTML = `<strong>${weekday}</strong><span>${label}</span>`;
@@ -64,7 +65,7 @@ function createReservationDates({ openSheet, closeSheet, formatDisplayDate }) {
   };
 
   const reset = () => {
-    dateInput.value = "";
+    dateInput.value = addDays(bookingWindow().today, 1);
     document.getElementById("reservationError").hidden = true;
     render();
   };
@@ -72,11 +73,14 @@ function createReservationDates({ openSheet, closeSheet, formatDisplayDate }) {
   const select = (value) => {
     closeSheet();
     const { first, phoneOnly } = bookingWindow();
-    if (value < first || value === phoneOnly) {
-      reset();
+    if (value === phoneOnly) {
+      // A phone enquiry should not change the date or details of an online request.
       dateGrid.firstElementChild.focus();
-      if (value === phoneOnly) dialog.showModal();
-      else openSheet("date");
+      dialog.showModal();
+      return;
+    }
+    if (value < first) {
+      openSheet("date");
       return;
     }
     dateInput.value = value;
@@ -87,7 +91,6 @@ function createReservationDates({ openSheet, closeSheet, formatDisplayDate }) {
 
   document.getElementById("changeDate").addEventListener("click", () => {
     dialog.close();
-    openSheet("date");
   });
 
   const canSubmit = () => {

@@ -600,7 +600,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="../../css/reservation-policy.css" />
+  <link rel="stylesheet" href="../../css/reservation-policy.css?v=20261217-3" />
 </head>
 <body>
   <div class="shell">
@@ -621,11 +621,9 @@
 
     <section class="booking-card">
       <form class="booking-form" id="reservationForm" method="post">
-        <div class="field" role="group" aria-labelledby="dateLabel">
-          <strong id="dateLabel">Choose a date</strong>
+        <div class="field" role="group" aria-label="Choose a date">
           <div class="date-grid" id="dateGrid"></div>
           <input id="date" name="date" type="hidden" />
-          <p class="date-note">Once we open, same-day reservations are by phone only.</p>
         </div>
 
         <div class="field-grid" id="reservationDetails" hidden>
@@ -670,7 +668,7 @@
     <h2 id="sameDayTitle">EHWA Uptown</h2>
     <p id="sameDayInfo">Same-day reservations are by phone only.</p>
     <a class="modal-btn call-link" href="tel:+14376659995">Call (437) 665-9995</a>
-    <button class="modal-btn change-date" type="button" id="changeDate">Choose another date</button>
+    <button class="modal-btn change-date" type="button" id="changeDate">Back to reservation</button>
   </dialog>
 
   <div class="modal-backdrop" id="reservationModal" aria-hidden="true">
@@ -713,7 +711,7 @@
     </div>
   </div>
 
-  <script src="../../js/reservation-dates.js?v=20261217-2"></script>
+  <script src="../../js/reservation-dates.js?v=20261217-3"></script>
   <script>
     (function () {
       const form = document.getElementById("reservationForm");
