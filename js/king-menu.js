@@ -4,7 +4,7 @@ const KingMenu = (() => {
   const fields = {
     price: "가격", description: "설명", category: "카테고리", label: "세부 분류",
     name_ko: "한국어 이름", name_en: "영어 이름", romanized_name: "로마자",
-    tags: "태그", ingredient: "재료", is_available: "노출"
+    tags: "태그", ingredient: "재료", is_available: "노출", flavor_group: "QR 맛 묶음"
   };
 
   function includes(item, branch) {
@@ -51,6 +51,10 @@ const KingMenu = (() => {
   function differences(a, b) {
     if (!a || !b) return [];
     return Object.keys(fields).filter(field => {
+      if (field === "flavor_group") {
+        return ["nameKo", "nameEn", "description", "position"].some(key =>
+          (a.flavor_group?.[key] ?? "") !== (b.flavor_group?.[key] ?? ""));
+      }
       if (field === "ingredient" || field === "tags") {
         const tokens = value => key(value).split(",").map(key).filter(Boolean).sort().join(",");
         return tokens(a[field]) !== tokens(b[field]);

@@ -1,0 +1,71 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const MenuFlavors = require("../js/menu-flavors");
+const KingMenu = require("../js/king-menu");
+
+const group = { id: "wing", nameKo: "치킨윙", nameEn: "Wings", description: "Pick a flavor" };
+const plain = { id: 1, category: "Fried-Chicken", name_ko: "기본 윙", name_en: "Original", price: 12,
+  branches: "both", flavor_group: MenuFlavors.membership(group, 2) };
+const spicy = { ...plain, id: 2, name_ko: "매운 윙", name_en: "Hot", image_url: "hot.jpg", price: 15,
+  tags: "Spicy2", description: "Hot sauce", flavor_group: MenuFlavors.membership(group, 1) };
+
+test("one visible flavor remains standalone, and the default follows the swipe order", () => {
+  const build = family => family.members.map(item => item.id);
+  assert.deepEqual(MenuFlavors.collapse([plain], build), [plain]);
+  assert.deepEqual(MenuFlavors.collapse([plain, spicy], build), [[2, 1]]);
+  assert.deepEqual(MenuFlavors.collapse([plain, { ...spicy, flavor_group: null }], build).map(item => item.id), [1, 2]);
+});
+
+test("group edits change membership and order without copying photos", () => {
+  const [existing] = MenuFlavors.groups([plain, spicy]);
+  assert.deepEqual(MenuFlavors.edits(existing, existing), []);
+  const updates = MenuFlavors.edits(existing, { ...existing, members: [plain] });
+  assert.equal(updates[0].value, null);
+  assert.equal(updates[1].value.position, 1);
+  assert.ok(!("image_url" in updates[1].value));
+  assert.equal(MenuFlavors.edits(existing, { ...existing, members: [] }).length, 2);
+});
+
+test("a split flavor with a different photo is still paired across locations", () => {
+  const rows = KingMenu.compare([{ ...spicy, branches: "uptown" }, { ...spicy, id: 3, branches: "downtown", image_url: "other.jpg" }]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].downtown.id, 3);
+  assert.equal(rows[0].uptown.id, 2);
+});
+
+test("QR gallery, cart and submitted order all use the selected flavor's real menu row", () => {
+  const source = fs.readFileSync(require.resolve("../js/dining-order"), "utf8");
+  const context = vm.createContext({
+    MenuFlavors, QR_STORE: "downtown", QR_STORE_LABEL: "Downtown", console,
+    document: { getElementById: () => ({}) }
+  });
+  vm.runInContext(source.slice(0, source.lastIndexOf("bootstrap();")), context);
+  const rows = context.normalizeMenuRows([plain, spicy]);
+  const [card] = context.prepareMenuFlavorFamilies(rows);
+  assert.equal(card.nameKo, "치킨윙");
+  assert.equal(card.price, 12);
+  const images = context.getMenuGallery(card);
+  assert.equal(images.length, 2);
+  assert.equal(images[0].imageUrl, "hot.jpg");
+  const hot = context.getMenuDetailVariant(card, images[0].optionId);
+  assert.equal(hot.price, 15);
+  assert.equal(hot.description, "Hot sauce");
+  assert.equal(hot.nameKo, spicy.name_ko);
+  const original = context.getMenuDetailVariant(card, images[1].optionId);
+  assert.equal(original.price, 12);
+  context.card = card;
+  vm.runInContext("allMenus = [card]; currentQrSession = {}; renderOrderSummary = () => {};", context);
+  for (const variant of [hot, original]) {
+    const option = variant.option;
+    context.addToCart(context.getMenuId(card), [{ ...option, groupId: "flavor", optionId: option.id }]);
+  }
+  const { items } = context.buildOrderPayload({});
+  assert.equal(items.length, 2);
+  assert.equal(items[0].menuId, "menu-2");
+  assert.equal(items[0].unitPrice, 15);
+  assert.equal(items[1].menuId, "menu-1");
+  assert.equal(items[1].unitPrice, 12);
+  assert.equal(items[1].customizations.length, 0);
+});

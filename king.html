@@ -890,27 +890,6 @@
       gap: 14px;
     }
 
-    .menu-preview-card {
-      display: grid;
-      gap: 14px;
-      padding: 14px;
-      border-radius: 22px;
-      border: 1px solid rgba(125, 98, 63, 0.14);
-      background:
-        linear-gradient(180deg, rgba(255, 252, 247, 0.94), rgba(249, 243, 233, 0.94)),
-        url("assets/pattern.webp") center / 460px auto;
-      box-shadow: 0 20px 36px rgba(45, 30, 17, 0.08);
-    }
-
-    .menu-preview-card.is-hidden {
-      opacity: 0.62;
-    }
-
-    .menu-preview-main {
-      display: grid;
-      gap: 12px;
-    }
-
     .menu-preview-visual {
       display: grid;
       grid-template-columns: 104px minmax(0, 1fr);
@@ -1033,41 +1012,6 @@
       gap: 8px;
     }
 
-    .preview-edit-grid {
-      display: grid;
-      gap: 10px;
-      padding: 12px;
-      border-radius: 18px;
-      background: rgba(255, 255, 255, 0.64);
-      border: 1px solid rgba(113, 88, 60, 0.1);
-    }
-
-    .preview-field {
-      display: grid;
-      gap: 5px;
-    }
-
-    .preview-field label {
-      color: var(--muted);
-      font-size: 0.76rem;
-      font-weight: 900;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-    }
-
-    .preview-field input,
-    .preview-field textarea,
-    .preview-field select {
-      padding: 10px 11px;
-      border-radius: 12px;
-      font-size: 0.9rem;
-    }
-
-    .preview-field textarea {
-      min-height: 82px;
-    }
-
-    .preview-actions,
     .order-actions {
       display: flex;
       justify-content: flex-end;
@@ -2974,12 +2918,6 @@
       .schedule-week-row { grid-template-columns: minmax(360px, 1.15fr) minmax(0, 0.85fr); align-items: end; }
       .week-chip-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .schedule-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .menu-preview-card {
-        grid-template-columns: minmax(0, 1.08fr) minmax(320px, 0.92fr);
-        align-items: start;
-      }
-      .preview-edit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .preview-field.full { grid-column: 1 / -1; }
       .menu-card {
         grid-template-columns: minmax(0, 1fr) auto;
         align-items: center;
@@ -3081,7 +3019,7 @@
     }
   </style>
   <link rel="stylesheet" href="css/king-reservations.css?v=20261217-6" />
-  <link rel="stylesheet" href="css/king-menu.css?v=20261217-1" />
+  <link rel="stylesheet" href="css/king-menu.css?v=20261217-2" />
 </head>
 <body>
   <div class="shell">
@@ -3326,10 +3264,10 @@
         </div>
 
         <div class="workspace" id="menuWorkspace" hidden>
-          <div class="menu-branch-tabs" id="menuBranchFilter" role="group" aria-label="관리 지점">
-            <button type="button" data-menu-branch="downtown" aria-pressed="true">다운타운</button>
-            <button type="button" data-menu-branch="uptown" aria-pressed="false">업타운</button>
-            <button type="button" data-menu-branch="compare" aria-pressed="false">두 지점 비교</button>
+          <div class="menu-branch-tabs" id="menuModeTabs" role="group" aria-label="메뉴 편집 모드">
+            <button data-menu-mode="compare" type="button" aria-pressed="true">두 지점 비교</button>
+            <button data-menu-mode="flavors" type="button" aria-pressed="false">QR 맛 묶음</button>
+            <button data-menu-mode="order" type="button" aria-pressed="false">순서</button>
           </div>
           <div class="toolbar">
             <div class="field-grid">
@@ -3347,11 +3285,17 @@
                   <option value="all">전체 메뉴</option>
                   <option value="details">가격·설명이 다른 메뉴</option>
                   <option value="photo">사진이 다른 메뉴</option>
-                  <option value="single">한 지점에만 있는 메뉴</option>
                 </select>
               </div>
             </div>
             <div class="segmented">
+              <button class="chip-btn" id="menuUniqueBtn" type="button" aria-pressed="false">고유 메뉴만 보기</button>
+              <label id="menuToolBranch" hidden>편집 지점
+                <select id="menuBranchFilter">
+                  <option value="downtown">다운타운</option>
+                  <option value="uptown">업타운</option>
+                </select>
+              </label>
               <button class="chip-btn" id="menuRefreshBtn" type="button">새로고침</button>
               <button class="chip-btn" id="menuAddBtn" type="button">메뉴 추가</button>
               <button class="chip-btn" id="menuSignOutBtn" type="button">로그아웃</button>
@@ -3359,14 +3303,17 @@
             <div class="status-line" id="menuStatus" role="status"></div>
           </div>
 
-          <div class="segmented menu-mode-tabs" id="menuModeTabs" aria-label="메뉴 편집 모드">
-            <button class="chip-btn is-active" data-menu-mode="visual" type="button">편집</button>
-            <button class="chip-btn" data-menu-mode="order" type="button">순서</button>
-          </div>
-
           <section class="menu-mode-panel is-active" id="menuVisualPanel">
             <div class="segmented menu-category-chips" id="menuCategoryChips"></div>
             <div class="menu-list menu-preview-list" id="menuList"></div>
+          </section>
+
+          <section class="menu-mode-panel" id="menuFlavorPanel">
+            <div class="flavor-panel-head">
+              <p>손님이 QR 메뉴에서 사진을 넘겨 맛을 선택합니다. 노출 중인 맛이 하나면 단일 메뉴로 표시됩니다.</p>
+              <button type="button" class="pill-btn primary" id="newFlavorGroup">새 묶음 만들기</button>
+            </div>
+            <div class="menu-list" id="flavorGroupList"></div>
           </section>
 
           <section class="menu-mode-panel" id="menuOrderPanel">
@@ -3559,6 +3506,37 @@
     </div>
   </div>
 
+  <dialog id="flavorDialog" aria-labelledby="flavorTitle">
+    <div class="modal-head">
+      <h3 id="flavorTitle">QR 맛 묶음</h3>
+      <button class="icon-btn" type="button" data-close-flavors aria-label="닫기">×</button>
+    </div>
+    <form class="modal-form" id="flavorForm">
+      <div class="field-grid">
+        <label class="field">묶음 이름 (한국어)
+          <input id="flavorKo" placeholder="예: 치킨윙" required />
+        </label>
+        <label class="field">묶음 이름 (영어)
+          <input id="flavorEn" placeholder="Chicken Wings" />
+        </label>
+        <label class="field full">QR 카드 설명
+          <textarea id="flavorDescription" rows="2" placeholder="Swipe to choose a flavor."></textarea>
+        </label>
+      </div>
+      <label class="field">기존 메뉴를 맛으로 추가
+        <select id="flavorChoice"></select>
+      </label>
+      <small>첫 번째로 노출되는 맛이 기본 선택됩니다. 묶음에서 빼면 단일 메뉴로 남습니다.</small>
+      <div id="flavorMembers"></div>
+      <div role="status" id="flavorStatus"></div>
+      <div class="form-actions">
+        <button class="pill-btn danger" type="button" id="ungroupFlavors">묶음 해제</button>
+        <button class="pill-btn" type="button" data-close-flavors>취소</button>
+        <button class="pill-btn primary" type="submit">묶음 저장</button>
+      </div>
+    </form>
+  </dialog>
+
   <div class="modal-backdrop" id="menuEditorModal" aria-hidden="true">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="menuEditorTitle">
       <div class="modal-head">
@@ -3566,6 +3544,12 @@
         <button class="icon-btn" id="menuEditorClose" type="button" aria-label="닫기">X</button>
       </div>
       <form class="modal-form" id="menuEditorForm">
+        <label class="field" id="menuNewBranchField" hidden>등록 지점
+          <select id="menuNewBranch">
+            <option value="downtown">다운타운</option>
+            <option value="uptown">업타운</option>
+          </select>
+        </label>
         <div id="menuEditorPreview"></div>
         <div id="menuEditorPeer" class="menu-peer" hidden>
           <span id="menuPeerInfo"></span>
@@ -3604,6 +3588,10 @@
           <div class="field">
             <label for="menuEditSortOrder">카테고리 안 순서</label>
             <input id="menuEditSortOrder" name="sort_order" type="number" inputmode="numeric" />
+          </div>
+          <div class="field full">
+            <label for="menuEditFlavor">QR 맛 묶음</label>
+            <select id="menuEditFlavor"></select>
           </div>
           <div class="field full">
             <label for="menuEditDescription">설명</label>
@@ -3729,7 +3717,9 @@
 
   <script src="js/reservation-api.js?v=20261217-5"></script>
   <script src="js/reservation-ui.js?v=20261217-6"></script>
-  <script src="js/king-menu.js?v=20261217-1"></script>
-  <script src="js/king-admin.js?v=20261217-6"></script>
+  <script src="js/menu-flavors.js?v=1"></script>
+  <script src="js/king-menu.js?v=20261217-2"></script>
+  <script src="js/king-flavors.js?v=1"></script>
+  <script src="js/king-admin.js?v=20261217-7"></script>
 </body>
 </html>

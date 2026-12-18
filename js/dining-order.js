@@ -348,6 +348,7 @@ function normalizeMenuRows(items = []) {
     .map((item) => ({
       id: item.id,
       branches: item.branches || "both",
+      flavor_group: item.flavor_group,
       sortOrder: toSortOrder(item.all_sort_order ?? item.sort_order ?? ""),
       allSortOrder: toSortOrder(item.all_sort_order ?? item.sort_order ?? ""),
       categorySortOrder: toSortOrder(item.sort_order ?? ""),
@@ -392,38 +393,24 @@ function getFlavorFamilyOption(item, familyType, basePrice, index) {
     variantPrice: itemPrice
   };
 
+  const label = [item.nameKo, item.nameEn].filter(Boolean).join(" · ");
+  const defaultOption = {
+    ...common, label, description: item.description || "",
+    imageUrl: item.imageUrl || "../../img/edited/ehwa.png", imageAlt: label
+  };
   if (familyType === "chicken") {
-    if (/양념|sweet|spicy/.test(names)) {
-      return {
-        ...common,
-        label: "양념 · Sweet & spicy",
-        description: "달콤한 고추장 소스의 매콤한 맛",
-        imageUrl: item.imageUrl || "../../img/edited/Crispy-Boneless-Sweet-Spicy-Chicken.png",
-        imageAlt: "Sweet and spicy glazed chicken",
-        emoji: "🌶️"
-      };
-    }
-    if (/간장|soy/.test(names)) {
-      return {
-        ...common,
-        label: "간장마늘 · Soy garlic",
-        description: "짭조름한 간장과 구운 마늘 풍미",
-        imageUrl: /\/ehwa\.webp(?:$|\?)/i.test(item.imageUrl || "")
-          ? "../../img/edited/Crispy-Boneless-Fried-Chicken.png"
-          : item.imageUrl,
-        imageAlt: "Soy garlic chicken",
-        emoji: "🧄"
-      };
-    }
+    const known = /순살\s*(후라이드|양념|간장)\s*치킨|crispy boneless (fried|sweet\s*&?\s*spicy|soy sauce) chicken/i.test(names);
+    if (!known) return defaultOption;
+    const spicy = /양념|sweet|spicy/.test(names);
+    const fallback = spicy ? "Crispy-Boneless-Sweet-Spicy-Chicken" : "Crispy-Boneless-Fried-Chicken";
     return {
-      ...common,
-      label: "후라이드 · Original",
-      description: "바삭하고 담백한 기본맛",
-      imageUrl: item.imageUrl || "../../img/edited/Crispy-Boneless-Fried-Chicken.png",
-      imageAlt: "Crispy original fried chicken",
-      emoji: "✨"
+      ...defaultOption,
+      imageUrl: item.imageUrl && !/\/ehwa\.webp(?:$|\?)/i.test(item.imageUrl)
+        ? item.imageUrl : `../../img/edited/${fallback}.png`,
+      emoji: spicy ? "🌶️" : /간장|soy/.test(names) ? "🧄" : "✨"
     };
   }
+  if (familyType !== "soju") return defaultOption;
 
   const flavorData = [
     { match: /apricot|살구/, emoji: "🍑", description: "은은한 살구 향과 산뜻한 끝맛", fallback: "../../img/edited/Sero-Apricot.png" },
@@ -454,11 +441,10 @@ function getFlavorFamilyOption(item, familyType, basePrice, index) {
   };
 }
 
-function buildFlavorFamilyItem(variants, familyType) {
+function buildFlavorFamilyItem({ members: variants, id: familyType, nameKo, nameEn, description }, first) {
   const base = variants[0];
   const basePrice = Math.min(...variants.map((item) => parsePriceNumber(item.price)));
   const options = variants.map((item, index) => getFlavorFamilyOption(item, familyType, basePrice, index));
-  const isChicken = familyType === "chicken";
   const commonTags = (base.tags || []).filter((tag) => variants.every((item) => (
     (item.tags || []).some((candidate) => candidate.key === tag.key && candidate.label === tag.label)
   )));
@@ -470,11 +456,9 @@ function buildFlavorFamilyItem(variants, familyType) {
   )));
   return {
     ...base,
-    nameKo: isChicken ? "순살 치킨" : "소주",
-    nameEn: isChicken ? "Crispy Boneless Chicken" : "Soju Selection",
-    description: isChicken
-      ? "Swipe through each chicken menu to compare its photo, details, and price."
-      : "Swipe through each soju menu to compare its photo, details, and price.",
+    nameKo, nameEn, description,
+    allSortOrder: first.allSortOrder,
+    categorySortOrder: Math.min(...variants.map(item => item.categorySortOrder)),
     price: basePrice,
     imageUrl: options[0]?.imageUrl || base.imageUrl,
     tags: commonTags,
@@ -489,7 +473,10 @@ function buildFlavorFamilyItem(variants, familyType) {
         visual: true,
         options
       },
-      ...normalizeMenuCustomizations(base.customizations || []).filter((group) => !isFlavorCustomizationGroup(group))
+      // A paid topping must be valid for every selectable dish.
+      ...(variants.every(item => item.category.toLowerCase() === "rice-cakes" && isTteokbokkiMenu(item))
+        ? getMenuCustomizations(base).filter(group => !isFlavorCustomizationGroup(group))
+        : [])
     ],
     flavorFamilyType: familyType,
     flavorVariantIds: variants.map((item) => item.id).filter((id) => id != null)
@@ -497,35 +484,7 @@ function buildFlavorFamilyItem(variants, familyType) {
 }
 
 function prepareMenuFlavorFamilies(menuItems = []) {
-  const crispyChickenVariants = menuItems.filter((item) => {
-    const category = String(item.category || "").toLowerCase();
-    const names = `${item.nameKo || ""} ${item.nameEn || ""}`;
-    return category === "fried-chicken"
-      && /순살\s*(후라이드|양념|간장)\s*치킨|crispy boneless (fried|sweet\s*&?\s*spicy|soy sauce) chicken/i.test(names);
-  });
-  const sojuVariants = menuItems.filter((item) => (
-    String(item.category || "").toLowerCase() === "drink"
-    && String(item.label || "").toLowerCase() === "soju"
-  ));
-  const familyDefinitions = [
-    { type: "chicken", variants: crispyChickenVariants },
-    { type: "soju", variants: sojuVariants }
-  ].filter((family) => family.variants.length > 1);
-
-  if (!familyDefinitions.length) return menuItems;
-  const familyByVariant = new Map();
-  familyDefinitions.forEach((family) => {
-    const familyItem = buildFlavorFamilyItem(family.variants, family.type);
-    family.variants.forEach((variant, index) => {
-      familyByVariant.set(variant, { familyItem, isFirst: index === 0 });
-    });
-  });
-
-  return menuItems.flatMap((item) => {
-    const family = familyByVariant.get(item);
-    if (!family) return [item];
-    return family.isFirst ? [family.familyItem] : [];
-  });
+  return MenuFlavors.collapse(menuItems, buildFlavorFamilyItem);
 }
 
 async function fetchMenusFromSupabase() {
@@ -533,7 +492,7 @@ async function fetchMenusFromSupabase() {
   if (!url || !anonKey) throw new Error("Missing Supabase anon key");
 
   const endpoint = new URL(`${url}/rest/v1/menu_items`);
-  endpoint.searchParams.set("select", "id,branches,sort_order,all_sort_order,category,label,name_ko,romanized_name,name_en,description,price,image_url,tags,ingredient");
+  endpoint.searchParams.set("select", "id,branches,sort_order,all_sort_order,category,label,name_ko,romanized_name,name_en,description,price,image_url,tags,ingredient,flavor_group");
   endpoint.searchParams.set("is_available", "eq.true");
   endpoint.searchParams.set("or", `(branches.eq.both,branches.eq.${MENU_BRANCH})`);
   endpoint.searchParams.set("order", "sort_order.asc.nullslast,id.asc");
@@ -819,94 +778,6 @@ function getCartTotal() {
   return Number((getCartSubtotal() + getCartTax()).toFixed(2));
 }
 
-function getAutomaticFlavorCustomization(item) {
-  const menuName = `${item?.nameKo || ""} ${item?.nameEn || ""}`.trim();
-  if (item?.flavorFamilyType) return null;
-  if (/crispy boneless|순살.*치킨|sweet\s*&\s*spicy korean chicken/i.test(menuName)) {
-    return normalizeMenuCustomizations([{
-      id: "flavor",
-      label: "맛 선택 · Choose a flavor",
-      type: "single",
-      min: 1,
-      visual: true,
-      options: [
-        {
-          id: "original-fried",
-          label: "후라이드 · Original",
-          description: "바삭하고 담백한 기본맛",
-          imageUrl: "../../img/edited/Crispy-Boneless-Fried-Chicken.png",
-          imageAlt: "Crispy original fried chicken",
-          emoji: "✨",
-          defaultSelected: true
-        },
-        {
-          id: "sweet-spicy",
-          label: "양념 · Sweet & spicy",
-          description: "달콤한 고추장 소스의 매콤한 맛",
-          imageUrl: "../../img/edited/Crispy-Boneless-Sweet-Spicy-Chicken.png",
-          imageAlt: "Sweet and spicy glazed chicken",
-          emoji: "🌶️"
-        },
-        {
-          id: "soy-garlic",
-          label: "간장마늘 · Soy garlic",
-          description: "짭조름한 간장과 구운 마늘 풍미",
-          imageUrl: item?.imageUrl || "../../img/edited/Crispy-Boneless-Fried-Chicken.png",
-          imageAlt: "Soy garlic chicken",
-          emoji: "🧄"
-        }
-      ]
-    }])[0];
-  }
-
-  if (/소주|soju|jinro|chamisul|chum.?churum|saero|sero/i.test(menuName)) {
-    return normalizeMenuCustomizations([{
-      id: "flavor",
-      label: "맛 선택 · Pick your bottle",
-      type: "single",
-      min: 1,
-      visual: true,
-      options: [
-        {
-          id: "original",
-          label: "오리지널 · Original",
-          description: "깨끗하고 드라이한 클래식 소주",
-          imageUrl: "../../img/edited/Sero.png",
-          imageAlt: "Original clear soju bottle",
-          emoji: "💧",
-          defaultSelected: true
-        },
-        {
-          id: "apricot",
-          label: "살구 · Apricot",
-          description: "은은한 살구 향과 산뜻한 끝맛",
-          imageUrl: "../../img/edited/Sero-Apricot.png",
-          imageAlt: "Apricot flavored soju bottle",
-          emoji: "🍑"
-        },
-        {
-          id: "peach",
-          label: "복숭아 · Peach",
-          description: "향긋하고 부드러운 복숭아 맛",
-          imageUrl: "../../img/edited/Sero-Apricot.png",
-          imageAlt: "Fruit flavored soju bottle",
-          emoji: "🍑"
-        },
-        {
-          id: "green-grape",
-          label: "청포도 · Green grape",
-          description: "상큼하고 달콤한 청포도 맛",
-          imageUrl: "../../img/edited/Chum-Churum.png",
-          imageAlt: "Soju bottle with green grape flavor marker",
-          emoji: "🍇"
-        }
-      ]
-    }])[0];
-  }
-
-  return null;
-}
-
 function isFlavorCustomizationGroup(group) {
   return /flavou?r|taste|sauce|맛/i.test(`${group?.id || ""} ${group?.label || ""}`);
 }
@@ -954,43 +825,9 @@ function addTteokbokkiOtherRemovalOption(item, groups = []) {
   });
 }
 
-function addFlavorVisuals(group, presetGroup, item) {
-  if (!group || !presetGroup) return group;
-  return {
-    ...group,
-    visual: true,
-    options: group.options.map((option, index) => {
-      const normalizedLabel = String(option.label || "").toLowerCase();
-      const matchingPreset = presetGroup.options.find((preset) => {
-        const presetLabel = String(preset.label || "").toLowerCase();
-        return normalizedLabel.includes(preset.id)
-          || presetLabel.split("·").some((part) => normalizedLabel.includes(part.trim()));
-      }) || presetGroup.options[index % presetGroup.options.length];
-      return {
-        ...option,
-        description: option.description || matchingPreset?.description || "",
-        imageUrl: option.imageUrl || matchingPreset?.imageUrl || item?.imageUrl || "",
-        imageAlt: option.imageAlt || matchingPreset?.imageAlt || option.label,
-        emoji: option.emoji || matchingPreset?.emoji || ""
-      };
-    })
-  };
-}
-
 function getMenuCustomizations(item) {
   const configuredGroups = normalizeMenuCustomizations(item?.customizations || []);
-  const automaticFlavorGroup = getAutomaticFlavorCustomization(item);
-  const hasConfiguredFlavor = configuredGroups.some(isFlavorCustomizationGroup);
-  const enhancedGroups = configuredGroups.map((group) => (
-    isFlavorCustomizationGroup(group)
-      ? addFlavorVisuals(group, automaticFlavorGroup, item)
-      : group
-  ));
-
-  if (automaticFlavorGroup && !hasConfiguredFlavor) {
-    enhancedGroups.unshift(automaticFlavorGroup);
-  }
-  if (enhancedGroups.length) return addTteokbokkiOtherRemovalOption(item, enhancedGroups);
+  if (configuredGroups.length) return addTteokbokkiOtherRemovalOption(item, configuredGroups);
 
   const menuName = `${item?.nameKo || ""} ${item?.nameEn || ""}`;
   if (!/떡볶이|tteokbokki/i.test(menuName)) return [];
@@ -1193,7 +1030,7 @@ function addToCart(menuId, customizations = []) {
       cartKey,
       category: menuItem.category,
       nameKo: selectedVariant?.variantNameKo || menuItem.nameKo,
-      nameEn: selectedVariant?.variantNameEn || menuItem.nameEn,
+      nameEn: selectedVariant ? selectedVariant.variantNameEn : menuItem.nameEn,
       quantity: 1,
       unitPrice: Number(resolvedUnitPrice.toFixed(2)),
       imageUrl: selectedVariant?.imageUrl || menuItem.imageUrl,
@@ -2203,8 +2040,9 @@ function buildOrderPayload(formValues) {
     tax: getCartTax(),
     total: getCartTotal(),
     items: cartItems.map((item) => ({
-      menuId: item.menuId,
-      variantMenuId: item.variantMenuId ?? null,
+      // Every flavor is a standalone menu row. The server validates its
+      // availability, branch, price and toppings using this exact ID.
+      menuId: item.variantMenuId != null ? getMenuId({ id: item.variantMenuId }) : item.menuId,
       cartKey: item.cartKey,
       nameKo: item.nameKo,
       nameEn: item.nameEn,
@@ -2212,7 +2050,7 @@ function buildOrderPayload(formValues) {
       quantity: item.quantity,
       unitPrice: item.unitPrice,
       lineTotal: Number((item.quantity * item.unitPrice).toFixed(2)),
-      customizations: item.customizations || []
+      customizations: (item.customizations || []).filter(option => option.variantMenuId == null)
     }))
   };
 }
@@ -2523,13 +2361,7 @@ function renderSubtabs() {
 
 function renderMenuPreviewGallery(item) {
   const gallery = getMenuGallery(item);
-  const featuredGallery = item?.flavorFamilyType === "soju" && gallery.length > 3
-    ? [
-        gallery[0],
-        ...gallery.filter((image) => /apricot|grape|peach|살구|포도|복숭아/i.test(image.label || "")).slice(0, 2)
-      ].filter((image, index, images) => images.indexOf(image) === index)
-    : gallery;
-  const visibleImages = (featuredGallery.length ? featuredGallery : [{
+  const visibleImages = (gallery.length ? gallery : [{
     imageUrl: item.imageUrl || MENU_IMAGE_PLACEHOLDER,
     imageAlt: item.nameEn || item.nameKo || "Menu item",
     label: item.nameEn || item.nameKo || "Menu item",
@@ -2661,8 +2493,8 @@ function getMenuDetailVariant(item, optionId = "") {
     optionIndex,
     optionCount: flavorGroup?.options.length || 1,
     nameKo: option?.variantNameKo || item.nameKo || item.nameEn || "Menu item",
-    nameEn: option?.variantNameEn || item.nameEn || "",
-    description: option?.variantDescription || option?.description || item.description || "Ask your server if you need ingredient details.",
+    nameEn: isFamilyVariant ? option.variantNameEn : (option?.variantNameEn || item.nameEn || ""),
+    description: option?.variantDescription || option?.description || (!isFamilyVariant && item.description) || "Ask your server if you need ingredient details.",
     ingredient,
     displayTags,
     price

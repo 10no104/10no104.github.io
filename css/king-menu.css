@@ -93,8 +93,7 @@
   flex-wrap: wrap;
 }
 .menu-peer span { flex: 1 1 250px; }
-#menuEditorForm .field,
-.menu-preview-main, .preview-edit-grid, .preview-field { min-width: 0; }
+#menuEditorForm .field { min-width: 0; }
 
 @media (max-width: 950px) {
   .menu-preview-visual { grid-template-columns: 70px minmax(0, 1fr); }
@@ -111,3 +110,76 @@
   .menu-side .menu-meta { gap: 4px; }
   .menu-side .menu-tag { padding: 3px 5px; font-size: .69rem; }
 }
+
+#menuUniqueBtn[aria-pressed="true"] { background: var(--wine); color: white; }
+#menuToolBranch { display: flex; align-items: center; gap: 10px; font-weight: 800; }
+#menuToolBranch select { width: auto; padding: 9px 18px; color: var(--wine); }
+#menuFlavorPanel.is-active { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+#flavorGroupList { grid-template-columns: minmax(0, 1fr); }
+.flavor-family, #flavorDialog {
+  padding: 16px;
+  border: 1px solid var(--line);
+  background: var(--paper-strong);
+  border-radius: 18px;
+  min-width: 0;
+  color: var(--ink);
+}
+.flavor-panel-head, .flavor-family header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.flavor-panel-head { padding: 18px 16px 0; }
+.flavor-panel-head p, .flavor-family p, .flavor-family small {
+  margin: 0;
+  color: var(--muted);
+  font-size: .87rem;
+  overflow-wrap: anywhere;
+}
+.flavor-family h3 { margin: 4px 0; overflow-wrap: anywhere; }
+.flavor-strip {
+  display: flex;
+  overflow-x: auto;
+  gap: 12px;
+  scroll-snap-type: x proximity;
+  padding: 14px 0;
+}
+.flavor-tile {
+  display: flex;
+  flex: 0 0 min(78%, 225px);
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+  color: var(--ink);
+  text-align: left;
+  scroll-snap-align: start;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.flavor-tile:hover { border-color: var(--wine); }
+.flavor-tile img { width: 100%; height: 130px; object-fit: contain; }
+.flavor-tile span { font-size: .83rem; color: var(--muted); }
+.flavor-tile strong { color: var(--wine); margin-top: auto; font-size: .85rem; }
+#flavorDialog { padding: 0; width: min(740px, 94vw); max-height: 90dvh; }
+#flavorDialog::backdrop { background: #23191199; }
+#flavorDialog [hidden] { display: none !important; }
+#flavorDialog .field { min-width: 0; font-weight: 700; }
+#flavorChoice { min-width: 0; }
+.flavor-member {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  padding: 8px 0;
+  font-size: .88rem;
+  overflow-wrap: anywhere;
+}
+.flavor-member button { padding: 6px 10px; }
+.flavor-member button:disabled { opacity: .4; }
+#flavorStatus { font-size: .88rem; color: var(--wine); }
