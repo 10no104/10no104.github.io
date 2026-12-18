@@ -4,6 +4,7 @@ window.createGuestReservation = (() => {
   let widget;
   let pending;
   let failed = false;
+  let started = false;
 
   function finish(token) {
     failed = !token;
@@ -29,6 +30,7 @@ window.createGuestReservation = (() => {
   };
 
   function loadCheck() {
+    started = true;
     failed = false;
     const script = document.createElement("script");
     script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=renderReservationCheck";
@@ -36,14 +38,21 @@ window.createGuestReservation = (() => {
     script.onerror = () => { script.remove(); finish(""); };
     document.head.append(script);
   }
-  loadCheck();
+  // A visitor who only checks same-day availability or calls needs no widget.
+  const details = document.getElementById("reservationDetails");
+  function startOnInput() {
+    if (!started) loadCheck();
+  }
+  details?.addEventListener("focusin", startOnInput, { once: true });
+  details?.addEventListener("input", startOnInput, { once: true });
+  details?.addEventListener("pointerdown", startOnInput, { once: true });
 
   async function getToken() {
     if (widget != null) {
       const token = window.turnstile.getResponse(widget);
       if (token) return token;
     }
-    if (failed && widget == null) loadCheck();
+    if (!started || (failed && widget == null)) loadCheck();
     if (failed) return "";
     return new Promise(resolve => {
       const timer = setTimeout(() => finish(""), 30000);

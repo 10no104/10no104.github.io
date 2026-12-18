@@ -63,7 +63,19 @@ function getStaffSupabaseClient() {
   return staffSupabaseClient;
 }
 
-async function verifyDiningAdmin(session) {
+// A dashboard refresh issues several reads together. Only share an unfinished
+// permission check for this exact session, never a previous authorization.
+const pendingAdminChecks = new Map();
+function verifyDiningAdmin(session) {
+  const token = session?.access_token;
+  if (!token) return Promise.resolve(false);
+  if (!pendingAdminChecks.has(token)) {
+    pendingAdminChecks.set(token, checkDiningAdmin(session).finally(() => pendingAdminChecks.delete(token)));
+  }
+  return pendingAdminChecks.get(token);
+}
+
+async function checkDiningAdmin(session) {
   if (!session?.access_token) return false;
   const response = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/rpc/is_dining_admin`, {
     method: "POST",
@@ -149,7 +161,9 @@ async function startAuthorizedAdmin() {
   renderReservations();
   void performAutoRefresh();
   state.reservationRefreshHandle = window.setInterval(
-    performAutoRefresh,
+    () => {
+      if (!queenReservations.canSkipPoll()) void performAutoRefresh();
+    },
     RESERVATION_REFRESH_MS
   );
   await refreshBusinessDay();
@@ -4300,11 +4314,12 @@ function renderReservations() {
     : (state.selectedDate ? formatDateLabel(state.selectedDate) : "All Active Reservations");
   trashToggle.classList.toggle("is-active", state.trashMode);
   renderDateFilters();
-  if (!state.reservationsLoaded) {
+  if (!state.reservationsLoaded || (state.trashMode && !queenReservations.hasHistory())) {
     for (const id of ["metricReservations", "metricLargeParties", "metricNextName", "metricNextMeta"]) {
       document.getElementById(id).textContent = "—";
     }
     reservationList.replaceChildren();
+    if (state.trashMode) reservationList.textContent = "휴지통을 불러오는 중…";
     return;
   }
   renderMetrics(filtered);
@@ -5014,7 +5029,9 @@ function markReservationsSynced() {
   reservationTime.dateTime = checked.toISOString();
   reservationTime.textContent = reservationClock.format(checked).replace(",", "");
   showReservationStatus("연결됨", "ok");
-  reservationStaleTimer = setTimeout(() => showReservationStatus("동기화 지연"), 3 * RESERVATION_REFRESH_MS);
+  const staleAfter = (queenReservations.live() ? ReservationAPI.safetyCheckMs : RESERVATION_REFRESH_MS)
+    + 2 * RESERVATION_REFRESH_MS;
+  reservationStaleTimer = setTimeout(() => showReservationStatus("동기화 지연"), staleAfter);
 }
 
 async function performAutoRefresh() {
@@ -5023,6 +5040,7 @@ async function performAutoRefresh() {
   if (!navigator.onLine) return showReservationStatus("오프라인");
   if (reservationReading || queenReservations.isSaving()) return;
   reservationReading = true;
+  const readingTrash = state.trashMode;
   try {
     const reservations = await queenReservations.fetchRows();
     if (!queenReservations.token()) return showReservationStatus("로그인 필요");
@@ -5042,6 +5060,7 @@ async function performAutoRefresh() {
     console.error("Auto refresh failed", error);
   } finally {
     reservationReading = false;
+    if (!readingTrash && state.trashMode && !queenReservations.hasHistory()) void performAutoRefresh();
   }
 }
 
@@ -5101,6 +5120,7 @@ document.addEventListener("click", (event) => {
 document.getElementById("trashToggle").addEventListener("click", () => {
   state.trashMode = !state.trashMode;
   renderReservations();
+  if (state.trashMode) void performAutoRefresh();
 });
 
 const queenReservations = bindQueenReservations({

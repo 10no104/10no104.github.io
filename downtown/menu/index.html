@@ -167,7 +167,7 @@
           observer.unobserve(entry.target);
         });
       }, {
-        rootMargin: "640px 0px",
+        rootMargin: "280px 0px",
         threshold: 0.01
       });
 
@@ -319,7 +319,7 @@
       if (!url || !anonKey) throw new Error("Missing Supabase anon key");
 
       const endpoint = new URL(`${url}/rest/v1/menu_items`);
-      endpoint.searchParams.set("select", "*");
+      endpoint.searchParams.set("select", "id,branches,sort_order,all_sort_order,category,label,name_ko,romanized_name,name_en,description,price,image_url,tags,ingredient");
       endpoint.searchParams.set("is_available", "eq.true");
       endpoint.searchParams.set("or", `(branches.eq.both,branches.eq.${MENU_BRANCH})`);
       endpoint.searchParams.set("order", "sort_order.asc.nullslast,id.asc");

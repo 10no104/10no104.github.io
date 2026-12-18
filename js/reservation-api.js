@@ -29,6 +29,7 @@ window.ReservationAPI = (()=> {
       const reason = data?.duplicate ? "duplicate" : data?.error || data?.message;
       const error = new Error(reason || "Request failed");
       error.status = response.status;
+      error.code = data?.code;
       error.denied = response.status === 401 || response.status === 403;
       throw error;
     }
@@ -66,44 +67,87 @@ window.ReservationAPI = (()=> {
     return rpc("staff", { p_branch: branch, p_action: action, p_data: data }, token);
   }
 
-  // Use one cache per dashboard session. Every poll rechecks authorization,
-  // including requests where the branch revision hasn't changed.
+  const safetyCheckMs = 30000;
+
+  // Keep the snapshot in this session only. A compact response cannot satisfy
+  // a first visit to Trash, even when its revision is still current.
   function dashboard(branch) {
     let cache;
     let generation = 0;
+    let invalidation = 0;
+    let checkedAt = 0;
+    let supportsCompact = true;
     return {
-      clear() { cache = undefined; generation++; },
-      async read(token, ref) {
+      clear() { cache = undefined; checkedAt = 0; generation++; },
+      invalidate() { invalidation++; checkedAt = 0; },
+      hasHistory() { return Boolean(cache?.full); },
+      recentlyChecked() { return checkedAt > 0 && Date.now() - checkedAt < safetyCheckMs; },
+      async read(token, ref, full = true) {
         if (!token && !ref) throw new Error("Login required");
         const start = generation;
-        const result = await rpc("dashboard", { p_branch: branch, p_revision: cache?.revision ?? null }, token, ref);
+        const changes = invalidation;
+        const started = Date.now();
+        checkedAt = 0;
+        const args = { p_branch: branch, p_revision: cache?.revision ?? null };
+        let result;
+        if (!full && supportsCompact) {
+          try {
+            result = await rpc("dashboard", { ...args, p_include_history: false }, token, ref);
+          } catch (error) {
+            // Allow the existing full RPC during a schema-cache refresh or rollback.
+            if (error.code !== "PGRST202" || start !== generation) throw error;
+            supportsCompact = false;
+          }
+        }
+        if (full || !supportsCompact) {
+          full = true;
+          if (!cache?.full) args.p_revision = null;
+          result = await rpc("dashboard", args, token, ref);
+        }
         if (start !== generation) throw new Error("Session changed");
-        if (result && (!cache || result.revision >= cache.revision)) {
+        if (result && (!cache || result.revision > cache.revision ||
+            (result.revision === cache.revision && full && !cache.full))) {
           cache = {
-            ...result,
+            ...result, full,
+            expiryCheckAt: result.expiryDelayMs === null ? Infinity : started + (result.expiryDelayMs ?? 0),
             rows: result.rows.concat(result.review ?? []).map(item => ({ ...item, key: item.id, smsBranch: item.branch }))
           };
         }
+        if (!cache || (full && !cache.full)) throw new Error("Incomplete reservation snapshot");
+        if (changes === invalidation) checkedAt = started;
         return cache;
       }
     };
   }
 
   function watch(client, branches, refresh) {
-    if (!client?.channel) return () => {};
+    if (!client?.channel) return null;
+    const live = new Set();
     let timer;
+    let stopped = false;
     function changed() {
+      if (stopped) return;
       clearTimeout(timer);
       timer = setTimeout(refresh, 200);
     }
     const channels = branches.map(branch => client.channel(`reservations:${branch}`, { config: { private: true } })
       .on("broadcast", { event: "changed" }, changed)
-      .subscribe(status => { if (status === "SUBSCRIBED") changed(); }));
-    return () => {
+      .subscribe(status => {
+        if (status === "SUBSCRIBED") {
+          live.add(branch);
+          changed();
+        } else if (live.delete(branch)) {
+          changed();
+        }
+      }));
+    const stop = () => {
+      stopped = true;
       clearTimeout(timer);
       channels.forEach(channel => { void client.removeChannel(channel); });
     };
+    stop.connected = () => !stopped && live.size === branches.length && client.realtime?.isConnected?.() === true;
+    return stop;
   }
 
-  return { url, apikey, guest, guestError, escapeHtml, dashboard, staff, watch };
+  return { url, apikey, guest, guestError, escapeHtml, dashboard, staff, watch, safetyCheckMs };
 })();

@@ -469,14 +469,17 @@
     stopReservationWatch = null;
     syncReservations([]);
     if (hasAdminAccess()) {
-      stopReservationWatch = ReservationAPI.watch(supabaseClient, reservationBranches.map(branch => branch.key),
-        () => { if (!document.hidden) void fetchReservations({ background: true }); });
+      stopReservationWatch = ReservationAPI.watch(supabaseClient, reservationBranches.map(branch => branch.key), () => {
+        reservationBranches.forEach(branch => branch.dashboard.invalidate());
+        if (!document.hidden) void fetchReservations({ background: true });
+      });
     }
     void fetchReservations();
   }
 
   async function readReservations(branch) {
-    const snapshot = await branch.dashboard.read(state.menuSession?.access_token, hasAdminAccess() ? null : state.refSession?.token);
+    const snapshot = await branch.dashboard.read(state.menuSession?.access_token,
+      hasAdminAccess() ? null : state.refSession?.token, state.reservationTrash);
     return snapshot.rows.map(item => ({ ...item, branch: branch.label }));
   }
 
@@ -519,6 +522,7 @@
     }
     if (state.reservationLoading || state.reservationSaving) return;
     const request = ++state.reservationRequest;
+    const readingTrash = state.reservationTrash;
     state.reservationLoading = true;
     if (!background) setReservationStatus("예약을 불러오는 중...");
     const results = await Promise.allSettled(reservationBranches.map(readReservations));
@@ -540,6 +544,9 @@
       setReservationStatus(`${failed.join(", ")} 예약을 새로고침하지 못했습니다.`, "error");
     } else {
       setReservationStatus(hasAdminAccess() ? "두 지점 예약을 실시간으로 확인합니다." : "두 지점 예약을 10초마다 확인합니다.", "success");
+    }
+    if (!readingTrash && state.reservationTrash && reservationBranches.some(branch => !branch.dashboard.hasHistory())) {
+      void fetchReservations();
     }
   }
 
@@ -605,6 +612,14 @@
     renderReservationBranchChips();
     refs.reservationTrashBtn.setAttribute("aria-pressed", String(state.reservationTrash));
     refs.reservationTrashBtn.querySelector("span").textContent = state.reservationTrash ? "휴지통 닫기" : "휴지통";
+    if (state.reservationTrash && reservationBranches.some(branch => !branch.dashboard.hasHistory())) {
+      refs.reservationDateLabel.textContent = "휴지통";
+      refs.metricSelectedDate.textContent = "전체";
+      refs.metricReservationsLabel.textContent = "삭제된 예약";
+      refs.reservationList.textContent = "휴지통을 불러오는 중…";
+      for (const metric of [refs.metricReservations, refs.metricDowntown, refs.metricUptown]) metric.textContent = "—";
+      return;
+    }
     const items = getVisibleReservations();
     renderReservationMetrics(items);
     const visible = state.reservationTrash ? items.slice(0, state.trashLimit) : items;
@@ -1441,7 +1456,7 @@
     updateMenuAuthView();
     updateAccessNavigation();
     setStatus("관리자 권한으로 로그인했습니다.", "success");
-    await Promise.all([fetchMenuItems(), fetchScheduleCalendarEvents()]);
+    if (state.activeTab === "menu" && !state.menuItems.length) await fetchMenuItems();
     return true;
   }
 
@@ -1493,8 +1508,7 @@
     state.menuSession = data.session;
     updateMenuAuthView();
     updateAccessNavigation();
-    if (state.menuSession && !state.menuItems.length) await fetchMenuItems();
-    if (state.menuSession) await fetchScheduleCalendarEvents();
+    if (state.menuSession && state.activeTab === "menu" && !state.menuItems.length) await fetchMenuItems();
   }
 
   async function signInMenuAdmin() {
@@ -4344,7 +4358,10 @@
     if (tabName === "menu") void refreshMenuSession();
     if (tabName === "staff") void fetchEmployees();
     if (tabName === "calendar" && !state.calendarDataLoaded) void fetchStaffCalendarData();
-    if (tabName === "schedule" && !state.scheduleDataLoaded) void fetchScheduleData();
+    if (tabName === "schedule") {
+      if (state.scheduleDataLoaded) void fetchScheduleCalendarEvents();
+      else void fetchScheduleData();
+    }
   }
 
   function bindEvents() {
@@ -4381,6 +4398,7 @@
       state.reservationTrash = !state.reservationTrash;
       state.trashLimit = TRASH_PAGE_SIZE;
       renderReservations();
+      if (state.reservationTrash) void fetchReservations();
     });
     for (const dialog of [refs.reservationRemoveDialog, refs.reservationEditor]) {
       dialog.addEventListener("cancel", (event) => {
@@ -4405,7 +4423,11 @@
     const refreshVisibleReservations = () => {
       if (!document.hidden) void fetchReservations({ background: true });
     };
-    window.setInterval(refreshVisibleReservations, 10000);
+    window.setInterval(() => {
+      if (stopReservationWatch?.connected() && reservationBranches.every(({ dashboard }) =>
+        dashboard.recentlyChecked() && (!state.reservationTrash || dashboard.hasHistory()))) return;
+      refreshVisibleReservations();
+    }, 10000);
     document.addEventListener("visibilitychange", refreshVisibleReservations);
     refs.employeeAddBtn.addEventListener("click", openNewEmployeeEditor);
     refs.employeeRefreshBtn.addEventListener("click", () => void fetchEmployees());
@@ -4764,7 +4786,7 @@
         updateMenuAuthView();
         clearUnavailableAccessData();
         updateAccessNavigation();
-        if (session) void fetchScheduleCalendarEvents();
+        if (session && state.activeTab === "schedule" && state.scheduleDataLoaded) void fetchScheduleCalendarEvents();
         if (session && state.activeTab === "menu" && !state.menuItems.length) void fetchMenuItems();
         if (session && state.activeTab === "staff") void fetchEmployees();
         if (canAccessTab("calendar") && state.activeTab === "calendar" && !state.calendarDataLoaded) void fetchStaffCalendarData();
@@ -4774,7 +4796,6 @@
     } else {
       setMenuAuthStatus("Supabase 클라이언트를 불러오지 못했습니다.", "error");
     }
-    void fetchScheduleCalendarEvents();
     void fetchReservations();
   }
 

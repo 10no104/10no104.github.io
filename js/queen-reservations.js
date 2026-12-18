@@ -10,10 +10,14 @@ function bindQueenReservations({ state, branch, staffToken, sync, selectDate, ed
   const dashboard = ReservationAPI.dashboard(branch);
   let stopWatch;
   let nextExpiryCheck = 0;
+  let firstExpiry = 0;
 
   function watch(client) {
     stopWatch?.();
-    stopWatch = ReservationAPI.watch(client, [branch], refresh);
+    stopWatch = ReservationAPI.watch(client, [branch], () => {
+      dashboard.invalidate();
+      refresh();
+    });
   }
 
   // Branch Queen shares the King password session. Dining Queen supplies
@@ -47,8 +51,9 @@ function bindQueenReservations({ state, branch, staffToken, sync, selectDate, ed
     const accessToken = token();
     if (!accessToken) return [];
     try {
-      const data = await dashboard.read(accessToken);
+      const data = await dashboard.read(accessToken, null, Boolean(state.trashMode));
       state.tableOptions = data.tables;
+      firstExpiry = data.expiryCheckAt;
       return data.rows;
     } catch (error) {
       if (error.denied) {
@@ -61,7 +66,7 @@ function bindQueenReservations({ state, branch, staffToken, sync, selectDate, ed
   }
 
   async function expire() {
-    if (Date.now() < nextExpiryCheck || saving || !token()) return;
+    if (Date.now() < firstExpiry || Date.now() < nextExpiryCheck || saving || !token()) return;
     nextExpiryCheck = Date.now() + 60000;
     try {
       const result = await ReservationAPI.staff(branch, "expire", {}, token());
@@ -170,5 +175,11 @@ function bindQueenReservations({ state, branch, staffToken, sync, selectDate, ed
         break;
     }
   });
-  return { render, token, requireAccess, fetchRows, commit, expire, watch, isSaving: () => saving };
+  return {
+    render, token, requireAccess, fetchRows, commit, expire, watch, isSaving: () => saving,
+    hasHistory: dashboard.hasHistory,
+    live: () => Boolean(stopWatch?.connected()),
+    canSkipPoll: () => token() && stopWatch?.connected() && dashboard.recentlyChecked()
+      && (!state.trashMode || dashboard.hasHistory())
+  };
 }

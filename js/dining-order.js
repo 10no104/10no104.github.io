@@ -143,7 +143,7 @@ function initLazyMenuImages(container) {
       observer.unobserve(entry.target);
     });
   }, {
-    rootMargin: "640px 0px",
+    rootMargin: "280px 0px",
     threshold: 0.01
   });
 
@@ -2592,7 +2592,7 @@ function renderMenuDetailGallery(item) {
         />
       ` : ""}
       <span class="menu-detail-slide-media">
-        <img src="${escapeHtml(image.imageUrl || MENU_IMAGE_PLACEHOLDER)}" alt="${escapeHtml(image.imageAlt || image.label || item.nameEn || item.nameKo)}" />
+        <img src="${escapeHtml(image.imageUrl || MENU_IMAGE_PLACEHOLDER)}" alt="${escapeHtml(image.imageAlt || image.label || item.nameEn || item.nameKo)}" loading="${index === 0 ? "eager" : "lazy"}" decoding="async" />
       </span>
       ${isMenuSet ? `
         <span class="menu-detail-slide-body">
