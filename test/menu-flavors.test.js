@@ -5,7 +5,7 @@ const vm = require("node:vm");
 const MenuFlavors = require("../js/menu-flavors");
 const KingMenu = require("../js/king-menu");
 
-const group = { id: "wing", nameKo: "치킨윙", nameEn: "Wings", description: "Pick a flavor" };
+const group = { id: "wing", nameKo: "치킨윙", nameEn: "Wings", description: "Pick a flavor", sort: "manual" };
 const plain = { id: 1, category: "Fried-Chicken", name_ko: "기본 윙", name_en: "Original", price: 12,
   branches: "both", flavor_group: MenuFlavors.membership(group, 2) };
 const spicy = { ...plain, id: 2, name_ko: "매운 윙", name_en: "Hot", image_url: "hot.jpg", price: 15,
@@ -35,6 +35,22 @@ test("a split flavor with a different photo is still paired across locations", (
   assert.equal(rows[0].uptown.id, 2);
 });
 
+test("the cover follows a flavor, independent of price, position, and branch row ID", () => {
+  const [previous] = MenuFlavors.groups([spicy, plain]);
+  const edits = MenuFlavors.edits(previous, { ...previous, sort: "price", cover: spicy });
+  const saved = edits.map(({ item, value }) => ({ ...item, id: item.id + 100, flavor_group: value }));
+  const [family] = MenuFlavors.groups(saved);
+  assert.equal(family.members[0].name_ko, plain.name_ko);
+  assert.equal(family.cover.image_url, spicy.image_url);
+  const [repriced] = MenuFlavors.groups(saved.map(item => item === family.cover ? { ...item, price: 9 } : item));
+  assert.equal(repriced.members[0].name_ko, spicy.name_ko);
+  assert.equal(repriced.cover.image_url, spicy.image_url);
+  const [hidden] = MenuFlavors.groups(saved.map(item => item === family.cover ? { ...item, is_available: false } : item));
+  assert.equal(hidden.cover.name_ko, plain.name_ko);
+  const cleared = MenuFlavors.edits(family, { ...family, cover: null });
+  assert.ok(cleared.some(edit => edit.item === family.cover && !edit.value.cover));
+});
+
 test("QR gallery, cart and submitted order all use the selected flavor's real menu row", () => {
   const source = fs.readFileSync(require.resolve("../js/dining-order"), "utf8");
   const context = vm.createContext({
@@ -43,6 +59,16 @@ test("QR gallery, cart and submitted order all use the selected flavor's real me
   });
   vm.runInContext(source.slice(0, source.lastIndexOf("bootstrap();")), context);
   const rows = context.normalizeMenuRows([plain, spicy]);
+  const [priced] = context.prepareMenuFlavorFamilies(context.normalizeMenuRows([
+    { ...plain, image_url: "original.jpg", flavor_group: { ...plain.flavor_group, sort: "price" } },
+    { ...spicy, flavor_group: { ...spicy.flavor_group, sort: "price", cover: true } }
+  ]));
+  const preview = context.renderMenuPreviewGallery(priced);
+  assert.match(preview, /hot\.jpg/);
+  assert.doesNotMatch(preview, /original\.jpg/);
+  assert.match(preview, /2 MENUS/);
+  assert.equal(context.getMenuDetailVariant(priced).price, 12);
+  assert.equal(context.getMenuGallery(priced)[1].imageUrl, "hot.jpg");
   const [card] = context.prepareMenuFlavorFamilies(rows);
   assert.equal(card.nameKo, "치킨윙");
   assert.equal(card.price, 12);

@@ -183,3 +183,43 @@
 .flavor-member button { padding: 6px 10px; }
 .flavor-member button:disabled { opacity: .4; }
 #flavorStatus { font-size: .88rem; color: var(--wine); }
+.flavor-auto-cover, .flavor-cover-pick {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: .85rem;
+}
+#flavorDialog input[name="flavorCover"] {
+  appearance: auto;
+  accent-color: var(--wine);
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  padding: 0;
+  flex: none;
+}
+.flavor-member:has(input:checked) { background: #f8edea; border-radius: 12px; }
+.flavor-member:has(input:checked) .flavor-cover-pick { color: var(--wine); }
+.flavor-cover {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 6px 12px;
+  align-items: center;
+  padding-left: 6px;
+  cursor: pointer;
+}
+.flavor-cover img {
+  grid-row: span 2;
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  object-fit: contain;
+  background: white;
+}
+@media (max-width: 520px) {
+  .flavor-cover { grid-column: 1 / -1; }
+  .flavor-member { grid-template-columns: repeat(3, 1fr); }
+  .flavor-member [data-step="0"] { grid-column: 3; }
+}

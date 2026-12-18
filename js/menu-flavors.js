@@ -1,5 +1,18 @@
 // King passes all items for one branch. QR passes only its available items.
 const MenuFlavors = (() => {
+  // Keep the configured order for ties, and put missing prices last.
+  function byPrice(a, b) {
+    const price = item => item.price == null || item.price === "" ? Infinity : Number(item.price);
+    return price(a) - price(b);
+  }
+
+  function coverOf(members) {
+    const selected = members.find(item => item.flavor_group?.cover);
+    return selected?.is_available === false
+      ? members.find(item => item.is_available !== false)
+      : selected;
+  }
+
   function groups(items) {
     const byId = new Map();
     for (const item of items) {
@@ -11,7 +24,9 @@ const MenuFlavors = (() => {
     return Array.from(byId.values(), members => {
       members.sort((a, b) => a.flavor_group.position - b.flavor_group.position || a.id - b.id);
       const { id, nameKo, nameEn, description } = members[0].flavor_group;
-      return { id, nameKo, nameEn, description, members };
+      const sort = members[0].flavor_group.sort === "manual" ? "manual" : "price";
+      if (sort === "price") members.sort(byPrice);
+      return { id, nameKo, nameEn, description, members, sort, cover: coverOf(members) };
     });
   }
 
@@ -28,9 +43,13 @@ const MenuFlavors = (() => {
     });
   }
 
-  function membership(group, position) {
+  function membership(group, position, item = null) {
     const { id, nameKo, nameEn, description } = group;
-    return { id, nameKo, nameEn, description, position };
+    const value = { id, nameKo, nameEn, description, position };
+    if (group.sort === "manual") value.sort = "manual";
+    // Store the flag on the flavor itself. A branch split can change its row ID.
+    if (item && group.cover === item) value.cover = true;
+    return value;
   }
 
   function edits(original, draft) {
@@ -39,15 +58,16 @@ const MenuFlavors = (() => {
       if (!draft.members.includes(item)) updates.push({ item, value: null });
     }
     draft.members.forEach((item, index) => {
-      const value = membership(draft, index + 1);
-      if (Object.keys(value).some(key => item.flavor_group?.[key] !== value[key])) {
+      const value = membership(draft, index + 1, item);
+      const keys = new Set([...Object.keys(value), ...Object.keys(item.flavor_group || {})]);
+      if ([...keys].some(key => item.flavor_group?.[key] !== value[key])) {
         updates.push({ item, value });
       }
     });
     return updates;
   }
 
-  return { groups, collapse, membership, edits };
+  return { groups, collapse, membership, edits, byPrice, coverOf };
 })();
 
 if (typeof module !== "undefined") module.exports = MenuFlavors;

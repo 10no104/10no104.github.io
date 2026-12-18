@@ -441,10 +441,11 @@ function getFlavorFamilyOption(item, familyType, basePrice, index) {
   };
 }
 
-function buildFlavorFamilyItem({ members: variants, id: familyType, nameKo, nameEn, description }, first) {
+function buildFlavorFamilyItem({ members: variants, id: familyType, nameKo, nameEn, description, cover }, first) {
   const base = variants[0];
   const basePrice = Math.min(...variants.map((item) => parsePriceNumber(item.price)));
   const options = variants.map((item, index) => getFlavorFamilyOption(item, familyType, basePrice, index));
+  const preview = options[variants.indexOf(cover)] || options[0];
   const commonTags = (base.tags || []).filter((tag) => variants.every((item) => (
     (item.tags || []).some((candidate) => candidate.key === tag.key && candidate.label === tag.label)
   )));
@@ -460,7 +461,8 @@ function buildFlavorFamilyItem({ members: variants, id: familyType, nameKo, name
     allSortOrder: first.allSortOrder,
     categorySortOrder: Math.min(...variants.map(item => item.categorySortOrder)),
     price: basePrice,
-    imageUrl: options[0]?.imageUrl || base.imageUrl,
+    imageUrl: preview.imageUrl || base.imageUrl,
+    flavorPreview: preview,
     tags: commonTags,
     ingredient: commonIngredients,
     dietaryTags: commonDietaryTags,
@@ -2361,7 +2363,7 @@ function renderSubtabs() {
 
 function renderMenuPreviewGallery(item) {
   const gallery = getMenuGallery(item);
-  const visibleImages = (gallery.length ? gallery : [{
+  const visibleImages = item.flavorPreview ? [item.flavorPreview] : (gallery.length ? gallery : [{
     imageUrl: item.imageUrl || MENU_IMAGE_PLACEHOLDER,
     imageAlt: item.nameEn || item.nameKo || "Menu item",
     label: item.nameEn || item.nameKo || "Menu item",

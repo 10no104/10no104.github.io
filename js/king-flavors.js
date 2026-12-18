@@ -4,7 +4,7 @@ const KingFlavors = (() => {
     const el = id => document.getElementById(id);
     const dialog = el("flavorDialog");
     const list = el("flavorGroupList");
-    let branch, items, groups, original, members;
+    let branch, items, groups, original, members, selectedCover;
 
     function render(selectedBranch, branchItems) {
       branch = selectedBranch;
@@ -26,7 +26,7 @@ const KingFlavors = (() => {
           <div class="flavor-strip">${group.members.map((item, i) => `
             <button class="flavor-tile" type="button" data-flavor-index="${i}">
               <img src="${esc(item.image_url || fallback)}" alt="" loading="lazy" />
-              <small>${item.is_available ? (item === available[0] ? "기본 선택" : "노출") : "숨김"} · ${esc(formatPrice(item.price))}</small>
+              <small>${item === (group.cover || available[0]) ? "대표 사진 · " : ""}${item.is_available ? (item === available[0] ? "기본 선택" : "노출") : "숨김"} · ${esc(formatPrice(item.price))}</small>
               <b>${esc(item.name_ko)}</b>
               <span>${esc(item.name_en)}</span>
               <span>${esc(item.description)}</span>
@@ -37,6 +37,9 @@ const KingFlavors = (() => {
     }
 
     function renderMembers() {
+      const manual = el("flavorSort").value === "manual";
+      if (!manual) members.sort(MenuFlavors.byPrice);
+      el("flavorAutoCover").checked = !selectedCover;
       const category = members[0]?.category;
       const candidates = items.filter(item => !members.includes(item)
         && (!item.flavor_group || item.flavor_group.id === original?.id)
@@ -45,9 +48,16 @@ const KingFlavors = (() => {
         + candidates.map(item => `<option value="${item.id}">${esc([item.category, item.label, item.name_ko, item.name_en].filter(Boolean).join(" · "))}</option>`).join("");
       el("flavorMembers").innerHTML = members.map((item, index) => `
         <div class="flavor-member" data-index="${index}">
-          <span>${index + 1}. ${esc(item.name_ko)} · ${esc(formatPrice(item.price))} ${item.is_available ? "" : "(숨김)"}</span>
-          <button class="chip-btn" type="button" data-step="-1" aria-label="앞으로" ${index ? "" : "disabled"}>↑</button>
-          <button class="chip-btn" type="button" data-step="1" aria-label="뒤로" ${index === members.length - 1 ? "disabled" : ""}>↓</button>
+          <label class="flavor-cover">
+            <img src="${esc(item.image_url || fallback)}" alt="" />
+            <span>${index + 1}. ${esc(item.name_ko)} · ${esc(formatPrice(item.price))} ${item.is_available ? "" : "(숨김)"}</span>
+            <span class="flavor-cover-pick"><input type="radio" name="flavorCover" value="${index}"
+              aria-label="${esc(item.name_ko)} 대표 사진" ${item === selectedCover ? "checked" : ""} /> 대표 사진</span>
+          </label>
+          ${manual ? `
+            <button class="chip-btn" type="button" data-step="-1" aria-label="앞으로" ${index ? "" : "disabled"}>↑</button>
+            <button class="chip-btn" type="button" data-step="1" aria-label="뒤로" ${index === members.length - 1 ? "disabled" : ""}>↓</button>
+          ` : ""}
           <button class="chip-btn" type="button" data-step="0">빼기</button>
         </div>`).join("");
       el("flavorStatus").textContent = members.length === 1 ? "두 번째 맛을 추가하면 QR에서 한 카드로 묶입니다." : "";
@@ -56,6 +66,8 @@ const KingFlavors = (() => {
     function open(group) {
       original = group;
       members = group ? [...group.members] : [];
+      selectedCover = members.find(item => item.flavor_group?.cover) || null;
+      el("flavorSort").value = group?.sort || "price";
       el("flavorTitle").textContent = formatBranchLabel(branch) + (group ? " · 묶음 편집" : " · 새 맛 묶음");
       el("flavorKo").value = group?.nameKo || "";
       el("flavorEn").value = group?.nameEn || "";
@@ -76,7 +88,7 @@ const KingFlavors = (() => {
       const draft = {
         id: original?.id || crypto.randomUUID(), nameKo,
         nameEn: el("flavorEn").value.trim(), description: el("flavorDescription").value.trim(),
-        members: remove ? [] : members
+        members: remove ? [] : members, cover: selectedCover, sort: el("flavorSort").value
       };
       const changes = MenuFlavors.edits(original, draft).map(({ item, value }) =>
         KingMenu.change(item, { flavor_group: value }));
@@ -100,6 +112,11 @@ const KingFlavors = (() => {
       else openMenuEditor(group.members[button.dataset.flavorIndex], branch);
     });
     el("newFlavorGroup").addEventListener("click", () => open(null));
+    el("flavorSort").addEventListener("change", renderMembers);
+    el("flavorForm").addEventListener("change", event => {
+      if (event.target.name !== "flavorCover") return;
+      selectedCover = event.target.value === "" ? null : members[Number(event.target.value)];
+    });
     el("flavorChoice").addEventListener("change", event => {
       const item = items.find(row => String(row.id) === event.target.value);
       if (item) members.push(item);
@@ -112,6 +129,7 @@ const KingFlavors = (() => {
       const step = Number(button.dataset.step);
       const [item] = members.splice(index, 1);
       if (step) members.splice(index + step, 0, item);
+      else if (item === selectedCover) selectedCover = null;
       renderMembers();
     });
     dialog.querySelectorAll("[data-close-flavors]").forEach(button => button.addEventListener("click", () => dialog.close()));

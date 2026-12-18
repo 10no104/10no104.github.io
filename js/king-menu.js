@@ -52,7 +52,7 @@ const KingMenu = (() => {
     if (!a || !b) return [];
     return Object.keys(fields).filter(field => {
       if (field === "flavor_group") {
-        return ["nameKo", "nameEn", "description", "position"].some(key =>
+        return ["nameKo", "nameEn", "description", "position", "sort", "cover"].some(key =>
           (a.flavor_group?.[key] ?? "") !== (b.flavor_group?.[key] ?? ""));
       }
       if (field === "ingredient" || field === "tags") {

@@ -3019,7 +3019,7 @@
     }
   </style>
   <link rel="stylesheet" href="css/king-reservations.css?v=20261217-6" />
-  <link rel="stylesheet" href="css/king-menu.css?v=20261217-2" />
+  <link rel="stylesheet" href="css/king-menu.css?v=20261217-3" />
 </head>
 <body>
   <div class="shell">
@@ -3526,7 +3526,14 @@
       <label class="field">기존 메뉴를 맛으로 추가
         <select id="flavorChoice"></select>
       </label>
-      <small>첫 번째로 노출되는 맛이 기본 선택됩니다. 묶음에서 빼면 단일 메뉴로 남습니다.</small>
+      <label class="field">맛 선택 순서
+        <select id="flavorSort">
+          <option value="price">가격 낮은 순</option>
+          <option value="manual">직접 정렬</option>
+        </select>
+      </label>
+      <small>대표 사진은 QR 목록에만 표시됩니다. 메뉴를 열면 첫 번째로 노출되는 맛이 선택됩니다.</small>
+      <label class="flavor-auto-cover"><input type="radio" name="flavorCover" id="flavorAutoCover" value="" /> 첫 번째 맛의 사진 자동 사용</label>
       <div id="flavorMembers"></div>
       <div role="status" id="flavorStatus"></div>
       <div class="form-actions">
@@ -3717,9 +3724,9 @@
 
   <script src="js/reservation-api.js?v=20261217-5"></script>
   <script src="js/reservation-ui.js?v=20261217-6"></script>
-  <script src="js/menu-flavors.js?v=1"></script>
-  <script src="js/king-menu.js?v=20261217-2"></script>
-  <script src="js/king-flavors.js?v=1"></script>
+  <script src="js/menu-flavors.js?v=2"></script>
+  <script src="js/king-menu.js?v=20261217-3"></script>
+  <script src="js/king-flavors.js?v=2"></script>
   <script src="js/king-admin.js?v=20261217-7"></script>
 </body>
 </html>
