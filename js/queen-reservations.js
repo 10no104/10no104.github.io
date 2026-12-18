@@ -1,5 +1,5 @@
 // Queen keeps its quick-add form, table picker, and branch-specific alerts.
-function bindQueenReservations({ state, branch, staffToken, sync, selectDate, editTable, remove, pending, refresh, reset }) {
+function bindQueenReservations({ state, branch, staffToken, renewToken, onDenied, sync, selectDate, editTable, remove, pending, refresh, reset }) {
   const list = document.getElementById("reservationList");
   const editor = document.getElementById("reservationEditor");
   const editError = document.getElementById("reservationEditError");
@@ -47,18 +47,37 @@ function bindQueenReservations({ state, branch, staffToken, sync, selectDate, ed
     });
   }
 
+  function stop() {
+    stopWatch?.();
+    stopWatch = null;
+    dashboard.clear();
+    reset();
+  }
+
   async function fetchRows() {
-    const accessToken = token();
+    let accessToken = token();
     if (!accessToken) return [];
+    const read = () => dashboard.read(accessToken, null, Boolean(state.trashMode));
     try {
-      const data = await dashboard.read(accessToken, null, Boolean(state.trashMode));
+      let data;
+      try {
+        data = await read();
+      } catch (error) {
+        if (!error.denied) throw error;
+        // A background tab may resume with an old token. Only replay this read.
+        const next = token() !== accessToken ? token()
+          : error.status === 401 && renewToken ? await renewToken() : null;
+        if (!next || next === accessToken) throw error;
+        accessToken = next;
+        data = await read();
+      }
       state.tableOptions = data.tables;
       firstExpiry = data.expiryCheckAt;
       return data.rows;
     } catch (error) {
-      if (error.denied) {
-        dashboard.clear();
-        reset();
+      if (error.denied && token() === accessToken) {
+        if (onDenied) onDenied();
+        else stop();
         if (adminLink) adminLink.hidden = false;
       }
       throw error;
@@ -176,7 +195,7 @@ function bindQueenReservations({ state, branch, staffToken, sync, selectDate, ed
     }
   });
   return {
-    render, token, requireAccess, fetchRows, commit, expire, watch, isSaving: () => saving,
+    render, token, requireAccess, fetchRows, commit, expire, watch, stop, isSaving: () => saving,
     hasHistory: dashboard.hasHistory,
     live: () => Boolean(stopWatch?.connected()),
     canSkipPoll: () => token() && stopWatch?.connected() && dashboard.recentlyChecked()

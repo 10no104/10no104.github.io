@@ -20,7 +20,7 @@ const ONTARIO_HST_RATE = 0.13;
 const MENU_IMAGE_PLACEHOLDER = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
 
 let allMenus = [];
-let menuStatus = "Loading the menu…";
+let menuStatus = "";
 let cartItems = [];
 let orderGuestId = null;
 let selectedCategory = "All";
@@ -489,7 +489,7 @@ function prepareMenuFlavorFamilies(menuItems = []) {
   return MenuFlavors.collapse(menuItems, buildFlavorFamilyItem);
 }
 
-async function fetchMenusFromSupabase() {
+async function fetchMenusFromSupabase(signal) {
   const { url, anonKey } = SUPABASE_CONFIG;
   if (!url || !anonKey) throw new Error("Missing Supabase anon key");
 
@@ -500,13 +500,14 @@ async function fetchMenusFromSupabase() {
   endpoint.searchParams.set("order", "sort_order.asc.nullslast,id.asc");
 
   const res = await fetch(endpoint.toString(), {
+    signal,
     headers: {
       apikey: anonKey,
       Authorization: `Bearer ${anonKey}`
     }
   });
 
-  if (!res.ok) throw new Error("Failed to fetch Supabase menu");
+  if (!res.ok) throw Object.assign(new Error("Menu request failed"), { status: res.status });
   return normalizeMenuRows(await res.json());
 }
 
@@ -1557,6 +1558,13 @@ function renderGuestOrderHistory() {
   renderOrderSummary();
 }
 
+function showQrNotice(text) {
+  const notice = document.getElementById("qrNotice");
+  if (!notice) return;
+  notice.hidden = !text;
+  notice.querySelector("span").textContent = text || "";
+}
+
 function syncQrSessionUi() {
   const panel = document.getElementById("guestSessionPanel");
   const number = document.getElementById("guestQrNumber");
@@ -1564,6 +1572,8 @@ function syncQrSessionUi() {
   const message = document.getElementById("guestSessionMessage");
   const billLink = document.getElementById("guestBillLink");
   const canOrder = hasActiveDiningSession();
+  document.body.dataset.qrState = !currentQrNumber ? "missing" : guestPartyConflict ? "conflict"
+    : qrSessionLoadError ? "unavailable" : canOrder ? "active" : "inactive";
   const modeChanged = document.body.classList.contains("ordering-enabled") !== canOrder;
   document.body.classList.toggle("ordering-enabled", canOrder);
   if (modeChanged && selectedMenuDetailId) {
@@ -1608,6 +1618,8 @@ function syncQrSessionUi() {
     }
   }
 
+  // The status tab is hidden until the QR is active.
+  showQrNotice(currentQrNumber && !canOrder && !isQrSessionRefreshing ? message.textContent : "");
   if (billLink) {
     billLink.hidden = guestPartyConflict?.reason === "paid"
       || (!currentGuest && !guestPartyConflict?.guestId);
@@ -1876,17 +1888,31 @@ function stopDiningRealtime() {
   diningRealtimeRefreshTimer = null;
   diningReconcileHandle = null;
   if (diningRealtimeClient && diningRealtimeChannel) {
-    diningRealtimeClient.removeChannel(diningRealtimeChannel);
+    diningRealtimeClient.removeChannel(diningRealtimeChannel).catch(error => {
+      window.ehwaReportError?.("realtime", error);
+    });
   }
   diningRealtimeChannel = null;
   diningRealtimeTopic = null;
   diningRealtimeStatus = "DISCONNECTED";
 }
 
-async function refreshQrSession({ manual = false, reconcileOnly = false } = {}) {
+function refreshQrSession(options) {
+  return updateQrSession(options).catch(error => {
+    // UI failures in the final render also need a handler on timer/visibility refreshes.
+    window.ehwaReportError?.("qr-render", error);
+    const message = document.getElementById("guestSessionMessage");
+    if (message) message.textContent = "Could not update this table. Please refresh or ask your server.";
+    showQrNotice("Could not update this table. Please refresh or ask your server.");
+  });
+}
+
+async function updateQrSession({ manual = false, reconcileOnly = false } = {}) {
   if (isQrSessionRefreshing) return;
   const refreshButton = document.getElementById("guestOrdersRefresh");
+  const checkButton = document.getElementById("checkQr");
   isQrSessionRefreshing = true;
+  if (checkButton) checkButton.disabled = true;
   if (manual && refreshButton) refreshButton.disabled = true;
 
   try {
@@ -1921,6 +1947,7 @@ async function refreshQrSession({ manual = false, reconcileOnly = false } = {}) 
         });
       }
       showAndReadGuestNotifications().catch((error) => {
+        window.ehwaReportError?.("qr-notifications", error);
         console.error("Guest notification refresh failed", error);
       });
     } catch (error) {
@@ -1938,7 +1965,7 @@ async function refreshQrSession({ manual = false, reconcileOnly = false } = {}) 
         }
         return;
       }
-      if (/not assigned to an active party/i.test(String(error?.message || ""))) {
+      if (/not assigned to an active (?:party|table)/i.test(String(error?.message || ""))) {
         diningPartyArchitectureAvailable = true;
         guestPartyConflict = null;
         clearStoredGuestId();
@@ -1966,6 +1993,7 @@ async function refreshQrSession({ manual = false, reconcileOnly = false } = {}) 
     qrSessionLoadError = true;
   } finally {
     isQrSessionRefreshing = false;
+    if (checkButton) checkButton.disabled = false;
     if (refreshButton) refreshButton.disabled = false;
     syncQrSessionUi();
   }
@@ -1983,7 +2011,7 @@ async function requireActiveQrSession() {
     return currentQrSession;
   } catch (error) {
     applyGuestPartyConflict(error);
-    if (/not assigned to an active party/i.test(String(error?.message || ""))) {
+    if (/not assigned to an active (?:party|table)/i.test(String(error?.message || ""))) {
       clearStoredGuestId();
     }
     currentQrSession = null;
@@ -2242,7 +2270,7 @@ function setupOrderForm() {
   const statusEl = document.getElementById("orderStatus");
   if (!form || !statusEl) return;
 
-  form.addEventListener("submit", async (event) => {
+  async function sendOrder(event) {
     event.preventDefault();
 
     if (!cartItems.length) {
@@ -2266,25 +2294,31 @@ function setupOrderForm() {
     statusEl.textContent = "Sending order…";
     statusEl.className = "order-status";
 
+    let sent = false;
     try {
       const result = await submitDiningRequest(buildOrderPayload(formValues));
+      sent = true;
       const requestNumber = result?.id ? ` #${result.id}` : "";
       cartItems = [];
-      renderOrderSummary();
       statusEl.textContent = `Order${requestNumber} sent.`;
       statusEl.className = "order-status is-success";
+      renderOrderSummary();
       showRequestToast(`Order${requestNumber} sent.`);
     } catch (error) {
+      if (sent) throw error; // A rendering failure must not prompt a duplicate order.
       window.ehwaReportError?.("order-submit", error);
       console.error("Order submission failed", error);
       const conflictMessage = getGuestPartyConflictMessage(error);
-      statusEl.textContent = conflictMessage || "Could not send the order. Please try again or call a server.";
+      statusEl.textContent = conflictMessage || "Could not confirm the order. Check Status or ask your server before trying again.";
       statusEl.className = "order-status is-error";
-      showRequestToast(conflictMessage || "Order was not sent. Please try again.", { error: true });
+      showRequestToast(statusEl.textContent, { error: true });
     } finally {
       isDiningRequestSubmitting = false;
       syncQrSessionUi();
     }
+  }
+  form.addEventListener("submit", event => {
+    sendOrder(event).catch(error => window.ehwaReportError?.("order-ui", error));
   });
 }
 
@@ -3036,13 +3070,16 @@ function setupPageControls() {
     modalConfirmBtn.disabled = true;
     modalMessage.textContent = "Sending request…";
 
+    let sent = false;
     try {
       await submitDiningRequest(buildServerRequestPayload(formValues));
+      sent = true;
       statusEl.textContent = `Request sent: ${selectedServerRequestType}.`;
       statusEl.className = "order-status is-success";
       showRequestToast(`${selectedServerRequestType} request sent.`);
       closeServerModal();
     } catch (error) {
+      if (sent) throw error;
       window.ehwaReportError?.("server-call", error);
       console.error("Server call failed", error);
       const conflictMessage = getGuestPartyConflictMessage(error);
@@ -3076,7 +3113,9 @@ function setupPageControls() {
     closeServerModal();
   });
 
-  modalConfirmBtn.addEventListener("click", submitServerCall);
+  modalConfirmBtn.addEventListener("click", () => {
+    submitServerCall().catch(error => window.ehwaReportError?.("order-ui", error));
+  });
 
   modalBackdrop.addEventListener("click", (event) => {
     if (event.target === modalBackdrop) {
@@ -3122,10 +3161,7 @@ function setupSectionNavigation() {
 
 async function bootstrap() {
   setInitialOrderFields();
-
-  renderTabs();
-  renderSubtabs();
-  renderMenu();
+  document.body.dataset.qrState = currentQrNumber ? "checking" : "missing";
   renderOrderSummary();
   setupPageControls();
   setupMenuDetail();
@@ -3146,23 +3182,26 @@ async function bootstrap() {
     });
     window.addEventListener("beforeunload", stopDiningRealtime);
   }
-  try {
-    const remoteMenus = await fetchMenusFromSupabase();
-    allMenus = prepareMenuFlavorFamilies(remoteMenus);
-    menuStatus = allMenus.length ? "" : "No items are available at this location right now.";
-  } catch (error) {
-    window.ehwaReportError?.("menu-load", error);
-    console.error(error);
-    menuStatus = "Could not load the menu. Refresh this page or ask your server.";
+  for (const id of ["guestOrdersRefresh", "checkQr"]) {
+    document.getElementById(id).addEventListener("click", () => {
+      refreshQrSession({ manual: true });
+    });
   }
-  renderTabs();
-  renderSubtabs();
-  renderMenu();
-  renderOrderSummary();
-
-  document.getElementById("guestOrdersRefresh").addEventListener("click", () => {
-    refreshQrSession({ manual: true });
+  await MenuLoader.start({
+    read: fetchMenusFromSupabase,
+    render(items) {
+      allMenus = prepareMenuFlavorFamilies(items);
+      menuStatus = allMenus.length ? "" : "No items are available at this location right now.";
+      renderTabs();
+      renderSubtabs();
+      renderMenu();
+      renderOrderSummary();
+    }
   });
 }
 
-bootstrap();
+bootstrap().catch(error => {
+  window.ehwaReportError?.("order-init", error);
+  const list = document.getElementById("menuList");
+  if (list) list.textContent = "Could not open the menu. Please refresh or ask your server.";
+});

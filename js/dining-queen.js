@@ -41,6 +41,7 @@ let orderAlarmIntervalHandle = null;
 let staffSupabaseClient = null;
 let staffSession = null;
 let staffAppStarted = false;
+let staffLocked = false;
 
 function getStaffSupabaseClient() {
   if (staffSupabaseClient) return staffSupabaseClient;
@@ -59,8 +60,38 @@ function getStaffSupabaseClient() {
   );
   staffSupabaseClient.auth.onAuthStateChange((_event, session) => {
     staffSession = session;
+    if (!session && staffAppStarted) {
+      // Leave the auth callback before removing realtime subscriptions.
+      setTimeout(() => { if (!staffSession) lockStaffDashboard(); }, 0);
+    }
   });
   return staffSupabaseClient;
+}
+
+function lockStaffDashboard() {
+  if (staffLocked || !staffAppStarted) return;
+  staffLocked = true;
+  staffAppStarted = false;
+  window.clearInterval(state.reservationRefreshHandle);
+  document.getElementById("staffAuthGate").hidden = false;
+  document.getElementById("staffAuthStatus").textContent = "Staff access expired. Enter your PIN again.";
+  document.getElementById("staffAuthPin").value = "";
+  document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
+  document.querySelector(".shell").inert = true;
+  state.orderAlarmUnlocked = false;
+  stopOrderAlarm();
+  stopDiningRealtime();
+  queenReservations.stop();
+  document.getElementById("staffAuthPin").focus();
+}
+
+async function renewStaffToken() {
+  const { data, error } = await getStaffSupabaseClient().auth.refreshSession();
+  if (error) {
+    if ([400, 401, 403].includes(error.status)) return null;
+    throw error;
+  }
+  return data.session?.access_token;
 }
 
 // A dashboard refresh issues several reads together. Only share an unfinished
@@ -134,6 +165,7 @@ async function signInWithStaffPin(pin) {
 }
 
 async function requireStaffSession() {
+  if (staffLocked) throw new Error("Staff sign-in required");
   const client = getStaffSupabaseClient();
   const { data, error } = await client.auth.getSession();
   if (error) throw error;
@@ -154,6 +186,8 @@ async function getStaffApiHeaders({ json = false } = {}) {
 }
 
 async function startAuthorizedAdmin() {
+  // Rebuild the full dashboard after a new PIN login, including all subscriptions.
+  if (staffLocked) return window.location.reload();
   if (staffAppStarted) return;
   staffAppStarted = true;
   document.getElementById("staffAuthGate").hidden = true;
@@ -167,9 +201,12 @@ async function startAuthorizedAdmin() {
     RESERVATION_REFRESH_MS
   );
   await refreshBusinessDay();
+  if (staffLocked) return;
   await bootstrapAdmin();
+  if (staffLocked) return;
   queenReservations.watch(getStaffSupabaseClient());
   await startDiningRealtime();
+  if (staffLocked) return stopDiningRealtime();
   startDiningSafetyRefresh();
 }
 
@@ -5035,7 +5072,7 @@ function markReservationsSynced() {
 }
 
 async function performAutoRefresh() {
-  if (document.hidden) return;
+  if (document.hidden || staffLocked) return;
   if (!queenReservations.token()) return showReservationStatus("로그인 필요");
   if (!navigator.onLine) return showReservationStatus("오프라인");
   if (reservationReading || queenReservations.isSaving()) return;
@@ -5054,8 +5091,8 @@ async function performAutoRefresh() {
     markReservationsSynced();
     void queenReservations.expire();
   } catch (error) {
-    if (error.denied) showReservationStatus("로그인 필요");
-    else showReservationStatus(navigator.onLine ? "동기화 실패 · 재시도 중" : "오프라인");
+    if (error.denied || staffLocked) return showReservationStatus("로그인 필요");
+    showReservationStatus(navigator.onLine ? "동기화 실패 · 재시도 중" : "오프라인");
     window.ehwaReportError?.("dashboard-load", error);
     console.error("Auto refresh failed", error);
   } finally {
@@ -5125,7 +5162,9 @@ document.getElementById("trashToggle").addEventListener("click", () => {
 
 const queenReservations = bindQueenReservations({
   state, branch: branchLabel.toLowerCase(), refresh: performAutoRefresh,
-  staffToken: () => staffSession?.access_token,
+  staffToken: () => staffLocked ? null : staffSession?.access_token,
+  renewToken: renewStaffToken,
+  onDenied: lockStaffDashboard,
   reset() {
     state.feedbackQueue = [];
     syncReservations([]);

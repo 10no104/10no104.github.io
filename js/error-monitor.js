@@ -9,6 +9,7 @@
   const [, branch = "shared", page] = match;
   const operations = new Set([
     "uncaught", "unhandled-rejection", "menu-load", "qr-refresh", "order-submit", "server-call",
+    "menu-unavailable", "qr-render", "qr-notifications", "order-init", "order-ui",
     "reservation-guest", "reservation-dashboard", "reservation-staff", "bill-load",
     "staff-order", "item-adjust", "payment", "party-close", "dashboard-load", "order-update",
     "table-save", "table-load", "menu-save", "schedule-save", "staff-load", "realtime"
@@ -16,7 +17,7 @@
   const scripts = new Set([
     "dining-branch", "dining-cashier", "dining-legacy-links", "dining-order", "dining-queen",
     "dining-qr", "dining-qr-cards", "dining-qr-posters", "dining-qr-print", "dining-table",
-    "king-admin", "king-flavors", "king-menu", "menu-flavors", "menu-navigation", "qr-poster-front",
+    "king-admin", "king-flavors", "king-menu", "menu-flavors", "menu-navigation", "menu-loader", "qr-poster-front",
     "qrcode.min", "queen-reservations", "reservation-api", "reservation-dates", "reservation-ui", "uptown-specials"
   ].map(name => "/js/" + name + ".js"));
   const expected = new Set([
@@ -33,6 +34,7 @@
   const os = /iPhone|iPad|iPod/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android"
     : /Windows/.test(ua) ? "Windows" : /Macintosh/.test(ua) ? "macOS" : "other";
   const recent = new Map();
+  const qrStates = new Set(["missing", "checking", "active", "inactive", "unavailable", "conflict"]);
   let sdk;
 
   // Rebuild from approved fields. Never forward raw messages, form data, RPC bodies,
@@ -58,6 +60,8 @@
     const type = /^(?:Type|Range|Reference|Syntax|URI|Timeout|Network)?Error$/.test(cause?.type)
       ? cause.type : "Error";
     const tags = { branch, page, operation, browser, os };
+    if (page === "order" && qrStates.has(event.tags.qr_state)) tags.qr_state = event.tags.qr_state;
+    if (["visible", "hidden"].includes(event.tags.visibility)) tags.visibility = event.tags.visibility;
     if (/^[45]\d\d$/.test(event.tags.status)) tags.status = String(event.tags.status);
     const exception = { type, value: "EHWA " + operation };
     if (frames.length) exception.stacktrace = { frames };
@@ -108,7 +112,9 @@
       // One report per operation per five minutes per tab, even for repeated polling failures.
       if (recent.has(operation)) return;
       recent.set(operation, now);
-      const tags = { operation };
+      const tags = { operation, visibility: document.visibilityState };
+      const qrState = document.body?.dataset?.qrState;
+      if (page === "order" && qrStates.has(qrState)) tags.qr_state = qrState;
       if (Number.isInteger(error?.status)) tags.status = error.status;
       sdk ||= loadSdk();
       sdk.then(client => client?.captureException(error, { tags })).catch(() => {});

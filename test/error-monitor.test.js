@@ -88,6 +88,21 @@ test("expected failures stay local and polling is limited independently per oper
   assert.deepEqual(sent.map(t => t.operation), ["order-submit", "uncaught", "unhandled-rejection", "order-submit"]);
 });
 
+test("QR diagnostics keep only the known session state and page visibility", async () => {
+  const { context, sent, options, window } = setup();
+  context.document.body = { dataset: { qrState: "inactive", guest: "PRIVATE" } };
+  context.document.visibilityState = "hidden";
+  window.ehwaReportError("qr-render", new TypeError("PRIVATE"));
+  await Promise.resolve();
+  const event = options().beforeSend({ tags: sent[0] });
+  assert.equal(event.tags.qr_state, "inactive");
+  assert.equal(event.tags.visibility, "hidden");
+  const unsafe = options().beforeSend({
+    tags: { operation: "order-ui", qr_state: "PRIVATE", visibility: "PRIVATE" }
+  });
+  assert.doesNotMatch(JSON.stringify([event, unsafe]), /PRIVATE/);
+});
+
 test("reservation logic preserves successful responses and errors when Sentry is blocked", async () => {
   const { window, context, scripts } = setup("https://ehwa.ca/uptown/reservation/", true);
   vm.runInContext(read("js/reservation-api.js"), context);

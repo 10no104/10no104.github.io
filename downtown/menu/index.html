@@ -3,14 +3,14 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <script src="../../js/error-monitor.js?v=20261218-1"></script>
+  <script src="../../js/error-monitor.js?v=20261218-8"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Menu Downtown</title>
   <script src="../../js/dining-legacy-links.js?v=20261217-8"></script>
   <link rel="stylesheet" href="../../css/global.css?v=20260419-1" />
   <link rel="stylesheet" href="../../css/layout.css?v=20260419-1" />
   <link rel="stylesheet" href="../../css/components.css?v=20260419-1" />
-  <link rel="stylesheet" href="../../css/menu-page.css?v=20261218-7" />
+  <link rel="stylesheet" href="../../css/menu-page.css?v=20261218-8" />
   <script defer src="../../js/menu-navigation.js?v=20261217-9"></script>
   <style>
     .menu-page .to-top {
@@ -35,10 +35,14 @@
     </div>
   </div>
   <main class="wrap">
+    <div class="menu-notice" id="menuNotice" role="status" hidden>
+      <span></span> <button type="button" hidden>Try again</button>
+    </div>
     <section class="menu-list menu-grid" id="menuList"></section>
   </main>
   <button class="to-top" id="toTopBtn" type="button" aria-label="Back to top">↑ Top</button>
 
+  <script src="../../js/menu-loader.js?v=20261218-8"></script>
   <script>
     /**
      * [Google Sheet 컬럼 순서]
@@ -56,56 +60,6 @@
       sheetId: "1xa9OZbctYnlbaAL8lKIgmefM5hvSw0Plk01lxp5G2fc",
       gid: "0"
     };
-
-    const SAMPLE_MENU = [
-      {
-        category: "Appetizers",
-        label: "Fried",
-        nameKo: "매콤 콜리플라워",
-        nameEn: "Spicy Fried Cauliflower",
-        description: "Crispy fried cauliflower tossed in a spicy sauce.",
-        price: "$12",
-        imageUrl: "https://images.unsplash.com/photo-1562967914-608f82629710?auto=format&fit=crop&w=500&q=80",
-        tags: [
-          { label: "🌶️ Spicy", color: "red" },
-          { label: "🌱 Vegan", color: "green" },
-          { label: "⭐ Popular", color: "yellow" }
-        ],
-        ingredient: "",
-        dietaryTags: []
-      },
-      {
-        category: "Mains",
-        label: "Stir-fried",
-        nameKo: "해물김치 볶음밥",
-        nameEn: "Seafood Kimchi Fried Rice",
-        description: "Fried rice stir-fried with seafood and spicy kimchi.",
-        price: "$15",
-        imageUrl: "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=500&q=80",
-        tags: [
-          { label: "🌶️ Spicy", color: "red" },
-          { label: "🐟 Seafood", color: "blue" },
-          { label: "⭐ Popular", color: "yellow" }
-        ],
-        ingredient: "",
-        dietaryTags: []
-      },
-      {
-        category: "Mains",
-        label: "Fried",
-        nameKo: "달콤매콤 치킨",
-        nameEn: "Sweet & Spicy Korean Chicken",
-        description: "Crispy chicken pieces coated in a sweet and spicy glaze.",
-        price: "$9",
-        imageUrl: "https://images.unsplash.com/photo-1516684732162-798a0062be99?auto=format&fit=crop&w=500&q=80",
-        tags: [
-          { label: "🌶️ Spicy", color: "red" },
-          { label: "⭐ Popular", color: "blue" }
-        ],
-        ingredient: "",
-        dietaryTags: []
-      }
-    ];
 
     const VEGAN_CATEGORY = "Vegan 🌱";
     const SPICY_CATEGORY = "Spicy 🌶️";
@@ -304,7 +258,7 @@
         });
     }
 
-    async function fetchMenusFromSupabase() {
+    async function fetchMenusFromSupabase(signal) {
       const { url, anonKey } = SUPABASE_CONFIG;
       if (!url || !anonKey) throw new Error("Missing Supabase anon key");
 
@@ -315,23 +269,23 @@
       endpoint.searchParams.set("order", "sort_order.asc.nullslast,id.asc");
 
       const res = await fetch(endpoint.toString(), {
+        signal,
         headers: {
           apikey: anonKey,
           Authorization: `Bearer ${anonKey}`
         }
       });
 
-      if (!res.ok) throw new Error("Failed to fetch Supabase menu");
+      if (!res.ok) throw Object.assign(new Error("Menu request failed"), { status: res.status });
       return normalizeMenuRows(await res.json());
     }
 
-    async function fetchMenusFromGoogleSheet() {
+    async function fetchMenusFromGoogleSheet(signal) {
       const { sheetId, gid } = SHEET_CONFIG;
-      if (!sheetId) return SAMPLE_MENU;
 
       const url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?gid=${gid}&tqx=out:json`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error("Failed to fetch Google Sheet");
+      const res = await fetch(url, { signal });
+      if (!res.ok) throw Object.assign(new Error("Backup menu request failed"), { status: res.status });
 
       const text = await res.text();
       const jsonText = text
@@ -340,7 +294,7 @@
         .slice(0, -2);
 
       const data = JSON.parse(jsonText);
-      return mapSheetRows(data.table?.rows || []);
+      return mapSheetRows(data.table?.rows || []).filter(item => item.nameKo || item.nameEn);
     }
 
     function formatPrice(value = "") {
@@ -677,22 +631,20 @@
       });
     }
 
-    async function bootstrap() {
-      try {
-        allMenus = await fetchMenusFromSupabase();
-      } catch (error) {
-        window.ehwaReportError?.("menu-load", error);
-        console.error(error);
-        allMenus = await fetchMenusFromGoogleSheet().catch(() => SAMPLE_MENU);
+    setupToTopButton();
+    MenuLoader.start({
+      read: fetchMenusFromSupabase,
+      backup: fetchMenusFromGoogleSheet,
+      render(items) {
+        allMenus = items;
+        selectedCategory = "All";
+        selectedSubcategory = "All";
+        selectedDietaryTags.clear();
+        renderTabs();
+        renderSubtabs();
+        renderMenu();
       }
-
-      renderTabs();
-      renderSubtabs();
-      renderMenu();
-      setupToTopButton();
-    }
-
-    bootstrap();
+    });
   </script>
 </body>
 </html>

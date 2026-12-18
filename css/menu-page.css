@@ -30,6 +30,26 @@ body.menu-page::before {
   padding: 18px 0 28px;
 }
 
+.menu-notice {
+  margin: 0 auto 16px;
+  padding: 12px 16px;
+  text-align: center;
+  background: #fffaf0;
+  color: #5a1122;
+  border-radius: 12px;
+}
+
+.menu-notice button {
+  margin: 4px 8px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 20px;
+  background: #5a1122;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+
 .menu-page .menu-card {
   background:
     linear-gradient(180deg, rgba(255, 252, 247, 0.94), rgba(249, 243, 233, 0.94)),

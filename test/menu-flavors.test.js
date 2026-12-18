@@ -57,7 +57,9 @@ function createOrderContext() {
     MenuFlavors, QR_STORE: "downtown", QR_STORE_LABEL: "Downtown", console,
     document: { getElementById: () => ({}) }
   });
-  vm.runInContext(source.slice(0, source.lastIndexOf("bootstrap();")), context);
+  const start = source.indexOf("async function bootstrap()");
+  assert.ok(start > 0);
+  vm.runInContext(source.slice(0, start), context);
   return context;
 }
 

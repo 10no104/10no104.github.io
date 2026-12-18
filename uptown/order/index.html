@@ -2,13 +2,13 @@
 <html data-branch="uptown" lang="en">
 <head>
   <meta charset="UTF-8" />
-  <script src="../../js/error-monitor.js?v=20261218-1"></script>
+  <script src="../../js/error-monitor.js?v=20261218-8"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Menu | EHWA · Uptown</title>
   <link rel="stylesheet" href="../../css/global.css?v=20260419-1" />
   <link rel="stylesheet" href="../../css/layout.css?v=20260419-1" />
   <link rel="stylesheet" href="../../css/components.css?v=20260419-1" />
-  <link rel="stylesheet" href="../../css/menu-page.css?v=20261218-7" />
+  <link rel="stylesheet" href="../../css/menu-page.css?v=20261218-8" />
   <script defer src="../../js/menu-navigation.js?v=20261217-9"></script>
   <link rel="stylesheet" href="../../css/uptown-specials.css?v=20261218-1" />
   <script defer src="../../js/uptown-specials.js?v=20261218-1"></script>
@@ -42,6 +42,12 @@
           <span class="section-context" id="menuTableContext">Table —</span>
         </div>
         <main class="wrap">
+          <div class="menu-notice" id="qrNotice" role="status" hidden>
+            <span></span> <button type="button" id="checkQr">Check again</button>
+          </div>
+          <div class="menu-notice" id="menuNotice" role="status" hidden>
+            <span></span> <button type="button" hidden>Try again</button>
+          </div>
           <section class="menu-list menu-grid" id="menuList"></section>
         </main>
       </div>
@@ -219,6 +225,7 @@
   <script src="../../js/dining-branch.js?v=20261217-8"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
   <script src="../../js/menu-flavors.js?v=2"></script>
-  <script src="../../js/dining-order.js?v=20261218-6"></script>
+  <script src="../../js/menu-loader.js?v=20261218-8"></script>
+  <script src="../../js/dining-order.js?v=20261218-8"></script>
 </body>
 </html>
