@@ -36,12 +36,25 @@ dialog.modal::backdrop {
   backdrop-filter: blur(6px);
 }
 
-.modal .call-link {
+.modal .call-link,
+.modal .lookup-link {
   background: var(--wine);
   display: flex;
   align-items: center;
   justify-content: center;
   text-decoration: none;
+}
+
+.modal .back-to-form {
+  display: block;
+  margin: 8px auto -8px;
+  padding: 12px;
+  background: transparent;
+  color: var(--wine);
+  font: inherit;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .modal .change-date {

@@ -3386,6 +3386,13 @@ a { color: inherit; text-decoration: none; }
   box-shadow: 0 6px 12px rgba(0, 0, 0, 0.22);
 }
 
+.nav-count.sync-warning {
+  background: #ffccbe;
+  color: #7b1f2f;
+}
+
+.nav-count.sync-warning[hidden] { display: none; }
+
 .nav-tab.is-active {
   background: linear-gradient(135deg, rgba(123, 31, 47, 0.98), rgba(212, 175, 55, 0.92));
   color: #fffaf2;
@@ -3590,6 +3597,36 @@ textarea {
   min-width: 0;
   padding: 14px 18px 0;
 }
+
+.reservation-sync {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  color: #685749;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#reservationSyncStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+}
+
+#reservationSyncStatus::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  border-radius: 50%;
+}
+
+#reservationSyncStatus[data-state="ok"] { color: #21654c; }
+#reservationSyncStatus[data-state="warning"] { color: #a02925; }
 
 .range-chips {
   display: flex;

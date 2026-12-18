@@ -145,6 +145,9 @@ async function startAuthorizedAdmin() {
   if (staffAppStarted) return;
   staffAppStarted = true;
   document.getElementById("staffAuthGate").hidden = true;
+  // Reservation availability is independent of the dining and table requests.
+  renderReservations();
+  void performAutoRefresh();
   state.reservationRefreshHandle = window.setInterval(
     performAutoRefresh,
     RESERVATION_REFRESH_MS
@@ -4296,8 +4299,15 @@ function renderReservations() {
     ? "Removed Reservations"
     : (state.selectedDate ? formatDateLabel(state.selectedDate) : "All Active Reservations");
   trashToggle.classList.toggle("is-active", state.trashMode);
-  renderMetrics(filtered);
   renderDateFilters();
+  if (!state.reservationsLoaded) {
+    for (const id of ["metricReservations", "metricLargeParties", "metricNextName", "metricNextMeta"]) {
+      document.getElementById(id).textContent = "—";
+    }
+    reservationList.replaceChildren();
+    return;
+  }
+  renderMetrics(filtered);
 
   const review = state.trashMode ? "" : ReservationUI.renderReviewQueue(state.reservations, reservationList);
   reservationList.innerHTML = review + (filtered.length
@@ -4926,7 +4936,6 @@ function bindFormSubmission(form, extraFields = {}) {
 
 function bootstrapAdmin() {
   return Promise.all([
-    queenReservations.fetchRows().catch(() => []),
     fetchDiningRequests().catch((error) => {
       window.ehwaReportError?.("dashboard-load", error);
       console.error("Dining request load failed", error);
@@ -4954,7 +4963,7 @@ function bootstrapAdmin() {
       return normalizeDiningPartySnapshot();
     })
   ])
-    .then(([reservations, diningRequests, qrSessions, tableLayouts, partySnapshot]) => {
+    .then(([diningRequests, qrSessions, tableLayouts, partySnapshot]) => {
       state.diningRequests = diningRequests;
       state.qrSessions = qrSessions;
       state.tableLayouts = new Map(tableLayouts.map((layout) => [layout.zone, layout]));
@@ -4962,9 +4971,6 @@ function bootstrapAdmin() {
       state.partyQrPoolAvailable = partySnapshot.qrPoolAvailable;
       if (!state.partyLoadError) state.partyArchitectureAvailable = true;
       if (!state.requestLoadError) state.requestsLoadedAt = new Date().toISOString();
-      syncReservations(reservations);
-      syncPendingFeedbackQueue(reservations);
-      void queenReservations.expire();
       renderDiningRequests();
       const requestedGuestCode = String(
         new URLSearchParams(window.location.search).get("guest") || ""
@@ -4982,28 +4988,60 @@ function bootstrapAdmin() {
     })
     .catch((error) => {
       console.error(error);
-      document.getElementById("reservationList").innerHTML =
-        '<div class="empty-state">Could not load reservation data.</div>';
+      window.ehwaReportError?.("dashboard-load", error);
     });
 }
 
+const reservationStatus = document.getElementById("reservationSyncStatus");
+const reservationTime = document.getElementById("reservationSyncTime");
+const reservationClock = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Toronto", hourCycle: "h23",
+  month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit"
+});
+let reservationReading = false;
+let reservationStaleTimer;
+
+function showReservationStatus(message, kind = "warning") {
+  clearTimeout(reservationStaleTimer);
+  if (reservationStatus.textContent !== message) reservationStatus.textContent = message;
+  reservationStatus.dataset.state = kind;
+  document.getElementById("reservationSyncWarning").hidden = kind !== "warning";
+}
+
+function markReservationsSynced() {
+  // A successful revision check also confirms that the displayed list is current.
+  const checked = new Date();
+  reservationTime.dateTime = checked.toISOString();
+  reservationTime.textContent = reservationClock.format(checked).replace(",", "");
+  showReservationStatus("연결됨", "ok");
+  reservationStaleTimer = setTimeout(() => showReservationStatus("동기화 지연"), 3 * RESERVATION_REFRESH_MS);
+}
+
 async function performAutoRefresh() {
-  if (document.hidden || !queenReservations.token() || queenReservations.isSaving()) return;
+  if (document.hidden) return;
+  if (!queenReservations.token()) return showReservationStatus("로그인 필요");
+  if (!navigator.onLine) return showReservationStatus("오프라인");
+  if (reservationReading || queenReservations.isSaving()) return;
+  reservationReading = true;
   try {
     const reservations = await queenReservations.fetchRows();
-    if (queenReservations.isSaving() || !queenReservations.token()) return;
+    if (!queenReservations.token()) return showReservationStatus("로그인 필요");
+    if (!navigator.onLine) return showReservationStatus("오프라인");
+    if (queenReservations.isSaving()) return;
     // Keep a press on a message link intact when polling returns the cached rows.
     if (reservations !== state.reservations) {
       syncReservations(reservations, { detectNew: true });
       syncPendingFeedbackQueue(reservations);
     }
+    markReservationsSynced();
     void queenReservations.expire();
   } catch (error) {
-    if (!state.reservations.length) {
-      document.getElementById("reservationList").innerHTML = '<div class="empty-state">예약을 불러올 수 없습니다. 로그인과 연결을 확인해 주세요.</div>';
-    }
+    if (error.denied) showReservationStatus("로그인 필요");
+    else showReservationStatus(navigator.onLine ? "동기화 실패 · 재시도 중" : "오프라인");
     window.ehwaReportError?.("dashboard-load", error);
     console.error("Auto refresh failed", error);
+  } finally {
+    reservationReading = false;
   }
 }
 
@@ -5073,6 +5111,10 @@ const queenReservations = bindQueenReservations({
     syncReservations([]);
     syncPendingFeedbackQueue([]);
     state.reservationsLoaded = false;
+    renderReservations();
+    reservationTime.removeAttribute("datetime");
+    reservationTime.textContent = "—";
+    showReservationStatus("로그인 필요");
     document.getElementById("reservationEditor").close();
     closeTableAssignmentPicker();
     closeRemoveConfirm();
@@ -5080,6 +5122,7 @@ const queenReservations = bindQueenReservations({
   sync(rows) {
     syncReservations(rows);
     syncPendingFeedbackQueue(rows);
+    markReservationsSynced();
   },
   selectDate(item) {
     const date = getReservationServiceDateValue(item);
@@ -5444,6 +5487,14 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
+window.addEventListener("offline", () => {
+  if (staffAppStarted) showReservationStatus("오프라인");
+});
+window.addEventListener("online", () => {
+  if (!staffAppStarted) return;
+  showReservationStatus("재연결 중", "checking");
+  void performAutoRefresh();
+});
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
   if (!staffAppStarted) return;

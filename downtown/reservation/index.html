@@ -601,7 +601,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="../../css/reservation-policy.css?v=20261218-1" />
+  <link rel="stylesheet" href="../../css/reservation-policy.css?v=20261218-5" />
 </head>
 <body>
   <div class="shell">
@@ -668,13 +668,23 @@
   </div>
 
   <script src="../../js/reservation-api.js?v=20261218-4"></script>
-  <script src="../../js/reservation-create.js?v=20261218-4"></script>
+  <script src="../../js/reservation-create.js?v=20261218-5"></script>
 
   <dialog class="modal" id="sameDayDialog" aria-labelledby="sameDayTitle" aria-describedby="sameDayInfo">
     <h2 id="sameDayTitle">EHWA Downtown</h2>
     <p id="sameDayInfo">Same-day reservations are by phone only.</p>
     <a class="modal-btn call-link" href="tel:+14372672266">Call (437) 267-2266</a>
     <button class="modal-btn change-date" type="button" id="changeDate">Back to reservation</button>
+  </dialog>
+
+  <dialog class="modal" id="upcomingDialog" aria-labelledby="upcomingTitle" aria-describedby="upcomingInfo">
+    <h2 id="upcomingTitle">Upcoming reservation</h2>
+    <p id="upcomingInfo"></p>
+    <form method="dialog">
+      <a class="modal-btn lookup-link" href="../../modify.html">View or Edit Reservation</a>
+      <button class="modal-btn change-date" value="continue" id="continueBooking">Continue with new request</button>
+      <button class="back-to-form" value="back" autofocus>Back to form</button>
+    </form>
   </dialog>
 
   <div class="modal-backdrop" id="reservationModal" aria-hidden="true">
@@ -1051,7 +1061,7 @@
         submitButton.disabled = true;
         submitButton.textContent = "Sending…";
         try {
-          await createGuestReservation(data);
+          if (!await createGuestReservation(data, dates.canSubmit)) return;
           submittedReservation = booking;
           openModal();
           resetReservationForm();

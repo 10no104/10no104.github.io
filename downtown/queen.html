@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261217-9" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261218-5" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261218-1" />
 </head>
 <body>
@@ -68,17 +68,17 @@
         <div class="metric-grid">
           <div class="metric-card">
             <span>Total Reservations</span>
-            <strong id="metricReservations">0</strong>
+            <strong id="metricReservations">—</strong>
           </div>
           <div class="metric-card">
             <span>Large Parties</span>
-            <strong id="metricLargeParties">0</strong>
+            <strong id="metricLargeParties">—</strong>
           </div>
         </div>
         <div class="next-booking-card">
           <span>Next Booking</span>
           <strong id="metricNextName">-</strong>
-          <p id="metricNextMeta">No upcoming reservation</p>
+          <p id="metricNextMeta">—</p>
         </div>
       </section>
 
@@ -109,6 +109,10 @@
           </div>
 
           <div class="control-row">
+            <div class="reservation-sync">
+              <span id="reservationSyncStatus" role="status">예약 불러오는 중</span>
+              <span>마지막 동기화 <time id="reservationSyncTime" title="토론토 시간">—</time></span>
+            </div>
             <div class="range-chips" id="dateFilterChips"></div>
           </div>
 
@@ -298,7 +302,8 @@
         </svg>
         <span>테이블</span>
       </button>
-      <button class="nav-tab" type="button" data-queen-tab="reservation" aria-pressed="false">
+      <button class="nav-tab" type="button" data-queen-tab="reservation" aria-pressed="false" aria-describedby="reservationSyncStatus">
+        <span class="nav-count sync-warning" id="reservationSyncWarning" aria-hidden="true" hidden>!</span>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M8 3v4"></path>
           <path d="M16 3v4"></path>
@@ -454,6 +459,6 @@
   <script src="../js/reservation-api.js?v=20261218-4"></script>
   <script src="../js/reservation-ui.js?v=20261218-4"></script>
   <script src="../js/queen-reservations.js?v=20261218-4"></script>
-  <script src="../js/dining-queen.js?v=20261218-4"></script>
+  <script src="../js/dining-queen.js?v=20261218-5"></script>
 </body>
 </html>

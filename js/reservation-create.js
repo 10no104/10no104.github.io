@@ -55,7 +55,22 @@ window.createGuestReservation = (() => {
     });
   }
 
-  return async data => {
+  function askAboutUpcoming(exact) {
+    const dialog = document.getElementById("upcomingDialog");
+    document.getElementById("upcomingTitle").textContent = exact
+      ? "This request already exists" : "Another reservation?";
+    document.getElementById("upcomingInfo").textContent = exact
+      ? "We already have this reservation. You can review it or go back to change your request."
+      : "There’s an upcoming reservation under this name and phone number. Your new request hasn’t been saved yet.";
+    document.getElementById("continueBooking").hidden = exact;
+    dialog.returnValue = "";
+    return new Promise(resolve => {
+      dialog.addEventListener("close", () => resolve(!exact && dialog.returnValue === "continue"), { once: true });
+      dialog.showModal();
+    });
+  }
+
+  async function submit(data) {
     try {
       const token = await getToken();
       if (!token) throw new Error("verification");
@@ -66,8 +81,9 @@ window.createGuestReservation = (() => {
         signal: AbortSignal.timeout(26000),
       });
       const result = await response.json();
-      if (result?.duplicate) throw new Error("duplicate");
-      if (!response.ok || result?.error || !result?.saved) throw new Error(result?.error || "unknown");
+      if (!response.ok || result?.error || !(result?.saved || result?.upcoming || result?.duplicate)) {
+        throw new Error(result?.error || "unknown");
+      }
       return result;
     } catch (error) {
       if (!["verification", "booking_limit"].includes(error.message)) {
@@ -87,5 +103,17 @@ window.createGuestReservation = (() => {
         }
       }
     }
+  }
+
+  return async (data, canSubmit) => {
+    const first = await submit({ ...data, upcoming_check: "ask" });
+    if (first.saved) return first;
+    if (!await askAboutUpcoming(Boolean(first.duplicate)) || !canSubmit()) return null;
+    // The first request only checked for a match. Use a fresh token and the same
+    // form snapshot, even if the guest left the dialog open for several minutes.
+    const result = await submit({ ...data, upcoming_check: "continue" });
+    if (result.saved) return result;
+    if (result.duplicate) await askAboutUpcoming(true);
+    return null;
   };
 })();
