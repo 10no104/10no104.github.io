@@ -5212,6 +5212,7 @@
     }
   </style>
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261217-6" />
+  <link rel="stylesheet" href="../css/downtown-map.css?v=20261219-1" />
 </head>
 <body>
   <section class="staff-auth-gate" id="staffAuthGate" aria-label="Staff sign in">
@@ -5322,18 +5323,6 @@
       </section>
 
       <section class="purpose-panel">
-        <div class="table-map-title-row">
-          <div>
-            <h3>Table Map</h3>
-            <p>Select one or more empty tables, then assign one shared QR as a combined session.</p>
-          </div>
-          <span class="table-map-mode-badge">Saved map</span>
-        </div>
-        <div class="table-map-legend" aria-label="Table state colors">
-          <span><i></i>Empty</span>
-          <span class="is-active"><i></i>QR active</span>
-          <span class="is-party"><i></i>Active dining session</span>
-        </div>
         <div class="table-map-tabs" id="tableMapTabs" aria-label="Table map area">
           <button class="table-map-tab is-active" type="button" data-table-map-zone="overview" aria-pressed="true">
             All Areas <span data-table-map-count="overview">0</span>
@@ -5343,9 +5332,6 @@
           </button>
           <button class="table-map-tab" type="button" data-table-map-zone="second" aria-pressed="false">
             2nd Floor <span data-table-map-count="second">0</span>
-          </button>
-          <button class="table-map-tab" type="button" data-table-map-zone="patio" aria-pressed="false">
-            Patio <span data-table-map-count="patio">0</span>
           </button>
         </div>
         <div class="party-selection-bar" id="partySelectionBar" hidden>
@@ -5661,7 +5647,7 @@
     const DINING_REQUESTS_TABLE = "dining_requests";
     const DINING_QR_SESSIONS_TABLE = "dining_qr_sessions";
     const DINING_TABLE_LAYOUTS_TABLE = "dining_table_layouts";
-    const TABLE_MAP_ZONE_ORDER = ["first", "second", "patio"];
+    const TABLE_MAP_ZONE_ORDER = ["first", "second"];
     const TABLE_MAP_ZONE_META = {
       first: {
         label: "1st Floor",
@@ -6835,7 +6821,9 @@
 
     function getSavedTableMapZoneBounds(zone) {
       const frame = state.tableLayouts.get("overview")?.items.find((item) => item.targetZone === zone);
-      if (!frame) return TABLE_MAP_STORE_ZONE_BOUNDS[zone];
+      if (!frame) {
+        return { x: zone === "first" ? 1 : 50.5, y: 2, w: 48.5, h: 96 };
+      }
       return {
         x: Math.min(frame.x, 100 - frame.w),
         y: Math.min(frame.y, 100 - frame.h),
@@ -6848,24 +6836,8 @@
       const meta = TABLE_MAP_ZONE_META[zone];
       const bounds = getSavedTableMapZoneBounds(zone);
       const tableItems = layout?.items.filter((item) => item.type === "table" && item.tableCode) || [];
-      const obstacleItems = layout?.items.filter((item) => item.type === "obstacle") || [];
+
       const activeCount = tableItems.filter((item) => getTableMapPreviewStatus(item.tableCode).occupied).length;
-      const obstacleMarkup = obstacleItems.map((item) => {
-        const x = Math.min(item.x, 100 - item.w);
-        const height = item.h * 0.8;
-        const y = Math.min(17 + item.y * 0.8, 100 - height);
-        const style = `left:${x}%;top:${y}%;width:${item.w}%;height:${height}%;transform:rotate(${item.rotation}deg)`;
-        return `
-          <span
-            class="queen-map-item queen-map-obstacle"
-            data-kind="${escapeHtml(item.obstacleKind)}"
-            style="${style}"
-            aria-hidden="true"
-          >
-            <span class="queen-map-obstacle-label">${escapeHtml(item.label)}</span>
-          </span>
-        `;
-      }).join("");
       const tableMarkup = tableItems.map((item) => {
         const x = Math.min(item.x, 100 - item.w);
         const height = item.h * 0.8;
@@ -6924,46 +6896,22 @@
           <span class="store-map-zone-heading">
             <span class="store-map-zone-heading-copy">
               <strong>${escapeHtml(meta.label)}</strong>
-              <small>${layout ? `Saved revision ${layout.revision} · Tap to zoom` : "No saved map"}</small>
-            </span>
-            <span class="table-map-zone-preview-stats">
-              <strong>${activeCount} active</strong>
-              <span>${tableItems.length} tables</span>
             </span>
           </span>
-          ${obstacleMarkup}
           ${tableMarkup}
         </button>
       `;
     }
 
     function renderSavedTableMapOverview(layouts) {
-      const savedLayouts = [...layouts.values()];
-      const tableCount = savedLayouts.reduce((sum, layout) => (
-        sum + layout.items.filter((item) => item.type === "table" && item.tableCode).length
-      ), 0);
-      const activeCount = savedLayouts.reduce((sum, layout) => (
-        sum + layout.items.filter((item) => (
-          item.type === "table"
-          && item.tableCode
-          && getTableMapPreviewStatus(item.tableCode).occupied
-        )).length
-      ), 0);
       const zoneMarkup = TABLE_MAP_ZONE_ORDER
         .map((zone) => renderSavedTableMapPreviewZone(zone, layouts.get(zone) || null))
         .join("");
       return `
         <div class="saved-map-overview-shell">
-          <div class="saved-map-overview-head">
-            <strong>Downtown saved floor plans</strong>
-            <span>${savedLayouts.length} areas &middot; ${activeCount} active &middot; ${tableCount} tables &middot; Tap an area to expand</span>
-          </div>
           <div class="table-map-overview" style="aspect-ratio:16 / 9">
             <div class="store-map-plan" aria-label="All saved restaurant areas">
               ${zoneMarkup}
-              <span class="store-map-passage is-stairs" aria-hidden="true">2F<br>STAIRS &uarr;</span>
-              <span class="store-map-passage is-patio" aria-hidden="true">PATIO<br>PASSAGE &rarr;</span>
-              <span class="store-map-entrance" aria-hidden="true">MAIN ENTRANCE</span>
             </div>
           </div>
         </div>
@@ -10768,7 +10716,8 @@
 
     tableMapGridElement.addEventListener("click", (event) => {
       const backToOverviewButton = event.target.closest("[data-map-back-overview]");
-      if (backToOverviewButton) {
+      const blankFloor = event.target.matches(".queen-floor-canvas, .table-map-canvas-scroll");
+      if (backToOverviewButton || blankFloor) {
         state.activeTableMapZone = "overview";
         state.selectedMapTableCode = null;
         renderTableMap();

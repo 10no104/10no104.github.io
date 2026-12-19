@@ -8,7 +8,7 @@ const STAFF_PIN_LOGIN_URL = `${SUPABASE_CONFIG.url}/functions/v1/dining-staff-pi
 const DINING_REQUESTS_TABLE = "dining_requests";
 const DINING_QR_SESSIONS_TABLE = "dining_qr_sessions";
 const DINING_TABLE_LAYOUTS_TABLE = "dining_table_layouts";
-const TABLE_MAP_ZONE_ORDER = ["first", "second", "patio"];
+const TABLE_MAP_ZONE_ORDER = QR_STORE === "downtown" ? ["first", "second"] : ["first", "second", "patio"];
 const TABLE_MAP_ZONE_META = {
   first: {
     label: "1st Floor",
@@ -1144,6 +1144,9 @@ function getTableMapPreviewStatus(tableCode) {
 
 function getSavedTableMapZoneBounds(zone) {
   const frame = state.tableLayouts.get("overview")?.items.find((item) => item.targetZone === zone);
+  if (!frame && QR_STORE === "downtown") {
+    return { x: zone === "first" ? 1 : 50.5, y: 2, w: 48.5, h: 96 };
+  }
   if (!frame) return TABLE_MAP_STORE_ZONE_BOUNDS[zone];
   return {
     x: Math.min(frame.x, 100 - frame.w),
@@ -1157,7 +1160,7 @@ function renderSavedTableMapPreviewZone(zone, layout) {
   const meta = TABLE_MAP_ZONE_META[zone];
   const bounds = getSavedTableMapZoneBounds(zone);
   const tableItems = layout?.items.filter((item) => item.type === "table" && item.tableCode) || [];
-  const obstacleItems = layout?.items.filter((item) => item.type === "obstacle") || [];
+  const obstacleItems = QR_STORE === "downtown" ? [] : layout?.items.filter((item) => item.type === "obstacle") || [];
   const activeCount = tableItems.filter((item) => getTableMapPreviewStatus(item.tableCode).occupied).length;
   const obstacleMarkup = obstacleItems.map((item) => {
     const x = Math.min(item.x, 100 - item.w);
@@ -1201,6 +1204,12 @@ function renderSavedTableMapPreviewZone(zone, layout) {
 }
 
 function renderSavedTableMapOverview(layouts) {
+  const zoneMarkup = TABLE_MAP_ZONE_ORDER
+    .map((zone) => renderSavedTableMapPreviewZone(zone, layouts.get(zone) || null))
+    .join("");
+  if (QR_STORE === "downtown") {
+    return `<div class="table-map-overview"><div class="store-map-plan">${zoneMarkup}</div></div>`;
+  }
   const savedLayouts = [...layouts.values()];
   const tableCount = savedLayouts.reduce((sum, layout) => (
     sum + layout.items.filter((item) => item.type === "table" && item.tableCode).length
@@ -1212,9 +1221,6 @@ function renderSavedTableMapOverview(layouts) {
       && getTableMapPreviewStatus(item.tableCode).occupied
     )).length
   ), 0);
-  const zoneMarkup = TABLE_MAP_ZONE_ORDER
-    .map((zone) => renderSavedTableMapPreviewZone(zone, layouts.get(zone) || null))
-    .join("");
   return `
     <div class="saved-map-overview-shell">
       <div class="saved-map-overview-head">
@@ -5012,7 +5018,8 @@ const tableMapGridElement = document.getElementById("tableMapGrid");
 
 tableMapGridElement.addEventListener("click", (event) => {
   const backToOverviewButton = event.target.closest("[data-map-back-overview]");
-  if (backToOverviewButton) {
+  const blankFloor = QR_STORE === "downtown" && event.target.matches(".queen-floor-canvas, .table-map-canvas-scroll");
+  if (backToOverviewButton || blankFloor) {
     state.activeTableMapZone = "overview";
     state.selectedMapTableCode = null;
     renderTableMap();

@@ -1135,6 +1135,7 @@
     .staff-auth-card button { width: 100%; min-height: 46px; margin-top: 18px; }
     .staff-auth-status { min-height: 1.4em; color: #ffd6d6 !important; font-size: 0.84rem; }
   </style>
+  <link rel="stylesheet" href="../css/downtown-map.css?v=20261219-1" />
 </head>
 <body>
   <section class="staff-auth-gate" id="staffAuthGate" aria-label="Staff sign in">
@@ -1165,7 +1166,7 @@
     <section class="intro">
       <div>
         <h1>Build the floor once. Run service from the map.</h1>
-        <p>POS previews are only visible here. Reload a floor to see its saved map. Saving a floor updates the shared Downtown map in Queen.</p>
+        <p>Tap a floor to edit it. Tap blank space to return. Saving a floor updates the shared Downtown map in Queen.</p>
       </div>
       <div class="save-state" id="saveState">Loading map</div>
     </section>
@@ -1391,8 +1392,8 @@
     }
 
     const MAP_ZONE_BOUNDS = {
-      first: { x: 2.2, y: 3.5, w: 59.5, h: 93 },
-      second: { x: 70.2, y: 3.5, w: 27.6, h: 42 },
+      first: { x: 1, y: 2, w: 48.5, h: 96 },
+      second: { x: 50.5, y: 2, w: 48.5, h: 96 },
       patio: { x: 70.2, y: 54.5, w: 27.6, h: 42 }
     };
     const OBSTACLE_LABELS = {
@@ -1838,7 +1839,8 @@
       let tableCount = 0;
       let obstacleCount = 0;
       let savedAreaCount = 0;
-      const zoneMarkup = MAP_ZONE_ORDER.map((zone) => {
+      const visibleZones = ["first", "second"];
+      const zoneMarkup = visibleZones.map((zone) => {
         const layout = state.layouts.get(zone) || defaultLayout(zone);
         const frame = overviewLayout.items.find((item) => item.targetZone === zone)
           || normalizeItem({
@@ -1856,7 +1858,7 @@
         const zoneObstacleCount = layout.items.length - zoneTableCount;
         tableCount += zoneTableCount;
         obstacleCount += zoneObstacleCount;
-        const itemMarkup = layout.items.map((item) => {
+        const itemMarkup = layout.items.filter(item => item.type === "table").map((item) => {
           const previewHeight = item.h * 0.8;
           const previewY = Math.min(17 + item.y * 0.8, 100 - previewHeight);
           const style = [
@@ -1910,12 +1912,7 @@
       canvas.style.removeProperty("aspect-ratio");
       canvas.classList.add("is-overview-map");
       canvas.classList.toggle("is-viewing", state.mode === "view");
-      canvas.innerHTML = `
-        ${zoneMarkup}
-        <span class="overview-map-passage is-stairs" aria-hidden="true">2F<br>STAIRS &uarr;</span>
-        <span class="overview-map-passage is-patio" aria-hidden="true">PATIO<br>PASSAGE &rarr;</span>
-        <span class="overview-map-entrance" aria-hidden="true">MAIN ENTRANCE</span>
-      `;
+      canvas.innerHTML = zoneMarkup;
       document.getElementById("mapSummary").textContent =
         `${savedAreaCount} saved area${savedAreaCount === 1 ? "" : "s"} · ${tableCount} tables · ${obstacleCount} reference points`;
     }
@@ -2043,7 +2040,7 @@
         inspector.innerHTML = `
           <div>
             <span class="section-label">Whole-store layout</span>
-            <p class="inspector-placeholder">Select one of the three colored areas. Drag it to change position, then use the blue corner handle or exact fields to change its size.</p>
+            <p class="inspector-placeholder">Select a colored area. Drag it to change position, then use the blue corner handle or exact fields to change its size.</p>
           </div>
           <div>
             <span class="section-label">How saving works</span>
@@ -2199,6 +2196,7 @@
       setSaveState(`Reloading ${FLOOR_LABELS[state.zone]}…`);
       try {
         const layouts = await fetchLayouts();
+        if (state.zone !== layout.zone) return;
         const saved = layouts.find((candidate) => candidate.zone === state.zone) || defaultLayout(state.zone);
         state.layouts.set(state.zone, saved);
         state.selectedId = null;
@@ -2297,6 +2295,7 @@
     }
 
     function beginPointerInteraction(event) {
+      if (state.zone === "overview" && (state.mode === "view" || event.pointerType === "touch" || matchMedia("(max-width: 700px)").matches)) return;
       const target = event.target.closest("[data-item-id]");
       if (!target) {
         if (event.target.id === "mapCanvas") {
@@ -2347,6 +2346,12 @@
 
     function endPointerInteraction(event) {
       if (!state.pointer || event.pointerId !== state.pointer.pointerId) return;
+      const { startItem, moved, action } = state.pointer;
+      if (startItem.targetZone && action === "move" && !moved && event.type === "pointerup") {
+        state.pointer = null;
+        selectZone(startItem.targetZone);
+        return;
+      }
       if (state.pointer.moved) {
         pushUndo(state.pointer.beforeSnapshot);
         markDirty();
@@ -2452,6 +2457,19 @@
     });
 
     const mapCanvas = document.getElementById("mapCanvas");
+    {
+      // Pointer capture can retarget a table drag's click to the canvas.
+      let startedOnBackground = false;
+      mapCanvas.addEventListener("pointerdown", (event) => {
+        startedOnBackground = event.target === mapCanvas && state.zone !== "overview";
+      });
+      mapCanvas.addEventListener("click", (event) => {
+        const area = event.target.closest("[data-overview-zone]");
+        if (area) selectZone(area.dataset.overviewZone);
+        else if (startedOnBackground && event.target === mapCanvas) selectZone("overview");
+        startedOnBackground = false;
+      });
+    }
     mapCanvas.addEventListener("pointerdown", beginPointerInteraction);
     mapCanvas.addEventListener("pointermove", movePointerInteraction);
     mapCanvas.addEventListener("pointerup", endPointerInteraction);

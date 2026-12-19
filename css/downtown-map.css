@@ -1,0 +1,165 @@
+/* Shared by the Downtown staff view and map editor, including their test pages. */
+.table-map-tabs {
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+}
+.table-map-tabs .table-map-tab { padding: 0 6px; gap: 4px; }
+.table-map-grid.is-overview,
+.table-map-grid.is-zone-view {
+  padding: 0;
+  border: 0;
+  background: none;
+  min-height: 0;
+}
+.table-map-overview,
+.map-canvas.is-overview-map {
+  container-type: inline-size;
+  aspect-ratio: 16 / 9;
+  background: none;
+  box-shadow: none;
+  border: 0;
+}
+.store-map-plan { background: none; box-shadow: none; }
+.store-map-zone-heading-copy small,
+.table-map-zone-preview-stats,
+.overview-map-zone-heading span,
+.table-map-focus-copy small,
+.table-map-focus-badge,
+.queen-map-table.is-empty .queen-map-table-state,
+.store-map-preview-table .queen-map-table-state { display: none; }
+
+.table-map-zone-preview,
+.overview-map-zone {
+  container-type: inline-size;
+  border-radius: 14px;
+  box-shadow: none;
+}
+.table-map-zone-preview .store-map-zone-heading,
+.overview-map-zone .overview-map-zone-heading {
+  top: 0;
+  left: 4%;
+  right: 4%;
+  height: 16%;
+  align-items: center;
+}
+.table-map-zone-preview .store-map-zone-heading strong,
+.overview-map-zone .overview-map-zone-heading strong {
+  font-size: clamp(13px, 4cqw, 20px);
+}
+.table-map-zone-preview .store-map-preview-table,
+.overview-map-zone .overview-map-item {
+  min-width: 0;
+  min-height: 0;
+  border-width: 1px;
+  border-radius: clamp(5px, 1.7cqw, 12px);
+  box-shadow: 0 2px 4px #3e25181a;
+}
+.queen-floor-canvas { container-type: inline-size; cursor: zoom-out; }
+.queen-map-obstacle { cursor: default; }
+.queen-map-table .queen-map-table-label,
+.overview-map-zone .overview-map-item .table-label {
+  padding: 0;
+  font-size: clamp(10px, 3.4cqw, 17px);
+}
+.queen-map-table .queen-map-open-count {
+  right: -3px;
+  bottom: -3px;
+  min-width: clamp(13px, 3.6cqw, 20px);
+  height: clamp(13px, 3.6cqw, 20px);
+  padding: 0 2px;
+  border-width: 1px;
+  font-size: clamp(8px, 2.2cqw, 12px);
+}
+.table-map-zone-focus { padding: 6px; }
+.table-map-zone-focus .table-map-canvas-scroll { padding: 3px; }
+.queen-floor-canvas .queen-map-obstacle-label { white-space: normal; text-align: center; }
+
+.editor-shell.is-overview {
+  display: block;
+}
+.editor-shell.is-overview .palette-panel,
+.editor-shell.is-overview .canvas-foot,
+.editor-shell.is-overview:not(:has(.overview-map-zone.is-selected)) .inspector-panel,
+.editor-shell.is-overview:not(:has(.overview-map-zone.is-selected)) .canvas-toolbar,
+.page:has(.editor-shell.is-overview) .intro > div:first-child { display: none; }
+.editor-shell.is-overview .canvas-scroller { padding: 0; background: none; }
+.map-canvas:has([data-item-id^="pos-"]) { min-width: 0; }
+@media (pointer: coarse) {
+  .map-canvas.is-overview-map,
+  .map-canvas.is-overview-map .overview-map-zone { touch-action: pan-y; }
+}
+
+/* Stack equal-sized floors when seven columns would make the table numbers too small. */
+@media (max-width: 700px) {
+  .table-map-overview,
+  .map-canvas.is-overview-map { aspect-ratio: 1 / 2 !important; }
+  .table-map-zone-preview,
+  .overview-map-zone {
+    left: 1% !important;
+    width: 98% !important;
+    height: 48.5% !important;
+    top: 1% !important;
+  }
+  .table-map-zone-preview[data-zone="second"],
+  .overview-map-zone[data-overview-zone="second"] { top: 50.5% !important; }
+  .table-map-tabs:not(:has([data-table-map-zone="list"])) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .queen-floor-canvas .queen-map-table-state {
+    top: -4px;
+    right: -2px;
+    padding: 0 2px;
+    min-height: 12px;
+    min-width: 0;
+    font-size: 8px;
+    border-width: 1px;
+  }
+  .queen-floor-canvas .queen-map-table { border-radius: 7px; }
+  .map-canvas [data-item-id^="pos-"] .seat-dots { inset: -4px; border-width: 2px; }
+  .map-canvas [data-item-id^="pos-"] .obstacle-label { white-space: normal; }
+}
+
+/* Reserve the bottom navigation's space even when alerts or selections add rows. */
+body:has([data-view="tables"].is-active) { padding-bottom: 0; }
+.shell:has([data-view="tables"].is-active) {
+  max-height: calc(100dvh - 100px - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+}
+[data-view="tables"] > .purpose-hero.is-title-only { display: none; }
+.table-map-overview { max-height: max(360px, calc(100dvh - 290px)); }
+.queen-floor-canvas { max-height: max(420px, calc(100dvh - 340px)); }
+@media (max-width: 700px) {
+  .table-map-overview { max-height: max(530px, calc(100dvh - 300px)); }
+  .shell:has([data-view="tables"].is-active) .topbar {
+    display: grid;
+    gap: 4px;
+    margin-bottom: 6px;
+  }
+  .shell:has([data-view="tables"].is-active) .brand-copy p,
+  .shell:has([data-view="tables"].is-active) .logo-link { display: none; }
+  .shell:has([data-view="tables"].is-active) .brand-copy h1 { font-size: 1.15rem; }
+  .shell:has([data-view="tables"].is-active) .topbar-actions {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .shell:has([data-view="tables"].is-active) .business-day-control {
+    flex: 1 0 100%;
+    padding: 2px 8px;
+    min-height: 24px;
+    justify-content: center;
+  }
+  .shell:has([data-view="tables"].is-active) .topbar-actions .pill-btn {
+    flex: 1 1 auto;
+    padding-inline: 5px;
+    width: auto;
+    min-height: 36px;
+    font-size: 0.73rem;
+  }
+  .table-map-tabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .table-map-tabs .table-map-tab {
+    padding: 0 2px;
+    font-size: 0.7rem;
+    min-height: 40px;
+  }
+  .table-map-tabs [data-table-map-count] { display: none; }
+}
