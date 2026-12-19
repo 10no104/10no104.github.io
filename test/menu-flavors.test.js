@@ -51,17 +51,86 @@ test("the cover follows a flavor, independent of price, position, and branch row
   assert.ok(cleared.some(edit => edit.item === family.cover && !edit.value.cover));
 });
 
-function createOrderContext() {
+function createOrderContext(menuMode = "order", branch = "downtown") {
   const source = fs.readFileSync(require.resolve("../js/dining-order"), "utf8");
+  const elements = new Map();
+  const document = {
+    documentElement: { dataset: { menuMode } },
+    addEventListener() {},
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, {
+        addEventListener() {}, querySelectorAll: () => [], classList: { add() {}, remove() {}, toggle() {} }
+      });
+      return elements.get(id);
+    }
+  };
   const context = vm.createContext({
-    MenuFlavors, QR_STORE: "downtown", QR_STORE_LABEL: "Downtown", console,
-    document: { getElementById: () => ({}) }
+    MenuFlavors, QR_STORE: branch, QR_STORE_LABEL: branch, console, document,
+    window: { addEventListener() {} }
   });
-  const start = source.indexOf("async function bootstrap()");
+  const start = source.indexOf("bootstrap().catch");
   assert.ok(start > 0);
   vm.runInContext(source.slice(0, start), context);
   return context;
 }
+
+test("only the QR route starts dining controls and only the public route uses its branch backup", async () => {
+  for (const branch of ["downtown", "uptown"]) {
+    for (const mode of ["browse", "order"]) {
+      const context = createOrderContext(mode, branch);
+      let ordersStarted = false;
+      let loader;
+      context.setupDiningOrders = () => { ordersStarted = true; };
+      context.MenuLoader = { start(config) { loader = config; } };
+      context.renderOrderSummary = context.syncQrSessionUi = () => assert.equal(mode, "order");
+      await context.bootstrap();
+      loader.render(context.normalizeMenuRows([plain, spicy]));
+      const gallery = context.document.getElementById("menuDetailBackdrop").innerHTML;
+      const cards = context.document.getElementById("menuList").innerHTML;
+      assert.match(gallery, /id="menuDetailGallery"/);
+      assert.match(cards, /View 2 variations of Wings/);
+      assert.equal(ordersStarted, mode === "order");
+      assert.equal(gallery.includes("menuDetailAdd"), ordersStarted);
+      assert.equal(cards.includes("order-only"), ordersStarted);
+      if (ordersStarted) {
+        assert.equal(loader.backup, undefined);
+        continue;
+      }
+      context.fetch = async url => {
+        assert.equal(new URL(url).searchParams.get("gid"), branch === "uptown" ? "1679339826" : "0");
+        const c = [1, "Soup", "", "국", "Soup", "Hot", 15, "soup.jpg"].map(v => ({ v }));
+        const response = JSON.stringify({ table: { rows: [{ c }, { c }] } });
+        return { ok: true, text: async () => `/*O_o*/\ngoogle.visualization.Query.setResponse(${response});\n` };
+      };
+      const backup = await loader.backup();
+      assert.equal(backup[0].imageUrl, "soup.jpg");
+      assert.notEqual(context.getMenuId(backup[0]), context.getMenuId(backup[1]));
+    }
+  }
+});
+
+test("filters match flavors before grouping and keep the same cart line across views", () => {
+  const context = createOrderContext();
+  context.rows = context.normalizeMenuRows([plain, spicy, { ...plain, id: 3, tags: "Popular, Spicy" }]);
+  vm.runInContext(`
+    menuRows = rows;
+    currentQrSession = {};
+    renderOrderSummary = syncQrSessionUi = () => {};
+    selectedCategory = SPICY_CATEGORY;
+    renderMenu();
+  `, context);
+  const card = vm.runInContext("menuCards[0]", context);
+  assert.deepEqual(Array.from(card.flavorVariantIds), [2, 3]);
+  const selected = card.customizations[0].options.find(option => option.variantMenuId === 3);
+  context.addToCart(context.getMenuId(card), [{ ...selected, groupId: "flavor", optionId: selected.id }]);
+  vm.runInContext("selectedCategory = POPULAR_CATEGORY; renderMenu();", context);
+  assert.equal(vm.runInContext("menuCards[0].nameEn", context), plain.name_en);
+  context.addToCart("menu-3");
+  context.addToCart("menu-3", [{ groupId: "toppings", optionId: "cheese", priceDelta: 2 }]);
+  const { items } = context.buildOrderPayload({});
+  assert.deepEqual(Array.from(items, item => [item.menuId, item.quantity, item.unitPrice]),
+    [["menu-3", 2, 12], ["menu-3", 1, 14]]);
+});
 
 test("QR cards lead with the cover and show up to two other distinct flavor photos", () => {
   const context = createOrderContext();
@@ -159,7 +228,7 @@ test("QR gallery, cart and submitted order all use the selected flavor's real me
   const original = context.getMenuDetailVariant(card, images[1].optionId);
   assert.equal(original.price, 12);
   context.card = card;
-  vm.runInContext("allMenus = [card]; currentQrSession = {}; renderOrderSummary = () => {};", context);
+  vm.runInContext("menuCards = [card]; currentQrSession = {}; renderOrderSummary = () => {};", context);
   for (const variant of [hot, original]) {
     const option = variant.option;
     context.addToCart(context.getMenuId(card), [{ ...option, groupId: "flavor", optionId: option.id }]);

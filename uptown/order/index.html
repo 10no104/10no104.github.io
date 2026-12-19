@@ -1,5 +1,5 @@
 <!doctype html>
-<html data-branch="uptown" lang="en">
+<html data-branch="uptown" data-menu-mode="order" lang="en">
 <head>
   <meta charset="UTF-8" />
   <script src="../../js/error-monitor.js?v=20261218-8"></script>
@@ -8,11 +8,11 @@
   <link rel="stylesheet" href="../../css/global.css?v=20260419-1" />
   <link rel="stylesheet" href="../../css/layout.css?v=20260419-1" />
   <link rel="stylesheet" href="../../css/components.css?v=20260419-1" />
-  <link rel="stylesheet" href="../../css/menu-page.css?v=20261218-8" />
+  <link rel="stylesheet" href="../../css/menu-page.css?v=20261218-12" />
   <script defer src="../../js/menu-navigation.js?v=20261217-9"></script>
   <link rel="stylesheet" href="../../css/uptown-specials.css?v=20261218-1" />
   <script defer src="../../js/uptown-specials.js?v=20261218-1"></script>
-  <link rel="stylesheet" href="../../css/dining-order.css?v=20261218-9" />
+  <link rel="stylesheet" href="../../css/dining-order.css?v=20261218-12" />
 </head>
 <body class="menu-page">
   <div class="menu-sticky-shell">
@@ -177,29 +177,7 @@
   </nav>
 
   <button class="to-top" id="toTopBtn" type="button" aria-label="Back to top">↑ Top</button>
-  <div class="menu-detail-backdrop" id="menuDetailBackdrop" hidden>
-    <section class="menu-detail-sheet" role="dialog" aria-modal="true" aria-labelledby="menuDetailNameKo">
-      <button class="menu-detail-close" id="menuDetailClose" type="button" aria-label="Close menu details">×</button>
-      <div class="menu-detail-visual">
-        <div class="menu-detail-gallery" id="menuDetailGallery" aria-label="Related menu details" tabindex="0"></div>
-        <button class="menu-detail-gallery-nav menu-detail-gallery-prev" id="menuDetailGalleryPrev" type="button" aria-label="Previous menu">‹</button>
-        <button class="menu-detail-gallery-nav menu-detail-gallery-next" id="menuDetailGalleryNext" type="button" aria-label="Next menu">›</button>
-        <div class="menu-detail-gallery-status" id="menuDetailGalleryStatus" aria-live="polite"><b>1</b><span>/ 1</span></div>
-      </div>
-      <div class="menu-detail-copy" aria-live="polite">
-        <p class="menu-detail-variant-kicker" id="menuDetailVariantKicker">Swipe to explore menus</p>
-        <h3 id="menuDetailNameKo">Menu item</h3>
-        <p class="menu-detail-name-en" id="menuDetailNameEn"></p>
-        <p class="menu-detail-description" id="menuDetailDescription"></p>
-        <div class="menu-detail-tags" id="menuDetailTags"></div>
-      </div>
-      <div class="menu-detail-customizations" id="menuDetailCustomizations" hidden></div>
-      <div class="menu-detail-footer">
-        <strong class="menu-detail-price" id="menuDetailPrice">$0.00</strong>
-        <button class="menu-detail-add" id="menuDetailAdd" type="button">Add to order</button>
-      </div>
-    </section>
-  </div>
+  <div class="menu-detail-backdrop" id="menuDetailBackdrop" hidden></div>
   <div class="server-modal-backdrop" id="serverModalBackdrop" hidden>
     <div class="server-modal" role="dialog" aria-modal="true" aria-labelledby="serverModalHeading">
       <div class="server-modal-copy">
@@ -226,6 +204,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
   <script src="../../js/menu-flavors.js?v=2"></script>
   <script src="../../js/menu-loader.js?v=20261218-8"></script>
-  <script src="../../js/dining-order.js?v=20261218-11"></script>
+  <script src="../../js/dining-order.js?v=20261218-12"></script>
 </body>
 </html>

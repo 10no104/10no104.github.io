@@ -1,4 +1,5 @@
 const MENU_BRANCH = QR_STORE;
+const IS_ORDER_PAGE = document.documentElement.dataset.menuMode === "order";
 document.title = `Menu | EHWA ${QR_STORE_LABEL}`;
 document.getElementById("menuStore").textContent = QR_STORE_LABEL;
 const SUPABASE_CONFIG = {
@@ -19,7 +20,8 @@ const VEGAN_SUBOPTIONS = ["Seafood", "Egg", "Dairy"];
 const ONTARIO_HST_RATE = 0.13;
 const MENU_IMAGE_PLACEHOLDER = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
 
-let allMenus = [];
+let menuRows = [];
+let menuCards = [];
 let menuStatus = "";
 let cartItems = [];
 let orderGuestId = null;
@@ -501,6 +503,23 @@ async function fetchMenusFromSupabase(signal) {
 
   if (!res.ok) throw Object.assign(new Error("Menu request failed"), { status: res.status });
   return normalizeMenuRows(await res.json());
+}
+
+// The public menu can fall back to the original sheets. These rows have no
+// ordering IDs or flavor groups and must never enter a QR order.
+async function fetchMenusFromGoogleSheet(signal) {
+  const sheetId = "1xa9OZbctYnlbaAL8lKIgmefM5hvSw0Plk01lxp5G2fc";
+  const gid = MENU_BRANCH === "uptown" ? "1679339826" : "0";
+  const url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?gid=${gid}&tqx=out:json`;
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw Object.assign(new Error("Backup menu request failed"), { status: res.status });
+  const text = (await res.text()).trim();
+  const data = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+  return normalizeMenuRows((data.table?.rows || []).map((row, index) => {
+    const [sort_order, category, label, name_ko, name_en, description, price, image_url, tags, ingredient] =
+      (row.c || []).map(cell => String(cell?.v ?? "").trim());
+    return { id: `backup-${index}`, sort_order, category, label, name_ko, name_en, description, price, image_url, tags, ingredient };
+  }));
 }
 
 function formatPrice(value = "") {
@@ -1002,19 +1021,19 @@ function addToCart(menuId, customizations = []) {
     return false;
   }
 
-  const menuItem = allMenus.find((item) => getMenuId(item) === menuId);
+  const menuItem = menuCards.find((item) => getMenuId(item) === menuId);
   if (!menuItem) return false;
 
   const selectedCustomizations = Array.isArray(customizations) ? customizations : [];
   const selectedVariant = selectedCustomizations.find((option) => option.variantMenuId != null);
-  const cartKey = buildCartKey(menuId, selectedCustomizations);
-  const optionTotal = selectedCustomizations.reduce((sum, option) => sum + Number(option.priceDelta || 0), 0);
-  const nonVariantOptionTotal = selectedCustomizations
-    .filter((option) => option !== selectedVariant)
-    .reduce((sum, option) => sum + Number(option.priceDelta || 0), 0);
-  const resolvedUnitPrice = selectedVariant?.variantPrice != null
-    ? Number(selectedVariant.variantPrice) + nonVariantOptionTotal
-    : parsePriceNumber(menuItem.price) + optionTotal;
+  // Use the same cart line whether a flavor was grouped or shown alone by a filter.
+  const rowId = selectedVariant ? getMenuId({ id: selectedVariant.variantMenuId }) : menuId;
+  const addOns = selectedCustomizations.filter(option => option !== selectedVariant);
+  const cartKey = buildCartKey(rowId, addOns);
+  const basePrice = selectedVariant?.variantPrice != null
+    ? Number(selectedVariant.variantPrice)
+    : parsePriceNumber(menuItem.price) + Number(selectedVariant?.priceDelta || 0);
+  const resolvedUnitPrice = addOns.reduce((sum, option) => sum + Number(option.priceDelta || 0), basePrice);
 
   const existing = cartItems.find((item) => item.cartKey === cartKey);
   if (existing) {
@@ -1569,7 +1588,7 @@ function syncQrSessionUi() {
   const modeChanged = document.body.classList.contains("ordering-enabled") !== canOrder;
   document.body.classList.toggle("ordering-enabled", canOrder);
   if (modeChanged && selectedMenuDetailId) {
-    const item = allMenus.find((candidate) => getMenuId(candidate) === selectedMenuDetailId);
+    const item = menuCards.find((candidate) => getMenuId(candidate) === selectedMenuDetailId);
     if (item) renderMenuDetailCustomizations(item);
   }
   if (!canOrder) {
@@ -2316,7 +2335,7 @@ function setupOrderForm() {
 
 function renderTabs() {
   const tabsEl = document.getElementById("tabs");
-  const categories = getCategories(allMenus);
+  const categories = getCategories(menuRows);
 
   tabsEl.innerHTML = categories
     .map((category) => {
@@ -2343,7 +2362,7 @@ function renderSubtabs() {
   const subtabsEl = document.getElementById("subtabs");
   const subtabsWrapEl = document.getElementById("subtabsWrap");
   const subtabsContextEl = document.getElementById("subtabsContext");
-  const subcategories = getSubcategoriesByCategory(allMenus, selectedCategory);
+  const subcategories = getSubcategoriesByCategory(menuRows, selectedCategory);
   const isVeganCategory = String(selectedCategory || "").toLowerCase().includes("vegan");
 
   if (!subcategories.length) {
@@ -2440,15 +2459,16 @@ function renderMenuPreviewGallery(item) {
 
 function renderMenu() {
   const menuListEl = document.getElementById("menuList");
-  const filtered = filterMenus(allMenus);
+  // Filter individual dishes so tags, prices and galleries reflect only matching flavors.
+  menuCards = prepareMenuFlavorFamilies(filterMenus(menuRows));
 
-  if (!filtered.length) {
+  if (!menuCards.length) {
     menuListEl.innerHTML = `<div class="empty">${escapeHtml(menuStatus || "No menu items found in this category.")}</div>`;
     initLazyMenuImages(menuListEl);
     return;
   }
 
-  menuListEl.innerHTML = filtered
+  menuListEl.innerHTML = menuCards
     .map((item) => {
       const displayTags = [...item.tags.filter((tag) => tag.key !== "vegan"), ...getIngredientBadges(item)];
       const tagsHtml = displayTags
@@ -2479,7 +2499,7 @@ function renderMenu() {
           <div class="menu-price-box">
             <div class="menu-price price">${escapeHtml(formatMenuCardPrice(item))}</div>
             <div class="menu-card-actions">
-              <button class="menu-add-btn" data-menu-id="${escapeHtml(getMenuId(item))}" type="button"><span>View<span class="order-only"> &amp; add</span></span></button>
+              <button class="menu-add-btn" data-menu-id="${escapeHtml(getMenuId(item))}" type="button"><span>View${IS_ORDER_PAGE ? '<span class="order-only"> &amp; add</span>' : ""}</span></button>
             </div>
           </div>
         </article>
@@ -2500,7 +2520,7 @@ function renderMenu() {
     });
   });
   initLazyMenuImages(menuListEl);
-  syncQrSessionUi();
+  if (IS_ORDER_PAGE) syncQrSessionUi();
 }
 
 function getMenuDetailVariant(item, optionId = "") {
@@ -2732,7 +2752,7 @@ function queueMenuDetailGallerySettle() {
 }
 
 function openMenuDetail(menuId) {
-  const item = allMenus.find((candidate) => getMenuId(candidate) === menuId);
+  const item = menuCards.find((candidate) => getMenuId(candidate) === menuId);
   const backdrop = document.getElementById("menuDetailBackdrop");
   if (!item || !backdrop) return;
 
@@ -2883,7 +2903,7 @@ function renderMenuDetailCustomizations(item) {
 }
 
 function getSelectedMenuCustomizations() {
-  const item = allMenus.find((candidate) => getMenuId(candidate) === selectedMenuDetailId);
+  const item = menuCards.find((candidate) => getMenuId(candidate) === selectedMenuDetailId);
   if (!item) return [];
   const groups = getMenuCustomizations(item);
   const checkedInputs = [...document.querySelectorAll("#menuDetailBackdrop [data-custom-option]:checked")];
@@ -2908,10 +2928,16 @@ function getSelectedMenuCustomizations() {
 }
 
 function syncMenuDetailSelectionState() {
-  const item = allMenus.find((candidate) => getMenuId(candidate) === selectedMenuDetailId);
+  const item = menuCards.find((candidate) => getMenuId(candidate) === selectedMenuDetailId);
   const addButton = document.getElementById("menuDetailAdd");
   const price = document.getElementById("menuDetailPrice");
-  if (!item || !addButton || !price) return;
+  if (!item || !price) return;
+  if (!addButton) {
+    const selected = document.querySelector("#menuDetailGallery [data-custom-option]:checked");
+    const variant = renderMenuDetailVariant(item, selected?.dataset.customOption);
+    price.textContent = formatCurrency(variant.price);
+    return;
+  }
 
   const groups = getMenuCustomizations(item);
   const inputs = [...document.querySelectorAll("#menuDetailBackdrop [data-custom-option]")];
@@ -2964,19 +2990,42 @@ function syncMenuDetailSelectionState() {
 
 function setupMenuDetail() {
   const backdrop = document.getElementById("menuDetailBackdrop");
+  if (!backdrop) return;
+  backdrop.innerHTML = `
+    <section class="menu-detail-sheet" role="dialog" aria-modal="true" aria-labelledby="menuDetailNameKo">
+      <button class="menu-detail-close" id="menuDetailClose" type="button" aria-label="Close menu details">×</button>
+      <div class="menu-detail-visual">
+        <div class="menu-detail-gallery" id="menuDetailGallery" aria-label="Related menu details" tabindex="0"></div>
+        <button class="menu-detail-gallery-nav menu-detail-gallery-prev" id="menuDetailGalleryPrev" type="button" aria-label="Previous menu">‹</button>
+        <button class="menu-detail-gallery-nav menu-detail-gallery-next" id="menuDetailGalleryNext" type="button" aria-label="Next menu">›</button>
+        <div class="menu-detail-gallery-status" id="menuDetailGalleryStatus" aria-live="polite"><b>1</b><span>/ 1</span></div>
+      </div>
+      <div class="menu-detail-copy" aria-live="polite">
+        <p class="menu-detail-variant-kicker" id="menuDetailVariantKicker">Swipe to explore menus</p>
+        <h3 id="menuDetailNameKo">Menu item</h3>
+        <p class="menu-detail-name-en" id="menuDetailNameEn"></p>
+        <p class="menu-detail-description" id="menuDetailDescription"></p>
+        <div class="menu-detail-tags" id="menuDetailTags"></div>
+      </div>
+      ${IS_ORDER_PAGE ? '<div class="menu-detail-customizations" id="menuDetailCustomizations" hidden></div>' : ""}
+      <div class="menu-detail-footer">
+        <strong class="menu-detail-price" id="menuDetailPrice">$0.00</strong>
+        ${IS_ORDER_PAGE ? '<button class="menu-detail-add" id="menuDetailAdd" type="button">Add to order</button>' : ""}
+      </div>
+    </section>
+  `;
   const closeButton = document.getElementById("menuDetailClose");
   const addButton = document.getElementById("menuDetailAdd");
   const customizations = document.getElementById("menuDetailCustomizations");
   const gallery = document.getElementById("menuDetailGallery");
   const galleryPrev = document.getElementById("menuDetailGalleryPrev");
   const galleryNext = document.getElementById("menuDetailGalleryNext");
-  if (!backdrop || !closeButton || !addButton || !customizations || !gallery || !galleryPrev || !galleryNext) return;
 
   closeButton.addEventListener("click", closeMenuDetail);
   backdrop.addEventListener("click", (event) => {
     if (event.target === backdrop) closeMenuDetail();
   });
-  customizations.addEventListener("change", (event) => {
+  customizations?.addEventListener("change", (event) => {
     syncMenuDetailSelectionState();
     focusMenuDetailFlavor(event.target?.dataset?.customOption || "");
   });
@@ -3002,7 +3051,7 @@ function setupMenuDetail() {
       scrollMenuDetailGallery(1);
     }
   });
-  addButton.addEventListener("click", () => {
+  addButton?.addEventListener("click", () => {
     if (!selectedMenuDetailId) return;
     const added = addToCart(selectedMenuDetailId, getSelectedMenuCustomizations());
     if (added) closeMenuDetail();
@@ -3012,8 +3061,15 @@ function setupMenuDetail() {
   });
 }
 
-function setupPageControls() {
+function setupToTopButton() {
   const toTopBtn = document.getElementById("toTopBtn");
+  const update = () => toTopBtn.classList.toggle("show", window.scrollY > 380);
+  window.addEventListener("scroll", update, { passive: true });
+  update();
+  toTopBtn.addEventListener("click", scrollToCategoryStart);
+}
+
+function setupPageControls() {
   const serverCallBtn = document.getElementById("serverCallBtn");
   const form = document.getElementById("orderForm");
   const statusEl = document.getElementById("orderStatus");
@@ -3024,18 +3080,9 @@ function setupPageControls() {
   const requestGrid = document.getElementById("serverRequestGrid");
   const orderSubmitBtn = document.getElementById("orderSubmitBtn");
   if (
-    !toTopBtn || !serverCallBtn || !form || !statusEl || !modalBackdrop
+    !serverCallBtn || !form || !statusEl || !modalBackdrop
     || !modalMessage || !modalCancelBtn || !modalConfirmBtn || !requestGrid || !orderSubmitBtn
   ) return;
-
-  window.addEventListener("scroll", () => {
-    const shouldShow = window.scrollY > 380;
-    toTopBtn.classList.toggle("show", shouldShow);
-  }, { passive: true });
-
-  toTopBtn.addEventListener("click", () => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  });
 
   const submitOrderFromShortcut = () => {
     if (!cartItems.length) {
@@ -3148,12 +3195,11 @@ function setupSectionNavigation() {
   setActiveSection("menuSection");
 }
 
-async function bootstrap() {
+function setupDiningOrders() {
   setInitialOrderFields();
   document.body.dataset.qrState = currentQrNumber ? "checking" : "missing";
   renderOrderSummary();
   setupPageControls();
-  setupMenuDetail();
   setupSectionNavigation();
   setupOrderForm();
 
@@ -3176,21 +3222,32 @@ async function bootstrap() {
       refreshQrSession({ manual: true });
     });
   }
+}
+
+async function bootstrap() {
+  setupToTopButton();
+  setupMenuDetail();
+  if (IS_ORDER_PAGE) setupDiningOrders();
+
   await MenuLoader.start({
     read: fetchMenusFromSupabase,
+    backup: IS_ORDER_PAGE ? undefined : fetchMenusFromGoogleSheet,
     render(items) {
-      allMenus = prepareMenuFlavorFamilies(items);
-      menuStatus = allMenus.length ? "" : "No items are available at this location right now.";
+      menuRows = items;
+      menuStatus = items.length ? "" : "No items are available at this location right now.";
+      selectedCategory = "All";
+      selectedSubcategory = "All";
+      selectedDietaryTags.clear();
       renderTabs();
       renderSubtabs();
       renderMenu();
-      renderOrderSummary();
+      if (IS_ORDER_PAGE) renderOrderSummary();
     }
   });
 }
 
 bootstrap().catch(error => {
-  window.ehwaReportError?.("order-init", error);
+  window.ehwaReportError?.(IS_ORDER_PAGE ? "order-init" : "menu-unavailable", error);
   const list = document.getElementById("menuList");
   if (list) list.textContent = "Could not open the menu. Please refresh or ask your server.";
 });
