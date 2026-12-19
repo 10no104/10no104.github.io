@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261219-2" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261219-3" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261218-10" />
 </head>
 <body>
@@ -194,33 +194,29 @@
         </div>
         <div class="request-toolbar">
           <h2 id="requestQueueTitle">Orders</h2>
-          <p class="request-sync-status" id="requestSyncStatus">Connecting…</p>
+          <div class="order-key" aria-label="Item colors">
+            <span data-menu-type="food">Food</span>
+            <span data-menu-type="drink">Drink</span>
+          </div>
+          <div class="request-sync-status">
+            <span id="requestSyncStatus" role="status" data-state="checking">Connecting…</span>
+            <time id="requestSyncTime" title="Last order sync · Toronto time"></time>
+          </div>
           <button class="request-refresh-btn" id="refreshRequestsBtn" type="button">Refresh</button>
         </div>
-        <div class="request-queue" id="requestQueue" aria-live="polite">
-          <div class="request-empty">Loading orders and service calls…</div>
-        </div>
-      </section>
-
-      <section class="purpose-panel served-order-history-panel" aria-labelledby="servedOrderHistoryTitle">
-        <details class="served-order-history" id="servedOrderHistory">
-          <summary class="served-order-history-toggle">
-            <span class="served-order-history-copy">
-              <strong id="servedOrderHistoryTitle">Served Orders</strong>
-            </span>
-            <span class="served-order-history-count" id="servedOrderHistorySummary">No served orders today</span>
-            <span class="served-order-history-chevron" aria-hidden="true">⌄</span>
-          </summary>
-          <div class="served-order-history-body">
-            <div class="served-order-history-toolbar">
-              <label class="order-history-field" for="servedOrderHistoryDate">
-                Business date
-                <input id="servedOrderHistoryDate" type="date" />
-              </label>
+        <p id="requestActionError" role="alert" hidden></p>
+        <div class="order-board">
+          <div class="request-queue" id="requestQueue" aria-live="polite">
+            <div class="request-empty">Loading orders and service calls…</div>
+          </div>
+          <section class="served-order-history" aria-labelledby="servedOrderHistoryTitle">
+            <div class="order-section-head">
+              <h3 id="servedOrderHistoryTitle">Completed <span id="servedOrderHistorySummary">0</span></h3>
+              <input id="servedOrderHistoryDate" type="date" aria-label="Completed orders by business date" />
             </div>
             <div class="served-order-history-list" id="servedOrderHistoryList" aria-live="polite"></div>
-          </div>
-        </details>
+          </section>
+        </div>
       </section>
     </section>
 
@@ -427,6 +423,6 @@
   <script src="../js/reservation-ui.js?v=20261218-10"></script>
   <script src="../js/queen-reservations.js?v=20261218-10"></script>
   <script src="../js/dining-bill.js?v=20261219-2"></script>
-  <script src="../js/dining-queen.js?v=20261219-2"></script>
+  <script src="../js/dining-queen.js?v=20261219-3"></script>
 </body>
 </html>

@@ -204,6 +204,8 @@ async function startAuthorizedAdmin() {
   if (staffLocked) return;
   await bootstrapAdmin();
   if (staffLocked) return;
+  // Manual orders may carry only a menu id. Use the branch menu for their colors.
+  void loadDiningStaffMenu();
   queenReservations.watch(getStaffSupabaseClient());
   await startDiningRealtime();
   if (staffLocked) return stopDiningRealtime();
@@ -266,7 +268,8 @@ const state = {
   diningSafetyRefreshHandle: null,
   diningRealtimeClient: null,
   diningRealtimeChannel: null,
-  diningRealtimeStatus: "DISCONNECTED",
+  diningRealtimeStatus: "CONNECTING",
+  orderVerifiedAt: 0,
   diningRealtimeRefreshTimer: null,
   diningRealtimeFlushInFlight: false,
   diningRealtimePendingRequestChanges: new Map(),
@@ -313,6 +316,7 @@ const state = {
   orderHistoryDate: getBusinessDateValue(),
   orderHistoryTableCode: "",
   servedOrderHistoryDate: getBusinessDateValue(),
+  completedLimit: 12,
   qrSessions: [],
   qrSessionLoadError: false,
   qrSessionActionError: "",
@@ -327,6 +331,7 @@ const state = {
   tableOrderBalance: null,
   tableOrderBalanceBusy: false,
   staffMenuItems: [],
+  menuCategories: new Map(),
   staffMenuLoaded: false,
   staffMenuBusy: false,
   staffMenuError: "",
@@ -634,6 +639,7 @@ function formatRequestClock(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Time unavailable";
   return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Toronto",
     hour: "numeric",
     minute: "2-digit"
   }).format(date);
@@ -686,7 +692,7 @@ function getOrderHistorySessionItems(requests) {
         const name = item.nameEn || item.nameKo || "Menu item";
         const customizations = Array.isArray(item.customizations) ? item.customizations : [];
         const customizationKey = formatOrderItemCustomizations(customizations);
-        const menuType = String(item.menuType || item.category || "unassigned").trim().toLowerCase();
+        const menuType = orderItemType(item);
         const unitPrice = Number(item.unitPrice || 0);
         const rawLineTotal = Number(item.lineTotal);
         const lineTotal = Number.isFinite(rawLineTotal) ? rawLineTotal : unitPrice * quantity;
@@ -954,6 +960,13 @@ function isRequestInCurrentDiningSession(request) {
 
 function isOpenRequest(request) {
   return !["completed", "served", "canceled"].includes(request.status);
+}
+
+function orderItemType(item) {
+  const id = String(item.menuId ?? item.menu_id ?? "").replace(/^menu-/, "");
+  const category = item.category || state.menuCategories.get(Number(id)) || item.menuType;
+  if (!category || category === "unassigned") return "unassigned";
+  return /drink|beverage/i.test(category) ? "drink" : "food";
 }
 
 function getServiceItems(request) {
@@ -1471,9 +1484,10 @@ function renderSplitItems(plan, bill, requests) {
           ${renderOrderItemCustomizations(source?.customizations)}
         </span>
         <strong>${displayCents(amount)}</strong>`;
-      return editable ? `<button type="button" class="split-item" data-bill-unit="${unit.key}" aria-pressed="${selected}">
+      const type = orderItemType(source || item);
+      return editable ? `<button type="button" class="split-item" data-menu-type="${type}" data-bill-unit="${unit.key}" aria-pressed="${selected}">
           ${content}<b>${label}</b></button>`
-        : `<div class="split-item">${content}</div>`;
+        : `<div class="split-item" data-menu-type="${type}">${content}</div>`;
     }).join("")}`;
 }
 
@@ -1887,7 +1901,7 @@ function renderStaffMenuResultRows() {
     const secondaryNames = [item.name_en, item.romanized_name]
       .filter((name, index, values) => name && name !== primaryName && values.indexOf(name) === index);
     return `
-      <div class="staff-order-result" data-staff-menu-row="${escapeHtml(item.id)}">
+      <div class="staff-order-result" data-menu-type="${orderItemType(item)}" data-staff-menu-row="${escapeHtml(item.id)}">
         <div class="staff-order-result-copy">
           <strong>${escapeHtml(primaryName)} · ${escapeHtml(formatRequestMoney(item.price))}</strong>
           <small>${escapeHtml(secondaryNames.join(" · ") || item.category || "Menu")}</small>
@@ -2349,6 +2363,7 @@ async function loadDiningStaffMenu() {
       id: Number(item.id),
       price: Number(item.price || 0)
     })).filter((item) => Number.isFinite(item.id));
+    state.menuCategories = new Map(state.staffMenuItems.map(item => [item.id, item.category]));
     state.staffMenuLoaded = true;
   } catch (error) {
     window.ehwaReportError?.("menu-load", error);
@@ -2356,7 +2371,7 @@ async function loadDiningStaffMenu() {
     state.staffMenuError = "Staff menu could not be loaded.";
   } finally {
     state.staffMenuBusy = false;
-    renderTableOrderHistoryModal();
+    renderDiningRequests();
   }
   return state.staffMenuItems;
 }
@@ -3090,8 +3105,8 @@ function isPreparingOrder(request) {
   return ["preparing", "acknowledged", "ready"].includes(request.status);
 }
 
-// Keep the oldest unserved item as the button target. The drill-down and the
-// ledger always use the original order lines, including separate order notes.
+// Keep each line in its original position. Only the Serve button advances to
+// the oldest unserved unit when several orders share the same menu item.
 function groupBoardItems(requests) {
   const lines = new Map();
   const tickets = [];
@@ -3103,16 +3118,19 @@ function groupBoardItems(requests) {
     }
     const visible = [];
     for (const item of items) {
-      const remaining = Number(item.quantity) - servedCount(item);
-      if (remaining <= 0) continue;
       const key = JSON.stringify([request.table_code, item.menuId, item.nameEn, item.nameKo,
-        item.unitPrice, item.customizations || [], item.note]);
+        orderItemType(item), item.unitPrice, item.customizations || [], item.note]);
+      if (!lines.has(key)) {
+        const line = { ...item, boardQuantity: 0, boardServed: 0, nextUnit: null };
+        lines.set(key, line);
+        visible.push(line);
+      }
       const line = lines.get(key);
-      if (line) line.boardQuantity += remaining;
-      else {
-        const first = { ...item, boardQuantity: remaining };
-        lines.set(key, first);
-        visible.push(first);
+      const served = servedCount(item);
+      line.boardQuantity += Number(item.quantity);
+      line.boardServed += served;
+      if (!line.nextUnit && served < Number(item.quantity)) {
+        line.nextUnit = { requestId: request.id, itemId: Number(item.orderItemId), served };
       }
     }
     if (visible.length) tickets.push({ ...request, items: visible });
@@ -3138,27 +3156,27 @@ function renderOrderTicket(request, atTable = false) {
       </div>` : ""}
       <div class="request-items">
         ${items.map(item => {
-          const quantity = Number(item.quantity);
-          const served = servedCount(item);
+          const quantity = item.boardQuantity ?? Number(item.quantity);
+          const served = item.boardServed ?? servedCount(item);
           const done = served >= quantity || !isOpenRequest(request);
-          const displayQuantity = atTable ? quantity : (item.boardQuantity ?? quantity - served);
-          if (done && !atTable) return "";
+          const target = item.nextUnit || { requestId: request.id, itemId: Number(item.orderItemId), served };
+          const serving = state.requestUpdatingIds.has(target.requestId) || state.requestTransitionCooldownIds.has(target.requestId);
           const name = item.nameEn || item.nameKo || "Menu item";
-          const type = String(item.menuType || item.category || "").toLowerCase();
+          const type = orderItemType(item);
           return `
             <div class="request-item-row ${done ? "is-served" : ""}" data-menu-type="${escapeHtml(type)}">
-              <strong>${displayQuantity}×</strong>
+              <strong>${quantity}×</strong>
               <div class="request-item-row-copy">
                 <span>${escapeHtml(name)}</span>
                 ${renderOrderItemCustomizations(item.customizations)}
-                ${atTable && served && !done ? `<small>${served} served · ${quantity - served} left</small>` : ""}
+                ${served && !done ? `<small>${served}/${quantity} served · ${quantity - served} left</small>` : ""}
               </div>
               ${atTable ? `<b class="item-price">${formatRequestMoney(item.lineTotal ?? quantity * Number(item.unitPrice))}</b>` : ""}
-              ${done ? '<span class="item-served">✓ Served</span>' : itemService ? `
+              ${done ? '<button type="button" class="item-served" disabled>✓ Served</button>' : itemService ? `
                 <button type="button" class="serve-item-btn"
-                  data-request-id="${request.id}" data-serve-item="${Number(item.orderItemId)}" data-served="${served}"
-                  aria-label="Serve one ${escapeHtml(name)} · order ${request.id}" ${disabled ? "disabled" : ""}>
-                  ${displayQuantity > 1 ? "Serve 1" : "Serve"}
+                  data-request-id="${target.requestId}" data-serve-item="${target.itemId}" data-served="${target.served}"
+                  aria-label="Serve one ${escapeHtml(name)} · order ${target.requestId}" ${serving ? "disabled" : ""}>
+                  ${quantity > 1 ? "Serve 1" : "Serve"}
                 </button>` : ""}
             </div>`;
         }).join("")}
@@ -3182,8 +3200,26 @@ function renderServiceCall(request, atTable = false) {
   </div>`;
 }
 
+function renderTableTickets(tables) {
+  return `<div class="table-tickets">
+    ${Array.from(tables.values(), group => {
+      const first = group[0];
+      const code = getDiningPartyTables(first.party_id, { activeOnly: true })[0]?.table_code || first.table_code;
+      return `<section class="table-ticket ${getDiningPartyToneClass(first.party_id)}">
+        <button type="button" class="ticket-heading" data-open-table="${escapeHtml(code)}">
+          <strong>${escapeHtml(getRequestLocationLabel(first))}</strong>
+          <span>${countOutstanding(group)} left · ${escapeHtml(formatRequestAge(first.created_at))}</span>
+          <span aria-hidden="true">›</span>
+        </button>
+        <div class="ticket-body">${groupBoardItems(group).map(request => renderOrderTicket(request)).join("")}</div>
+      </section>`;
+    }).join("")}
+  </div>`;
+}
+
 function renderActiveRequestBoard(requests) {
-  const tables = new Map();
+  const incoming = new Map();
+  const preparing = new Map();
   const calls = [];
   requests.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   for (const request of requests) {
@@ -3191,32 +3227,21 @@ function renderActiveRequestBoard(requests) {
       calls.push(renderServiceCall(request));
       continue;
     }
+    const tables = request.status === "new" ? incoming : preparing;
     const key = request.party_id ? `party-${request.party_id}` : request.table_code;
     if (!tables.has(key)) tables.set(key, []);
     tables.get(key).push(request);
   }
-  const hasNew = group => group.some(request => request.status === "new");
-  const cards = [...tables.values()].sort((a, b) => Number(hasNew(b)) - Number(hasNew(a)));
   return `
     ${calls.length ? `<div class="live-calls">${calls.join("")}</div>` : ""}
-    <div class="table-tickets">
-      ${cards.map(group => {
-        const first = group[0];
-        const code = getDiningPartyTables(first.party_id, { activeOnly: true })[0]?.table_code || first.table_code;
-        const title = getRequestLocationLabel(first);
-        return `<section class="table-ticket ${getDiningPartyToneClass(first.party_id)}">
-          <button type="button" class="ticket-heading" data-open-table="${escapeHtml(code)}">
-            <strong>${escapeHtml(title)}</strong>
-            <span>${countOutstanding(group)} left · ${escapeHtml(formatRequestAge(first.created_at))}</span>
-            <span aria-hidden="true">›</span>
-          </button>
-          ${groupBoardItems(group).sort((a, b) => Number(b.status === "new") - Number(a.status === "new"))
-            .map(request => renderOrderTicket(request)).join("")}
-        </section>`;
-      }).join("")}
-    </div>
-    ${!requests.length ? '<div class="request-empty">No open orders</div>' : ""}
-  `;
+    ${incoming.size ? `<div class="incoming-orders">
+      <div class="order-section-head"><h3>New <span>${incoming.size}</span></h3></div>
+      ${renderTableTickets(incoming)}
+    </div>` : ""}
+    <section class="orders-in-progress" aria-labelledby="progressTitle">
+      <div class="order-section-head"><h3 id="progressTitle">In progress <span>${preparing.size}</span></h3></div>
+      ${preparing.size ? renderTableTickets(preparing) : '<div class="request-empty">No orders in progress</div>'}
+    </section>`;
 }
 
 function getRequestBusinessDate(request) {
@@ -3243,29 +3268,27 @@ function getServedOrderHistoryRequests() {
     ));
 }
 
-function getCompactServedOrderItems(request) {
+function renderCompletedNote(request) {
   const items = getServiceItems(request);
-  if (!items.length) {
-    const itemCount = Math.max(0, Number(request.item_count || 0));
-    return `${itemCount} item${itemCount === 1 ? "" : "s"}`;
-  }
-  const visibleItems = items.slice(0, 3).map((item) => {
-    const quantity = Math.max(1, Number(item.quantity || 1));
-    const name = item.nameEn || item.nameKo || "Menu item";
-    return `${quantity}× ${name}`;
-  });
-  const hiddenItemCount = items.length - visibleItems.length;
-  if (hiddenItemCount > 0) visibleItems.push(`+${hiddenItemCount} more`);
-  return visibleItems.join(" · ");
-}
-
-function formatServedOrderHistoryDate(value) {
-  const date = new Date(`${value}T12:00:00`);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric"
-  }).format(date);
+  const time = request.updated_at || request.created_at;
+  return `<article class="completed-note ${getDiningPartyToneClass(request.party_id)}">
+    <header>
+      <strong>${escapeHtml(getRequestLocationLabel(request))}</strong>
+      <time>${escapeHtml(formatRequestClock(time))}</time>
+    </header>
+    <ul>
+      ${items.map(item => {
+        const options = formatOrderItemCustomizations(item.customizations);
+        return `<li data-menu-type="${orderItemType(item)}">
+          <b>${Number(item.quantity)}×</b>
+          <span>${escapeHtml(item.nameEn || item.nameKo || "Menu item")}
+          ${options ? `<small>${escapeHtml(options)}</small>` : ""}</span>
+        </li>`;
+      }).join("") || `<li>${Number(request.item_count || 0)} items</li>`}
+    </ul>
+    ${request.note ? `<p>${escapeHtml(request.note)}</p>` : ""}
+    <footer><span>✓ Served</span><strong>${formatRequestMoney(request.total)}</strong></footer>
+  </article>`;
 }
 
 function renderServedOrderHistory() {
@@ -3273,41 +3296,60 @@ function renderServedOrderHistory() {
   const summary = document.getElementById("servedOrderHistorySummary");
   const list = document.getElementById("servedOrderHistoryList");
   if (!dateInput || !summary || !list) return;
-
-  if (!state.servedOrderHistoryDate) {
-    state.servedOrderHistoryDate = state.businessDate;
+  if (dateInput.value !== state.servedOrderHistoryDate) {
+    dateInput.value = state.servedOrderHistoryDate;
+    state.completedLimit = 12;
+    list.scrollTop = 0;
   }
-  dateInput.value = state.servedOrderHistoryDate;
-
   const requests = getServedOrderHistoryRequests();
-  const dateLabel = formatServedOrderHistoryDate(state.servedOrderHistoryDate);
-  summary.textContent = `${requests.length} served order${requests.length === 1 ? "" : "s"} · ${dateLabel}`;
+  summary.textContent = String(requests.length);
+  list.innerHTML = requests.length
+    ? requests.slice(0, state.completedLimit).map(renderCompletedNote).join("")
+      + (requests.length > state.completedLimit ? '<button class="request-refresh-btn" type="button" data-more-completed>Show more</button>' : "")
+    : '<div class="request-empty">No completed orders</div>';
+}
 
-  if (!requests.length) {
-    list.innerHTML = '<div class="order-history-empty">No served orders for this business date.</div>';
-    return;
+let orderStaleTimer;
+function renderOrderSync() {
+  const status = document.getElementById("requestSyncStatus");
+  const time = document.getElementById("requestSyncTime");
+  const staleAt = state.orderVerifiedAt + DINING_SAFETY_REFRESH_MS + 30000;
+  const remaining = staleAt - Date.now();
+  clearTimeout(orderStaleTimer);
+
+  let label = "Live";
+  let kind = "ok";
+  if (!navigator.onLine) {
+    label = "Offline";
+    kind = "warning";
+  } else if (state.requestLoadError || state.partyLoadError || state.qrSessionLoadError) {
+    label = "Sync failed";
+    kind = "warning";
+  } else if (state.diningRealtimeStatus === "CONNECTING") {
+    label = "Connecting…";
+    kind = "checking";
+  } else if (state.diningRealtimeStatus !== "SUBSCRIBED") {
+    label = "Live updates off";
+    kind = "warning";
+  } else if (!state.orderVerifiedAt) {
+    label = "Syncing…";
+    kind = "checking";
+  } else if (remaining <= 0) {
+    label = "Sync delayed";
+    kind = "warning";
+  } else {
+    orderStaleTimer = window.setTimeout(renderOrderSync, remaining);
   }
-
-  list.innerHTML = requests.map((request) => `
-    <article class="served-order-history-row">
-      <div class="served-order-history-location">
-        <strong>Table ${escapeHtml(request.table_code || "-")}</strong>
-        <span>Order #${escapeHtml(request.id)}</span>
-      </div>
-      <p class="served-order-history-items" title="${escapeHtml(getCompactServedOrderItems(request))}">${escapeHtml(getCompactServedOrderItems(request))}</p>
-      <div class="served-order-history-meta">
-        <span>${escapeHtml(formatRequestClock(request.created_at))} → ${escapeHtml(formatRequestClock(request.updated_at || request.created_at))}</span>
-        <strong>${escapeHtml(formatRequestMoney(request.total))}</strong>
-      </div>
-    </article>
-  `).join("");
+  if (status.textContent !== label) status.textContent = label;
+  status.dataset.state = kind;
+  time.textContent = state.requestsLoadedAt ? formatRequestClock(state.requestsLoadedAt) : "";
 }
 
 function renderDiningRequests() {
   const queue = document.getElementById("requestQueue");
-  const syncStatus = document.getElementById("requestSyncStatus");
+  const actionError = document.getElementById("requestActionError");
   const navCount = document.getElementById("requestNavCount");
-  if (!queue || !syncStatus || !navCount) return;
+  if (!queue || !actionError || !navCount) return;
 
   const activeRequests = getActiveDiningRequests();
   navCount.textContent = String(countOutstanding(activeRequests));
@@ -3320,16 +3362,9 @@ function renderDiningRequests() {
     renderTableOrderHistoryModal();
   }
 
-  if (state.requestActionError) {
-    syncStatus.textContent = state.requestActionError;
-    syncStatus.className = "request-sync-status is-error";
-  } else if (state.requestLoadError) {
-    syncStatus.textContent = "Could not reach the request queue. Existing items may be out of date.";
-    syncStatus.className = "request-sync-status is-error";
-  } else if (state.requestsLoadedAt) {
-    syncStatus.textContent = `Updated ${formatRequestClock(state.requestsLoadedAt)}`;
-    syncStatus.className = "request-sync-status";
-  }
+  renderOrderSync();
+  actionError.hidden = !state.requestActionError;
+  actionError.textContent = state.requestActionError;
 
   queue.innerHTML = renderActiveRequestBoard(activeRequests);
 }
@@ -3407,7 +3442,6 @@ function mergeDiningRequestRows(rows, { replaceIds = [] } = {}) {
     .sort((left, right) => new Date(right.created_at || 0) - new Date(left.created_at || 0))
     .slice(0, 1000);
   state.requestsLoadedAt = new Date().toISOString();
-  state.requestLoadError = false;
 }
 
 async function refreshDiningRequestIds(requestChanges) {
@@ -3432,6 +3466,8 @@ async function reconcileDiningRequests() {
     ? await fetchDiningRequests({ ids: changedIds, limit: changedIds.length })
     : [];
   mergeDiningRequestRows(changedRows, { replaceIds: [...changedIds, ...removedIds] });
+  state.orderVerifiedAt = Date.now();
+  state.requestLoadError = false;
 }
 
 async function refreshQrSessionIds(sessionIds) {
@@ -3474,6 +3510,7 @@ async function refreshDiningRequests({ manual = false } = {}) {
   state.diningRefreshInFlight = true;
   const refreshButton = document.getElementById("refreshRequestsBtn");
   if (manual && refreshButton) refreshButton.disabled = true;
+  if (manual && !state.staffMenuLoaded) void loadDiningStaffMenu();
   try {
     const [requestResult, qrSessionResult, tableLayoutResult, partyResult] = await Promise.allSettled([
       fetchDiningRequests(),
@@ -3485,6 +3522,7 @@ async function refreshDiningRequests({ manual = false } = {}) {
     if (requestResult.status === "fulfilled") {
       state.diningRequests = requestResult.value;
       state.requestsLoadedAt = new Date().toISOString();
+      state.orderVerifiedAt = Date.now();
       state.requestLoadError = false;
       state.requestActionError = "";
     } else {
@@ -3586,9 +3624,11 @@ async function flushDiningRealtimeRefresh() {
   state.diningRealtimeNeedsPartyRefresh = false;
 
   const refreshes = [];
-  if (needsRequestReconcile || requestChanges.size) refreshes.push(refreshBusinessDay());
-  if (needsRequestReconcile) refreshes.push(reconcileDiningRequests());
-  else if (requestChanges.size) refreshes.push(refreshDiningRequestIds(requestChanges));
+  if (needsRequestReconcile || requestChanges.size) {
+    refreshes.push(refreshBusinessDay());
+    refreshes.push(needsRequestReconcile || state.requestLoadError
+      ? reconcileDiningRequests() : refreshDiningRequestIds(requestChanges));
+  }
   if (needsSessionRefresh) {
     refreshes.push(fetchQrSessions().then((sessions) => {
       state.qrSessions = sessions;
@@ -3612,9 +3652,11 @@ async function flushDiningRealtimeRefresh() {
 
   try {
     const results = await Promise.allSettled(refreshes);
-    results.filter((result) => result.status === "rejected").forEach((result) => {
+    for (const result of results) {
+      if (result.status !== "rejected") continue;
+      state.requestLoadError = true;
       console.error("Scoped dining refresh failed", result.reason);
-    });
+    }
     renderDiningRequests();
     if (state.tableOrderHistoryDetailMode && state.tableOrderHistoryPartyId) {
       loadDiningPartyAudit(state.tableOrderHistoryPartyId, { force: true })
@@ -3688,6 +3730,8 @@ function handleDiningRealtimeChange(message = {}) {
 async function startDiningRealtime() {
   if (state.diningRealtimeChannel) return;
   if (!window.supabase?.createClient) {
+    state.diningRealtimeStatus = "DISCONNECTED";
+    renderOrderSync();
     console.error("Supabase Realtime client did not load; using 5-minute recovery sync.");
     return;
   }
@@ -3697,7 +3741,7 @@ async function startDiningRealtime() {
     const session = await requireStaffSession();
     state.diningRealtimeClient = getStaffSupabaseClient();
     await state.diningRealtimeClient.realtime.setAuth(session.access_token);
-    state.diningRealtimeChannel = state.diningRealtimeClient
+    const channel = state.diningRealtimeClient
       .channel(`dining:${branch}`, {
         config: {
           broadcast: { self: false },
@@ -3708,19 +3752,24 @@ async function startDiningRealtime() {
         "broadcast",
         { event: "dining_changed" },
         handleDiningRealtimeChange
-      )
-      .subscribe((status, error) => {
-        const previousStatus = state.diningRealtimeStatus;
-        state.diningRealtimeStatus = status;
-        if (status === "SUBSCRIBED") {
-          // Initial subscription and every reconnect reconcile against DB state.
-          if (previousStatus !== "SUBSCRIBED") queueDiningReconciliation();
-          return;
-        }
-        if (error) console.error("Dining Realtime subscription failed", error);
-      });
+      );
+    state.diningRealtimeChannel = channel;
+    channel.subscribe((status, error) => {
+      if (state.diningRealtimeChannel !== channel) return;
+      const previousStatus = state.diningRealtimeStatus;
+      state.diningRealtimeStatus = status;
+      if (status === "SUBSCRIBED" && previousStatus !== "SUBSCRIBED") {
+        // Recheck the order list before showing a green dot after a reconnect.
+        state.orderVerifiedAt = 0;
+        queueDiningReconciliation();
+      }
+      renderOrderSync();
+      if (error) console.error("Dining Realtime subscription failed", error);
+    });
   } catch (error) {
     window.ehwaReportError?.("realtime", error);
+    state.diningRealtimeStatus = "DISCONNECTED";
+    renderOrderSync();
     console.error("Dining Realtime setup failed; using 5-minute recovery sync.", error);
   }
 }
@@ -3744,6 +3793,7 @@ function stopDiningRealtime() {
   state.diningRealtimeChannel = null;
   state.diningRealtimeClient = null;
   state.diningRealtimeStatus = "DISCONNECTED";
+  renderOrderSync();
 }
 
 async function updateDiningRequestStatus(requestId, nextStatus, itemId, expectedServed) {
@@ -3774,7 +3824,6 @@ async function updateDiningRequestStatus(requestId, nextStatus, itemId, expected
     state.tableOrderAudit = null;
     state.tableOrderAuditPartyId = null;
     didUpdate = true;
-    state.requestLoadError = false;
     state.requestActionError = "";
   } catch (error) {
     window.ehwaReportError?.("order-update", error);
@@ -4933,6 +4982,14 @@ document.getElementById("orderHistoryDate").addEventListener("change", (event) =
 
 document.getElementById("servedOrderHistoryDate").addEventListener("change", (event) => {
   state.servedOrderHistoryDate = event.currentTarget.value || state.businessDate;
+  state.completedLimit = 12;
+  document.getElementById("servedOrderHistoryList").scrollTop = 0;
+  renderServedOrderHistory();
+});
+
+document.getElementById("servedOrderHistoryList").addEventListener("click", event => {
+  if (!event.target.closest("[data-more-completed]")) return;
+  state.completedLimit += 12;
   renderServedOrderHistory();
 });
 
@@ -5272,10 +5329,16 @@ document.addEventListener("keydown", (event) => {
 });
 
 window.addEventListener("offline", () => {
-  if (staffAppStarted) showReservationStatus("오프라인");
+  if (!staffAppStarted) return;
+  state.orderVerifiedAt = 0;
+  renderOrderSync();
+  showReservationStatus("오프라인");
 });
 window.addEventListener("online", () => {
   if (!staffAppStarted) return;
+  state.orderVerifiedAt = 0;
+  renderOrderSync();
+  queueDiningReconciliation();
   showReservationStatus("재연결 중", "checking");
   void performAutoRefresh();
 });
