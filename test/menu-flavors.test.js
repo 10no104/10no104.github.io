@@ -132,6 +132,66 @@ test("filters match flavors before grouping and keep the same cart line across v
     [["menu-3", 2, 12], ["menu-3", 1, 14]]);
 });
 
+test("menu sets loop on swipe and repeated arrow presses without extra order choices", () => {
+  for (const mode of ["browse", "order"]) {
+    const context = createOrderContext(mode);
+    const get = id => context.document.getElementById(id);
+    const gallery = get("menuDetailGallery");
+    const status = get("menuDetailGalleryStatus");
+    const rows = context.normalizeMenuRows([plain, spicy]);
+    const [card] = context.prepareMenuFlavorFamilies(rows);
+    const [first, last] = context.getMenuGallery(card);
+    gallery.children = [];
+    context.renderMenuDetailGallery(card);
+    assert.equal(gallery.innerHTML.match(/type="radio"/g).length, 2);
+    assert.equal(gallery.innerHTML.match(/data-loop-copy aria-hidden="true"/g).length, 2);
+
+    // Give the rendered slides a fixed width to simulate native scroll snapping.
+    gallery.classList.contains = name => name === "is-menu-set";
+    gallery.clientWidth = 100;
+    gallery.scrollTo = ({ left }) => { gallery.scrollLeft = left; };
+    gallery.children = Array.from(gallery.innerHTML.matchAll(/<(?:label|div)\s+class="menu-detail-slide [^>]+>/g),
+      ([html], i) => ({
+        offsetLeft: 100 * i, offsetWidth: 100, classList: { toggle() {} },
+        hasAttribute: name => html.includes(name),
+        dataset: {
+          galleryIndex: html.match(/data-gallery-index="(\d+)"/)[1],
+          flavorOptionId: html.match(/data-flavor-option-id="([^"]+)"/)[1]
+        }
+      }));
+    gallery.querySelectorAll = () => gallery.children;
+    let selected;
+    context.selectMenuDetailFlavor = id => { selected = id; };
+    const check = (position, option) => {
+      assert.equal(gallery.scrollLeft, position * 100);
+      assert.equal(selected, option.optionId);
+      assert.equal(status.innerHTML, `<b>${position}</b><span>/ 2</span>`);
+      assert.equal(get("menuDetailGalleryPrev").disabled, false);
+      assert.equal(get("menuDetailGalleryNext").disabled, false);
+    };
+    context.focusMenuDetailFlavor(first.optionId);
+    check(1, first);
+    gallery.scrollLeft = 0;
+    context.settleMenuDetailGallery();
+    check(2, last);
+    context.scrollMenuDetailGallery(1);
+    assert.equal(selected, first.optionId);
+    context.settleMenuDetailGallery();
+    check(1, first);
+    context.scrollMenuDetailGallery(-1);
+    context.scrollMenuDetailGallery(-1);
+    check(1, first);
+    context.scrollMenuDetailGallery(-1);
+    context.scrollMenuDetailGallery(1);
+    check(1, first);
+    context.focusMenuDetailFlavor(last.optionId);
+    check(2, last);
+    gallery.scrollLeft = 300;
+    context.settleMenuDetailGallery();
+    check(1, first);
+  }
+});
+
 test("QR cards lead with the cover and show up to two other distinct flavor photos", () => {
   const context = createOrderContext();
   const preview = (rows) => {

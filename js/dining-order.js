@@ -2601,16 +2601,21 @@ function renderMenuDetailGallery(item) {
     optionId: ""
   }];
 
-  selectedMenuGalleryIndex = 0;
-  gallery.scrollLeft = 0;
   const isMenuSet = slides.length > 1 && slides.every((image) => Boolean(image.groupId && image.optionId));
+  // One extra slide at each end lets native touch scrolling snap across the seam.
+  // Only the original slides own radio inputs and contribute to the order.
+  const track = isMenuSet ? [slides[slides.length - 1], ...slides, slides[0]] : slides;
+  selectedMenuGalleryIndex = isMenuSet ? 1 : 0;
+  gallery.scrollLeft = 0;
   gallery.classList.toggle("is-single", slides.length === 1);
   gallery.classList.toggle("is-menu-set", isMenuSet);
-  gallery.innerHTML = slides.map((image, index) => {
+  gallery.innerHTML = track.map((image, position) => {
+    const index = isMenuSet ? (position + slides.length - 1) % slides.length : position;
+    const loopCopy = isMenuSet && (position === 0 || position === track.length - 1);
     const slidePrice = image.variantPrice != null
       ? Number(image.variantPrice)
       : Number((parsePriceNumber(item.price) + Number(image.priceDelta || 0)).toFixed(2));
-    const hasFlavorChoice = Boolean(image.groupId && image.optionId);
+    const hasFlavorChoice = !loopCopy && Boolean(image.groupId && image.optionId);
     const slideTag = hasFlavorChoice ? "label" : "div";
     const variant = getMenuDetailVariant(item, image.optionId || "");
     const cardTags = variant.displayTags
@@ -2620,6 +2625,7 @@ function renderMenuDetailGallery(item) {
     <${slideTag}
       class="menu-detail-slide${hasFlavorChoice ? " is-selectable" : " is-static"}"
       data-gallery-index="${index}"
+      ${loopCopy ? 'data-loop-copy aria-hidden="true"' : ""}
       ${image.groupId ? `data-flavor-group-id="${escapeHtml(image.groupId)}"` : ""}
       ${image.optionId ? `data-flavor-option-id="${escapeHtml(image.optionId)}"` : ""}
       aria-label="${escapeHtml(image.label || `Photo ${index + 1}`)} · ${escapeHtml(formatCurrency(slidePrice))}${image.optionId ? " — view this menu" : ""}"
@@ -2677,31 +2683,50 @@ function syncMenuDetailGalleryStatus() {
   const slideCount = gallery?.children.length || 0;
   if (!gallery || !status || !prev || !next || !slideCount) return;
 
-  selectedMenuGalleryIndex = Math.max(0, Math.min(selectedMenuGalleryIndex, slideCount - 1));
+  const loop = gallery.classList.contains("is-menu-set");
+  const total = loop ? slideCount - 2 : slideCount;
+  const current = Number(gallery.children[selectedMenuGalleryIndex].dataset.galleryIndex);
   [...gallery.children].forEach((slide, index) => {
     slide.classList.toggle("is-current", index === selectedMenuGalleryIndex);
   });
-  status.innerHTML = `<b>${selectedMenuGalleryIndex + 1}</b><span>/ ${slideCount}</span>`;
-  prev.disabled = selectedMenuGalleryIndex === 0;
-  next.disabled = selectedMenuGalleryIndex === slideCount - 1;
-  prev.hidden = slideCount < 2;
-  next.hidden = slideCount < 2;
-  status.hidden = slideCount < 2;
+  status.innerHTML = `<b>${current + 1}</b><span>/ ${total}</span>`;
+  prev.disabled = !loop && current === 0;
+  next.disabled = !loop && current === total - 1;
+  prev.hidden = total < 2;
+  next.hidden = total < 2;
+  status.hidden = total < 2;
+}
+
+function centerMenuDetailSlide(gallery, behavior) {
+  const slide = gallery.children[selectedMenuGalleryIndex];
+  gallery.scrollTo({
+    left: slide.offsetLeft - ((gallery.clientWidth - slide.offsetWidth) / 2),
+    behavior
+  });
+}
+
+function recenterMenuDetailLoop(gallery) {
+  const slide = gallery.children[selectedMenuGalleryIndex];
+  if (!slide?.hasAttribute("data-loop-copy")) return;
+  selectedMenuGalleryIndex = Number(slide.dataset.galleryIndex) + 1;
+  centerMenuDetailSlide(gallery, "instant");
 }
 
 function scrollMenuDetailGallery(directionOrIndex, { absolute = false, behavior = "smooth" } = {}) {
   const gallery = document.getElementById("menuDetailGallery");
   const slideCount = gallery?.children.length || 0;
   if (!gallery || !slideCount) return;
-  const nextIndex = absolute
+  let nextIndex = absolute
     ? Number(directionOrIndex)
     : selectedMenuGalleryIndex + Number(directionOrIndex);
+  // A rapid second press can go past an end copy before scrollend. Jump
+  // directly to the destination instead of starting two competing scrolls.
+  if (gallery.classList.contains("is-menu-set") && (nextIndex < 0 || nextIndex >= slideCount)) {
+    nextIndex += (nextIndex < 0 ? 1 : -1) * (slideCount - 2);
+    behavior = "instant";
+  }
   selectedMenuGalleryIndex = Math.max(0, Math.min(nextIndex, slideCount - 1));
-  const slide = gallery.children[selectedMenuGalleryIndex];
-  gallery.scrollTo({
-    left: slide.offsetLeft - ((gallery.clientWidth - slide.offsetWidth) / 2),
-    behavior
-  });
+  centerMenuDetailSlide(gallery, behavior);
   syncMenuDetailGalleryStatus();
   selectMenuDetailFlavorFromCurrentSlide();
 }
@@ -2710,7 +2735,7 @@ function focusMenuDetailFlavor(optionId, behavior = "smooth") {
   if (!optionId) return;
   const gallery = document.getElementById("menuDetailGallery");
   const slides = [...(gallery?.querySelectorAll(".menu-detail-slide") || [])];
-  const index = slides.findIndex((slide) => slide.dataset.flavorOptionId === optionId);
+  const index = slides.findIndex((slide) => !slide.hasAttribute("data-loop-copy") && slide.dataset.flavorOptionId === optionId);
   if (index >= 0) scrollMenuDetailGallery(index, { absolute: true, behavior });
 }
 
@@ -2742,6 +2767,7 @@ function settleMenuDetailGallery() {
     menuDetailGallerySettleHandle = null;
   }
   selectedMenuGalleryIndex = getCenteredMenuDetailGalleryIndex(gallery);
+  recenterMenuDetailLoop(gallery);
   syncMenuDetailGalleryStatus();
   selectMenuDetailFlavorFromCurrentSlide();
 }
@@ -3033,13 +3059,14 @@ function setupMenuDetail() {
   galleryNext.addEventListener("click", () => scrollMenuDetailGallery(1));
   gallery.addEventListener("change", (event) => {
     if (!event.target.matches("[data-custom-option]")) return;
-    const slide = event.target.closest(".menu-detail-slide");
-    selectedMenuGalleryIndex = Number(slide?.dataset.galleryIndex || 0);
-    scrollMenuDetailGallery(selectedMenuGalleryIndex, { absolute: true });
+    focusMenuDetailFlavor(event.target.dataset.customOption);
   });
-  gallery.addEventListener("scroll", () => {
-    queueMenuDetailGallerySettle();
-  }, { passive: true });
+  gallery.addEventListener("click", (event) => {
+    const copy = event.target.closest("[data-loop-copy]");
+    if (copy) scrollMenuDetailGallery(copy === gallery.firstElementChild ? -1 : 1);
+  });
+  // Interrupted scrolls may not dispatch a final scrollend.
+  gallery.addEventListener("scroll", queueMenuDetailGallerySettle, { passive: true });
   gallery.addEventListener("scrollend", settleMenuDetailGallery);
   gallery.addEventListener("keydown", (event) => {
     if (event.key === "ArrowLeft") {

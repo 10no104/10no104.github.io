@@ -1689,6 +1689,15 @@ body.menu-page.is-detail-view .to-top {
   align-items: stretch;
 }
 
+/* Center the 90%-wide end slides exactly like the originals after wrapping. */
+.menu-detail-gallery [data-loop-copy]:first-child {
+  margin-inline-start: 5%;
+}
+
+.menu-detail-gallery [data-loop-copy]:last-child {
+  margin-inline-end: 5%;
+}
+
 .menu-detail-gallery::-webkit-scrollbar,
 .menu-customization-options.is-visual::-webkit-scrollbar {
   display: none;
