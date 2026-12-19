@@ -6,11 +6,16 @@ const vm = require("node:vm");
 function setup(instant) {
   const elements = {};
   const element = () => ({
-    elements: {}, addEventListener() {}, querySelector: element
+    elements: { date: {}, guestName: {}, phone: {}, location: {}, notes: {} },
+    children: [], addEventListener() {}, querySelector: element, setAttribute() {}, showModal() {},
+    append(...nodes) { this.children.push(...nodes); },
+    appendChild(child) { this.append(child); },
+    replaceChildren(...nodes) { this.children = nodes; },
+    get childElementCount() { return this.children.filter(node => typeof node === "object").length; }
   });
   const window = { addEventListener() {}, setInterval(fn) { this.tick = fn; } };
   const document = {
-    body: { insertAdjacentHTML() {} }, addEventListener() {},
+    createElement: element, body: { insertAdjacentHTML() {} }, addEventListener() {},
     getElementById: id => elements[id] ??= element()
   };
   class Clock extends Date {
@@ -96,4 +101,25 @@ test("each tap advances one step, including overdue bookings, without a picker",
   tap({ ...item, phoneBooking: true });
   tap({ ...item, status: "removed" });
   assert.deepEqual(actions, ["message_sent", "message_replied", "message_unsent"]);
+});
+
+test("the edit preview shows only saved content timestamps in Toronto time", () => {
+  const { document, openReservationEditor, renderReservationCard } = setup("2026-12-19T10:00:00Z");
+  const preview = document.getElementById("reservationEditPreview");
+  const item = { ...guest, timestamp: "2026-12-19T01:02:03.000Z" };
+  openReservationEditor(item);
+  assert.equal(preview.children.length, 1);
+  assert.equal(preview.children[0].children[0], "예약 생성");
+  assert.equal(preview.children[0].children[1].textContent, "2026-12-18 20:02:03");
+  item.detailsEditedAt = "2027-06-17T04:34:56.765123Z";
+  openReservationEditor(item);
+  assert.equal(preview.children.length, 2);
+  assert.equal(preview.children[1].children[0], "마지막 수정");
+  assert.equal(preview.children[1].children[1].textContent, "2027-06-17 00:34:56");
+  assert.doesNotMatch(renderReservationCard(item), /예약 생성|마지막 수정/);
+  openReservationEditor({ ...item, time: "12:30 AM", alertStatus: "pending" });
+  assert.match(preview.children.at(-1), /다음 날.*저장 시 예약 확인/);
+  openReservationEditor({ date: guest.date, time: guest.time });
+  assert.equal(preview.children[0], "예약 일시 ");
+  assert.equal(preview.children[1].textContent, guest.date + " " + guest.time);
 });

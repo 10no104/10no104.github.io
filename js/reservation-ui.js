@@ -428,13 +428,40 @@ window.ReservationUI = (() => {
   let booking;
   let saveEdits;
 
+  const savedTime = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+  });
+
+  function addSavedTime(title, value) {
+    const instant = value && new Date(value);
+    if (!instant || !Number.isFinite(instant.getTime())) return;
+    const row = document.createElement("div");
+    row.className = "booking-saved-time";
+    const stamp = document.createElement("time");
+    stamp.dateTime = instant.toISOString();
+    stamp.textContent = savedTime.format(instant);
+    row.append(title, stamp);
+    preview.append(row);
+  }
+
   function updatePreview() {
     const actual = shiftReservationDate(day.value, time.value, 1);
+    if (booking.id) {
+      preview.replaceChildren();
+      addSavedTime("예약 생성", booking.timestamp);
+      addSavedTime("마지막 수정", booking.detailsEditedAt);
+      if (!preview.childElementCount) preview.textContent = "생성 시각 미확인";
+      const hints = [];
+      if (actual !== day.value) hints.push(`다음 날 ${actual} 방문`);
+      if (booking.status === "removed") hints.push("휴지통에 유지");
+      else if (booking.alertStatus === "pending") hints.push("저장 시 예약 확인");
+      if (hints.length) preview.append(hints.join(" · "));
+      return;
+    }
     const label = document.createElement("strong");
     label.textContent = `${actual} ${time.value}`;
-    const note = booking.status === "removed" ? " · 휴지통에 유지"
-      : booking.alertStatus === "pending" ? " · 저장 시 예약 확인" : "";
-    preview.replaceChildren(actual === day.value ? "예약 일시 " : "예약 일시 (다음 날) ", label, note);
+    preview.replaceChildren(actual === day.value ? "예약 일시 " : "예약 일시 (다음 날) ", label);
   }
 
   function option(label, onClick, selected = false) {

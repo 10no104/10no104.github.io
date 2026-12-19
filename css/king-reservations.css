@@ -283,6 +283,21 @@ a[data-sms].sms-ready::after { content: "대화 열기"; }
 
 #reservationEditPreview strong { display: inline-block; }
 
+.booking-saved-time {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 8px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.booking-saved-time time {
+  font-variant-numeric: tabular-nums;
+  color: var(--wine);
+  white-space: nowrap;
+}
+
 .reservation-archived-phone {
   color: var(--muted);
   font-weight: 700;
