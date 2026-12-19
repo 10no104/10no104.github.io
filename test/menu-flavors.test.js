@@ -97,6 +97,27 @@ test("QR preview photos have no emoji or text overlays even for flavors with ico
   assert.equal(preview.replace(/<[^>]*>/g, "").trim(), "");
 });
 
+test("QR soju uses each menu photo or the default, never a different bottle", () => {
+  const context = createOrderContext();
+  const soju = { ...group, id: "soju", nameEn: "Soju" };
+  const placeholder = "https://example.com/ehwa.webp";
+  const rows = [
+    ["Hallasan", placeholder], ["Grapefruit", placeholder], ["Green Apple", placeholder],
+    ["Peach", placeholder], ["Plum", placeholder], ["Cocktail Soju", placeholder],
+    ["Green Grape", "soju-green-grape.webp"], ["Sero - Apricot", "soju-sero-apricot.webp"],
+    ["New flavor", ""]
+  ].map(([name_en, image_url], i) => ({
+    id: i + 1, name_en, image_url, flavor_group: MenuFlavors.membership(soju, i + 1)
+  }));
+  const [card] = context.prepareMenuFlavorFamilies(context.normalizeMenuRows(rows));
+  const gallery = context.getMenuGallery(card);
+  assert.deepEqual(Array.from(gallery, image => image.imageUrl),
+    rows.map(row => row.image_url || "../../img/edited/ehwa.png"));
+  const preview = context.renderMenuPreviewGallery(card);
+  assert.match(preview, /soju-green-grape\.webp.*soju-sero-apricot\.webp/s);
+  assert.doesNotMatch(preview, /ehwa\.(webp|png)/);
+});
+
 test("QR gallery, cart and submitted order all use the selected flavor's real menu row", () => {
   const context = createOrderContext();
   const rows = context.normalizeMenuRows([plain, spicy]);

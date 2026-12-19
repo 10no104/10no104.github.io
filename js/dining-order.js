@@ -413,30 +413,25 @@ function getFlavorFamilyOption(item, familyType, basePrice, index) {
   if (familyType !== "soju") return defaultOption;
 
   const flavorData = [
-    { match: /apricot|살구/, emoji: "🍑", description: "은은한 살구 향과 산뜻한 끝맛", fallback: "../../img/edited/Sero-Apricot.png" },
-    { match: /green grape|청포도/, emoji: "🍇", description: "상큼하고 달콤한 청포도 맛", fallback: "../../img/edited/Chum-Churum.png" },
-    { match: /grapefruit|자몽/, emoji: "🍊", description: "쌉싸름하고 산뜻한 자몽 맛", fallback: "../../img/edited/Sero.png" },
-    { match: /green apple|사과/, emoji: "🍏", description: "가볍고 청량한 풋사과 맛", fallback: "../../img/edited/Sero.png" },
-    { match: /peach|복숭아/, emoji: "🍑", description: "향긋하고 부드러운 복숭아 맛", fallback: "../../img/edited/Sero-Apricot.png" },
-    { match: /plum|자두/, emoji: "🟣", description: "새콤달콤한 자두 풍미", fallback: "../../img/edited/Sero.png" },
-    { match: /cocktail|칵테일/, emoji: "🍹", description: "가볍게 즐기는 달콤한 칵테일 소주", fallback: "../../img/edited/Sero.png" },
-    { match: /hallasan|한라산/, emoji: "🏔️", description: "깔끔하고 힘 있는 제주 소주", fallback: "../../img/edited/Sero.png" },
-    { match: /jinro|진로/, emoji: "🐸", description: "부드럽고 깨끗한 클래식 소주", fallback: "../../img/edited/Jinro.png" },
-    { match: /chamisul|참이슬/, emoji: "💧", description: "깨끗하고 산뜻한 클래식 소주", fallback: "../../img/edited/Chamisul-Fresh.png" },
-    { match: /chum.?churum|처음처럼/, emoji: "🌀", description: "부드러운 목넘김의 클래식 소주", fallback: "../../img/edited/Chum-Churum.png" },
-    { match: /saero|sero|새로/, emoji: "🦊", description: "깨끗하고 드라이한 제로 슈거 소주", fallback: "../../img/edited/Sero.png" }
+    { match: /apricot|살구/, emoji: "🍑", description: "은은한 살구 향과 산뜻한 끝맛" },
+    { match: /green grape|청포도/, emoji: "🍇", description: "상큼하고 달콤한 청포도 맛" },
+    { match: /grapefruit|자몽/, emoji: "🍊", description: "쌉싸름하고 산뜻한 자몽 맛" },
+    { match: /green apple|사과/, emoji: "🍏", description: "가볍고 청량한 풋사과 맛" },
+    { match: /peach|복숭아/, emoji: "🍑", description: "향긋하고 부드러운 복숭아 맛" },
+    { match: /plum|자두/, emoji: "🟣", description: "새콤달콤한 자두 풍미" },
+    { match: /cocktail|칵테일/, emoji: "🍹", description: "가볍게 즐기는 달콤한 칵테일 소주" },
+    { match: /hallasan|한라산/, emoji: "🏔️", description: "깔끔하고 힘 있는 제주 소주" },
+    { match: /jinro|진로/, emoji: "🐸", description: "부드럽고 깨끗한 클래식 소주" },
+    { match: /chamisul|참이슬/, emoji: "💧", description: "깨끗하고 산뜻한 클래식 소주" },
+    { match: /chum.?churum|처음처럼/, emoji: "🌀", description: "부드러운 목넘김의 클래식 소주" },
+    { match: /saero|sero|새로/, emoji: "🦊", description: "깨끗하고 드라이한 제로 슈거 소주" }
   ].find((candidate) => candidate.match.test(names)) || {
     emoji: "🥂",
-    description: "차갑게 즐기기 좋은 한국 소주",
-    fallback: "../../img/edited/Sero.png"
+    description: "차갑게 즐기기 좋은 한국 소주"
   };
-  const hasPlaceholderImage = /\/ehwa\.webp(?:$|\?)/i.test(item.imageUrl || "");
   return {
-    ...common,
-    label: [item?.nameKo, item?.nameEn].filter(Boolean).join(" · "),
+    ...defaultOption,
     description: flavorData.description,
-    imageUrl: hasPlaceholderImage ? flavorData.fallback : (item.imageUrl || flavorData.fallback),
-    imageAlt: `${item?.nameEn || item?.nameKo || "Soju"} bottle`,
     emoji: flavorData.emoji
   };
 }
