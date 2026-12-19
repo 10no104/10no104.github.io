@@ -323,10 +323,10 @@ const state = {
   qrAssignmentTableCodes: [],
   qrAssignmentSelectedNumbers: new Set(),
   tableOrderHistoryTableCode: null,
-  tableOrderHistoryScope: "table",
+  tableCheckoutOpen: false,
+  uncheckedPaymentItems: new Set(),
   tableOrderHistoryPartyId: null,
   tableOrderHistoryPartyTableCodes: [],
-  tableOrderHistoryPartyGuests: [],
   tableOrderBalance: null,
   tableOrderBalanceBusy: false,
   staffMenuItems: [],
@@ -345,7 +345,6 @@ const state = {
   tableOrderAuditPartyId: null,
   tableOrderAuditBusy: false,
   tableOrderAuditError: "",
-  tableOrderHistoryCheckoutComplete: false,
   tableOrderHistoryDetailMode: false,
   tableSessionEnding: false,
   orderAlarmUnlocked: false,
@@ -575,11 +574,6 @@ function getDiningPartyToneClass(partyId) {
   const partyTableCount = getDiningPartyTables(numericId, { activeOnly: true }).length;
   if (partyTableCount <= 1) return "is-qr-single";
   return `is-party-tone-${numericId % 4}`;
-}
-
-function getDiningPartyGuests(partyId) {
-  const numericId = Number(partyId);
-  return state.partySnapshot.guests.filter((guest) => guest.party_id === numericId);
 }
 
 function formatRequestMoney(value) {
@@ -961,12 +955,25 @@ function isRequestInCurrentDiningSession(request) {
     && requestTime >= sessionStart;
 }
 
-function getTableRequestHistory(tableCode) {
-  const normalizedTable = String(tableCode || "").trim().toLowerCase();
-  return state.diningRequests.filter((request) => (
-    request.table_code.toLowerCase() === normalizedTable
-    && isRequestInCurrentDiningSession(request)
-  ));
+function isOpenRequest(request) {
+  return !["completed", "served", "canceled"].includes(request.status);
+}
+
+function getServiceItems(request) {
+  return request.items.filter(item => Number(item.quantity) > 0 && item.status !== "canceled");
+}
+
+function servedCount(item) {
+  return item.status === "completed" ? Number(item.quantity) : Number(item.servedQuantity || 0);
+}
+
+function countOutstanding(requests) {
+  return requests.filter(isOpenRequest).reduce((count, request) => {
+    if (request.kind !== "order") return count + 1;
+    return count + getServiceItems(request).reduce((sum, item) => (
+      sum + Math.max(0, Number(item.quantity) - servedCount(item))
+    ), 0);
+  }, 0);
 }
 
 function formatPartyDiagnosticTime(value) {
@@ -999,128 +1006,31 @@ function renderFallbackTableCards(tableOptions) {
     return '<div class="table-map-empty">No tables are configured for this area.</div>';
   }
   return tableOptions.map((tableCode) => {
-    const tableRecord = getDiningTableRecord(tableCode);
-    const activeParty = tableRecord?.current_party_id ? getDiningParty(tableRecord.current_party_id) : null;
-    const partyQrs = getDiningTableQrs(tableRecord || tableCode);
-    const activeSession = state.partyQrPoolAvailable ? null : getActiveTableSession(tableCode);
-    const history = getTableRequestHistory(tableCode);
-    const activeRequests = activeParty
-      ? history.filter((request) => request.party_id === activeParty.id && !["completed", "canceled"].includes(request.status))
-      : activeSession
-        ? history.filter((request) => request.qr_session_id === activeSession.id && !["completed", "canceled"].includes(request.status))
-      : [];
-    const isUpdating = activeSession && state.qrSessionUpdatingNumbers.has(activeSession.qr_number);
-    const occupied = Boolean(activeParty || activeSession);
-    const partySelected = state.selectedPartyTableCodes.has(tableRecord?.table_code || tableCode);
-    const partyToneClass = activeParty ? getDiningPartyToneClass(activeParty.id) : "";
-    const stateClasses = [
+    const { activeParty, activeSession, occupied } = getTableMapPreviewStatus(tableCode);
+    const qrs = activeParty ? getDiningPartyQrs(activeParty.id) : getDiningTableQrs(tableCode);
+    const requests = getCurrentTableSessionRequests(tableCode, activeParty, activeSession);
+    const waiting = countOutstanding(requests);
+    const selected = state.selectedPartyTableCodes.has(getDiningTableRecord(tableCode)?.table_code || tableCode);
+    const classes = [
       occupied ? "is-assigned" : "is-empty",
-      partyQrs.length ? "is-qr-active" : "",
-      partyToneClass,
-      partySelected ? "is-party-selected" : ""
+      qrs.length ? "is-qr-active" : "",
+      activeParty ? getDiningPartyToneClass(activeParty.id) : "",
+      selected ? "is-party-selected" : ""
     ].filter(Boolean).join(" ");
-    const sessionCopy = partySelected
-      ? "<strong>Selected</strong><br>Select more tables or choose one shared QR."
-      : activeParty
-        ? `<strong>${escapeHtml(formatDiningQrList(partyQrs))}</strong><br>${activeRequests.length} open request${activeRequests.length === 1 ? "" : "s"}`
-      : activeSession
-      ? `<strong>QR ${String(activeSession.qr_number).padStart(2, "0")}</strong><br>${activeRequests.length} open request${activeRequests.length === 1 ? "" : "s"} · since ${formatRequestClock(activeSession.started_at)}`
-      : "Empty · Tap to activate a QR.";
+    const qr = activeSession ? `QR ${String(activeSession.qr_number).padStart(2, "0")}` : formatDiningQrList(qrs);
+    const progress = waiting ? `${waiting} pending`
+      : requests.some(r => r.kind === "order" && r.status === "completed") ? "Served" : "No orders";
     return `
-      <article
-        class="floor-table-card ${stateClasses}"
-        data-map-table-code="${escapeHtml(tableCode)}"
-      >
-        <div class="floor-table-top">
+      <button type="button" class="floor-table-card ${classes}" data-map-table-code="${escapeHtml(tableCode)}"
+        aria-pressed="${selected}" ${state.partySetupSaving ? "disabled" : ""}>
+        <span class="floor-table-top">
           <strong class="floor-table-name">${escapeHtml(tableCode)}</strong>
-          <span class="floor-table-state">${partySelected ? "Selected" : partyQrs.length ? "QR Active" : occupied ? "Active" : "Empty"}</span>
-        </div>
-        <div class="floor-table-session">${sessionCopy}</div>
-        <div class="floor-table-actions">
-          ${activeParty ? `
-            <button
-              class="qr-station-btn reset"
-              type="button"
-              data-close-party="${activeParty.id}"
-            >Payment &amp; end session</button>
-          ` : activeSession ? `
-            <button
-              class="qr-station-btn reset"
-              type="button"
-              data-end-qr-session="${activeSession.qr_number}"
-              data-table-code="${escapeHtml(tableCode)}"
-              ${isUpdating ? "disabled" : ""}
-            >${isUpdating ? "Working…" : "Payment &amp; end session"}</button>
-          ` : ""}
-        </div>
-      </article>
+          <span class="floor-table-state">${selected ? "Selected" : occupied ? escapeHtml(qr) : "Empty"}</span>
+        </span>
+        ${occupied ? `<span class="floor-table-session">${progress}</span>` : ""}
+      </button>
     `;
   }).join("");
-}
-
-function renderSelectedMapTable(tableCode) {
-  if (!tableCode) {
-    return `
-      <div class="table-map-detail">
-        <div class="table-map-detail-copy">
-          <strong>Select tables</strong>
-          <span>Tap one or more empty tables, then choose one shared QR. Tap an active table to review its session.</span>
-        </div>
-      </div>
-    `;
-  }
-
-  const tableRecord = getDiningTableRecord(tableCode);
-  const activeParty = tableRecord?.current_party_id ? getDiningParty(tableRecord.current_party_id) : null;
-  const partyQrs = getDiningTableQrs(tableRecord || tableCode);
-  const activeSession = state.partyQrPoolAvailable ? null : getActiveTableSession(tableCode);
-  const history = getTableRequestHistory(tableCode);
-  const activeRequests = activeParty
-    ? history.filter((request) => (
-        request.party_id === activeParty.id
-        && !["completed", "canceled"].includes(request.status)
-      ))
-    : activeSession
-      ? history.filter((request) => (
-        request.qr_session_id === activeSession.id
-        && !["completed", "canceled"].includes(request.status)
-      ))
-    : [];
-  const isUpdating = activeSession && state.qrSessionUpdatingNumbers.has(activeSession.qr_number);
-  const partySelected = state.selectedPartyTableCodes.has(tableRecord?.table_code || tableCode);
-  const detail = partySelected
-    ? "Selected · Select more tables or choose one shared QR"
-    : activeParty
-      ? `${formatDiningQrList(partyQrs)} · ${activeRequests.length} open request${activeRequests.length === 1 ? "" : "s"}`
-    : activeSession
-    ? `QR ${String(activeSession.qr_number).padStart(2, "0")} · ${activeRequests.length} open request${activeRequests.length === 1 ? "" : "s"} · since ${formatRequestClock(activeSession.started_at)}`
-    : "Empty · Ready for a new session";
-
-  return `
-    <div class="table-map-detail">
-      <div class="table-map-detail-copy">
-        <strong>Table ${escapeHtml(tableCode)}</strong>
-        <span>${escapeHtml(detail)}</span>
-      </div>
-      <div class="table-map-detail-actions">
-        ${activeParty ? `
-          <button
-            class="qr-station-btn reset"
-            type="button"
-            data-close-party="${activeParty.id}"
-          >Payment &amp; end session</button>
-        ` : activeSession ? `
-          <button
-            class="qr-station-btn reset"
-            type="button"
-            data-end-qr-session="${activeSession.qr_number}"
-            data-table-code="${escapeHtml(tableCode)}"
-            ${isUpdating ? "disabled" : ""}
-          >${isUpdating ? "Working…" : "Payment &amp; end session"}</button>
-        ` : ""}
-      </div>
-    </div>
-  `;
 }
 
 function renderSavedTableMap(layout) {
@@ -1150,19 +1060,9 @@ function renderSavedTableMap(layout) {
   const tableMarkup = tableItems.map((item) => {
     const tableRecord = getDiningTableRecord(item.tableCode);
     const activeParty = tableRecord?.current_party_id ? getDiningParty(tableRecord.current_party_id) : null;
-    const partyQrs = getDiningTableQrs(tableRecord || item.tableCode);
+    const partyQrs = activeParty ? getDiningPartyQrs(activeParty.id) : getDiningTableQrs(tableRecord || item.tableCode);
     const activeSession = state.partyQrPoolAvailable ? null : getActiveTableSession(item.tableCode);
-    const activeRequests = activeParty
-      ? getTableRequestHistory(item.tableCode).filter((request) => (
-          request.party_id === activeParty.id
-          && !["completed", "canceled"].includes(request.status)
-        ))
-      : activeSession
-        ? getTableRequestHistory(item.tableCode).filter((request) => (
-          request.qr_session_id === activeSession.id
-          && !["completed", "canceled"].includes(request.status)
-        ))
-      : [];
+    const waiting = countOutstanding(getCurrentTableSessionRequests(item.tableCode, activeParty, activeSession));
     const x = Math.min(item.x, 100 - item.w);
     const y = Math.min(item.y, 100 - item.h);
     const selected = state.selectedMapTableCode?.toLowerCase() === item.tableCode.toLowerCase();
@@ -1197,7 +1097,7 @@ function renderSavedTableMap(layout) {
       >
         <span class="queen-map-table-label">${escapeHtml(item.label || item.tableCode)}</span>
         <span class="queen-map-table-state">${partySelected ? "SELECTED" : qrStateLabel}</span>
-        ${activeRequests.length ? `<span class="queen-map-open-count">${activeRequests.length}</span>` : ""}
+        ${waiting ? `<span class="queen-map-open-count">${waiting}</span>` : ""}
       </button>
     `;
   }).join("");
@@ -1215,7 +1115,6 @@ function renderSavedTableMap(layout) {
           ${tableItems.length ? "" : '<div class="table-map-empty">This saved floor has no tables yet.</div>'}
         </div>
       </div>
-      ${renderSelectedMapTable(state.selectedMapTableCode)}
     </div>
   `;
 }
@@ -1269,19 +1168,8 @@ function renderSavedTableMapPreviewZone(zone, layout) {
     const height = item.h * 0.8;
     const y = Math.min(17 + item.y * 0.8, 100 - height);
     const { activeParty, activeSession, occupied } = getTableMapPreviewStatus(item.tableCode);
-    const tableRecord = getDiningTableRecord(item.tableCode);
-    const partyQrs = getDiningTableQrs(tableRecord || item.tableCode);
-    const activeRequests = activeParty
-      ? getTableRequestHistory(item.tableCode).filter((request) => (
-        request.party_id === activeParty.id
-        && !["completed", "canceled"].includes(request.status)
-      ))
-      : activeSession
-        ? getTableRequestHistory(item.tableCode).filter((request) => (
-          request.qr_session_id === activeSession.id
-          && !["completed", "canceled"].includes(request.status)
-        ))
-        : [];
+    const partyQrs = activeParty ? getDiningPartyQrs(activeParty.id) : getDiningTableQrs(item.tableCode);
+    const waiting = countOutstanding(getCurrentTableSessionRequests(item.tableCode, activeParty, activeSession));
     const partyToneClass = activeParty ? getDiningPartyToneClass(activeParty.id) : "";
     const mappedQr = partyQrs[0]?.qr_number || activeSession?.qr_number || null;
     const stateLabel = partyQrs.length > 1
@@ -1305,7 +1193,7 @@ function renderSavedTableMapPreviewZone(zone, layout) {
       >
         <span class="queen-map-table-label">${escapeHtml(item.label || item.tableCode)}</span>
         <span class="queen-map-table-state">${escapeHtml(stateLabel)}</span>
-        ${activeRequests.length ? `<span class="queen-map-open-count">${activeRequests.length}</span>` : ""}
+        ${waiting ? `<span class="queen-map-open-count">${waiting}</span>` : ""}
       </span>
     `;
   }).join("");
@@ -1472,49 +1360,6 @@ function renderTableMap() {
   grid.innerHTML = renderSavedFocusedTableMap(zone, layouts.get(zone));
 }
 
-function renderTableOrderHistoryEntry(request, { activePartyId = null, activeSessionId = null } = {}) {
-  const requestTypeLabel = REQUEST_TYPE_LABELS[request.request_type] || request.request_type;
-  const statusLabel = REQUEST_STATUS_LABELS[request.status] || request.status;
-  const isCurrentSession = (
-    (activePartyId && request.party_id === activePartyId)
-    || (activeSessionId && request.qr_session_id === activeSessionId)
-  );
-  const itemsMarkup = request.kind === "order"
-    ? request.items.map((item) => {
-      const quantity = Number(item.quantity || 0);
-      const name = item.nameEn || item.nameKo || "Menu item";
-      return `
-        <div>
-          <span>${escapeHtml(quantity)}× ${escapeHtml(name)}</span>
-          ${renderOrderItemCustomizations(item.customizations)}
-        </div>
-      `;
-      }).join("") || "<span>No item details included.</span>"
-    : `<span>${escapeHtml(requestTypeLabel)}</span>`;
-  return `
-    <article class="table-order-history-entry">
-      <div class="table-order-history-head">
-        <strong>${request.kind === "order" ? `Order #${escapeHtml(request.id)}` : `Call #${escapeHtml(request.id)}`}</strong>
-        <span>${escapeHtml(statusLabel)}</span>
-      </div>
-      <div class="table-order-history-meta">
-        <span>${escapeHtml(formatPartyDiagnosticTime(request.created_at))}</span>
-        <span>Table ${escapeHtml(request.table_code || "—")}</span>
-        ${request.qr_number ? `<span>QR ${String(request.qr_number).padStart(2, "0")}</span>` : ""}
-        <span>${isCurrentSession ? "Current session" : "History"}</span>
-      </div>
-      <div class="table-order-history-items">${itemsMarkup}</div>
-      ${request.note ? `<div class="table-order-history-meta">Note: ${escapeHtml(request.note)}</div>` : ""}
-      ${request.kind === "order" ? `
-        <div class="table-order-history-total">
-          <span>${escapeHtml(request.item_count)} item${request.item_count === 1 ? "" : "s"}</span>
-          <strong>${escapeHtml(formatRequestMoney(request.total))}</strong>
-        </div>
-      ` : ""}
-    </article>
-  `;
-}
-
 function getCurrentTableSessionRequests(tableCode, activeParty, activeSession) {
   const normalizedTableCode = String(tableCode || "").trim().toLowerCase();
   if (!normalizedTableCode || (!activeParty && !activeSession)) return [];
@@ -1551,6 +1396,7 @@ function buildSimpleBillData(requests) {
     const requestItems = Array.isArray(request.items) ? request.items : [];
     requestItems.forEach((item) => {
       const quantity = Math.max(0, Number(item.quantity || 0));
+      if (!quantity || item.status === "canceled") return;
       const name = item.nameEn || item.nameKo || "Menu item";
       const tableCode = request.table_code || "";
       const lineTotal = Number(item.lineTotal ?? (Number(item.unitPrice || 0) * quantity));
@@ -1626,78 +1472,20 @@ function renderSimpleBill(requests, {
   `;
 }
 
-function renderCurrentTableOrderSummary(requests) {
-  return renderSimpleBill(requests, {
-    ariaLabel: "Current table bill",
-    emptyMessage: "No orders in the current session yet."
-  });
-}
-
-function renderTableOrderGuestSplits(history, partyId, { activeParty = null } = {}) {
-  const container = document.getElementById("tableOrderGuestSplits");
-  if (!container || !partyId) {
-    if (container) container.innerHTML = "";
-    return;
-  }
-
-  const currentGuests = activeParty
-    ? getDiningPartyGuests(partyId)
-    : state.tableOrderHistoryPartyGuests;
-  const guestsById = new Map(
-    currentGuests.map((guest) => [String(guest.id || ""), guest])
-  );
-  history.forEach((request) => {
-    if (!request.guest_id || guestsById.has(request.guest_id)) return;
-    guestsById.set(request.guest_id, {
-      id: request.guest_id,
-      display_code: String(request.guest_id).slice(0, 6).toUpperCase(),
-      status: state.tableOrderHistoryCheckoutComplete ? "PAID" : "ACTIVE"
-    });
-  });
-
-  const guestSections = [...guestsById.values()]
-    .map((guest) => {
-      const guestOrders = history
-        .filter((request) => request.guest_id === guest.id && request.kind === "order")
-        .sort((left, right) => new Date(right.created_at) - new Date(left.created_at));
-      const total = guestOrders
-        .filter((request) => request.status !== "canceled")
-        .reduce((sum, request) => sum + Number(request.total || 0), 0);
-      if (!guestOrders.length && guest.status !== "ACTIVE") return "";
-      const status = state.tableOrderHistoryCheckoutComplete
-        ? "PAID"
-        : String(guest.status || "ACTIVE").toUpperCase();
-      return `
-        <details class="table-order-guest-split">
-          <summary>
-            <span>Guest ${escapeHtml(guest.display_code || String(guest.id).slice(0, 6))}</span>
-            <strong>${escapeHtml(formatRequestMoney(total))}</strong>
-            <em>${escapeHtml(status)}</em>
-          </summary>
-          <div class="table-order-guest-split-body">
-            <div class="table-order-history-meta">
-              <span>Guest ID</span>
-              <span>${escapeHtml(guest.id)}</span>
-            </div>
-            ${guestOrders.length
-              ? guestOrders.map((request) => renderTableOrderHistoryEntry(request, {
-                  activePartyId: activeParty?.id || null
-                })).join("")
-              : '<p class="table-option-empty">No orders on this Guest bill.</p>'}
-            ${status === "ACTIVE" ? `
-              <button class="party-pay-btn" type="button" data-mark-guest-paid="${escapeHtml(guest.display_code)}">
-                Mark Guest paid
-              </button>
-            ` : ""}
-          </div>
-        </details>
-      `;
-    })
-    .filter(Boolean);
-
-  container.innerHTML = guestSections.length
-    ? `<h4>Split payment · Guest details</h4>${guestSections.join("")}`
-    : "";
+function renderTableService(requests) {
+  const pending = requests.filter(isOpenRequest);
+  const served = requests.filter(request => request.kind === "order" && request.status === "completed");
+  const expanded = document.getElementById("tableServedOrders")?.open;
+  return `
+    ${pending.map(request => renderDiningRequestCard(request, true)).join("")
+      || `<p class="table-option-empty">${served.length ? "All items served" : "No open orders"}</p>`}
+    ${served.length ? `
+      <details id="tableServedOrders" ${expanded ? "open" : ""}>
+        <summary>Served · ${served.length} order${served.length === 1 ? "" : "s"}</summary>
+        ${served.map(request => renderDiningRequestCard(request, true)).join("")}
+      </details>
+    ` : ""}
+  `;
 }
 
 function renderTableOrderHistoryModal() {
@@ -1716,74 +1504,64 @@ function renderTableOrderHistoryModal() {
 
   const tableRecord = getDiningTableRecord(tableCode);
   const activeParty = tableRecord?.current_party_id ? getDiningParty(tableRecord.current_party_id) : null;
-  const partyId = activeParty?.id || state.tableOrderHistoryPartyId;
+  const partyId = state.tableOrderHistoryPartyId;
+  if ((activeParty?.id || null) !== partyId && !state.tableSessionEnding) {
+    closeTableOrderHistoryModal();
+    return;
+  }
   const partyTableCodes = activeParty
     ? getDiningPartyTables(activeParty.id, { activeOnly: true })
         .map((partyTable) => partyTable.table_code)
         .filter(Boolean)
     : state.tableOrderHistoryPartyTableCodes;
-  const canUsePartyScope = Boolean(partyId && partyTableCodes.length > 1);
-  if (!canUsePartyScope) state.tableOrderHistoryScope = "table";
   const partyQrs = activeParty ? getDiningPartyQrs(activeParty.id) : [];
   const activeSession = state.partyQrPoolAvailable ? null : getActiveTableSession(tableCode);
   const currentRequests = getCurrentTableSessionRequests(tableCode, activeParty, activeSession);
-  const history = (state.tableOrderHistoryScope === "party" && partyId
-    ? state.diningRequests.filter((request) => request.party_id === partyId)
-    : getTableRequestHistory(tableCode))
-    .slice()
-    .sort((left, right) => new Date(right.created_at) - new Date(left.created_at));
-  const sessionLabel = state.tableOrderHistoryCheckoutComplete && partyId
-    ? "Payment complete"
-    : activeParty
-      ? `${formatDiningQrList(partyQrs)} · Active session`
-      : activeSession
-        ? `QR ${String(activeSession.qr_number).padStart(2, "0")} · Active session`
-        : "No active session";
-
-  const isDetailMode = state.tableOrderHistoryDetailMode;
-  title.textContent = isDetailMode
-    ? state.tableOrderHistoryScope === "party" && partyId
-      ? `Tables ${partyTableCodes.join(" + ")} Details`
-      : `Table ${tableCode} Details`
-    : canUsePartyScope
-      ? `Tables ${partyTableCodes.join(" + ")} Current Order`
-      : `Table ${tableCode} Current Order`;
-  meta.textContent = state.partyActionError || sessionLabel;
-  meta.classList.toggle("is-error", Boolean(state.partyActionError));
-  document.querySelector("#tableOrderHistoryModal .table-modal")?.classList.toggle("is-audit", isDetailMode);
-  paymentSummary.innerHTML = activeParty && !isDetailMode
-    ? state.tableOrderBalanceBusy && !state.tableOrderBalance
-      ? '<p class="table-option-empty">Loading payment ledger…</p>'
-      : renderLedgerSummary(state.tableOrderBalance)
+  const checkout = state.tableCheckoutOpen;
+  const details = state.tableOrderHistoryDetailMode;
+  const ordering = state.staffManualOrderOpen;
+  const overview = !checkout && !details && !ordering;
+  const balance = state.tableOrderBalance;
+  const waiting = countOutstanding(currentRequests);
+  const tableLabel = partyTableCodes.length > 1 ? `Tables ${partyTableCodes.join(" + ")}` : `Table ${tableCode}`;
+  title.textContent = tableLabel + (details ? " · Details" : checkout ? " · Checkout" : "");
+  const qrLabel = activeParty ? formatDiningQrList(partyQrs)
+    : activeSession ? `QR ${String(activeSession.qr_number).padStart(2, "0")}` : "";
+  const error = state.partyActionError || state.requestActionError;
+  meta.textContent = error || [qrLabel, waiting ? `${waiting} pending` : "",
+    !checkout && balance?.ledger_enabled ? `${formatRequestMoney(balance.remaining)} due` : ""].filter(Boolean).join(" · ");
+  meta.classList.toggle("is-error", Boolean(error));
+  document.querySelector("#tableOrderHistoryModal .table-modal")?.classList.toggle("is-audit", details);
+  paymentSummary.innerHTML = checkout && activeParty
+    ? balance ? renderLedgerSummary(balance)
+      : state.tableOrderBalanceBusy ? '<p>Loading balance…</p>' : '<p>Balance unavailable. Reopen checkout to retry.</p>'
     : "";
-  manualOrderPanel.innerHTML = activeParty && !isDetailMode
-    ? renderStaffManualOrderPanel(activeParty, tableCode)
-    : "";
-  ledgerPanel.innerHTML = activeParty && !isDetailMode && !state.tableOrderBalanceBusy
-    ? renderPartyLedgerPanel(state.tableOrderBalance)
-    : "";
-  auditPanel.innerHTML = isDetailMode
-    ? renderDiningPartyAuditPanel(state.tableOrderAudit)
-    : "";
-
-  if (isDetailMode) {
-    list.innerHTML = "";
-    document.getElementById("tableOrderGuestSplits").innerHTML = "";
-  } else {
-    list.innerHTML = renderCurrentTableOrderSummary(currentRequests);
-    document.getElementById("tableOrderGuestSplits").innerHTML = "";
+  // An unrelated realtime update must not dismiss the tablet keyboard.
+  if (!ordering || !manualOrderPanel.contains(document.activeElement) || state.staffManualOrderSaving
+      || !document.activeElement.matches("input")) {
+    manualOrderPanel.innerHTML = activeParty && (overview || ordering)
+      ? renderStaffManualOrderPanel(activeParty, tableCode) : "";
   }
-  detailButton.hidden = !partyId;
-  detailButton.textContent = isDetailMode ? "Back to Table" : "Details";
-  endButton.hidden = state.tableOrderHistoryCheckoutComplete || (!activeParty && !activeSession);
-  endButton.disabled = state.tableSessionEnding
-    || Boolean(activeParty && (state.tableOrderBalanceBusy || Number(state.tableOrderBalance?.remaining || 0) > 0));
-  const remainingAmount = Number(state.tableOrderBalance?.remaining || 0);
-  endButton.textContent = state.tableSessionEnding
-    ? "Closing…"
-    : activeParty && state.tableOrderBalance?.ledger_enabled && remainingAmount > 0
-      ? `Close Table · ${formatRequestMoney(remainingAmount)} remaining`
-      : "Close Table";
+  ledgerPanel.innerHTML = checkout && activeParty && !state.tableOrderBalanceBusy
+    ? renderPartyLedgerPanel(balance) : "";
+  auditPanel.innerHTML = details ? renderDiningPartyAuditPanel(state.tableOrderAudit) : "";
+  const billOpen = document.getElementById("tableBill")?.open || !balance?.ledger_enabled;
+  list.innerHTML = overview ? renderTableService(currentRequests)
+    : checkout ? `<details id="tableBill" ${billOpen ? "open" : ""}>
+        <summary>Itemized bill</summary>
+        ${renderSimpleBill(currentRequests, {
+          ariaLabel: "Table bill", emptyMessage: "No orders yet.", totalOverride: balance?.total
+        })}
+      </details>` : "";
+  detailButton.hidden = !partyId || checkout || ordering;
+  detailButton.textContent = details ? "Back to table" : "Details";
+  const checkoutButton = document.getElementById("toggleTableCheckout");
+  checkoutButton.hidden = details || ordering || (!activeParty && !activeSession);
+  checkoutButton.textContent = checkout ? "Back to table" : "Checkout";
+  checkoutButton.disabled = state.partyPaymentSaving || state.tableSessionEnding;
+  endButton.hidden = !checkout || Boolean(activeParty && (!balance || Number(balance.remaining) > 0));
+  endButton.disabled = state.tableSessionEnding || state.tableOrderBalanceBusy || state.partyPaymentSaving;
+  endButton.textContent = state.tableSessionEnding ? "Closing…" : "Close table";
 }
 
 function openTableOrderHistoryModal(tableCode, { detailMode = false } = {}) {
@@ -1800,16 +1578,13 @@ function openTableOrderHistoryModal(tableCode, { detailMode = false } = {}) {
   state.tableOrderHistoryTableCode = normalizedTableCode;
   state.tableOrderHistoryPartyId = activeParty?.id || null;
   state.tableOrderHistoryPartyTableCodes = partyTableCodes;
-  state.tableOrderHistoryPartyGuests = activeParty
-    ? getDiningPartyGuests(activeParty.id).map((guest) => ({ ...guest }))
-    : [];
   state.tableOrderBalance = null;
   state.tableOrderAudit = null;
   state.tableOrderAuditPartyId = null;
   state.tableOrderAuditError = "";
-  state.tableOrderHistoryCheckoutComplete = false;
   state.tableOrderHistoryDetailMode = detailMode;
-  state.tableOrderHistoryScope = partyTableCodes.length > 1 ? "party" : "table";
+  state.tableCheckoutOpen = false;
+  state.uncheckedPaymentItems.clear();
   renderTableOrderHistoryModal();
   const modal = document.getElementById("tableOrderHistoryModal");
   modal?.classList.add("is-open");
@@ -1817,25 +1592,17 @@ function openTableOrderHistoryModal(tableCode, { detailMode = false } = {}) {
   window.setTimeout(() => document.getElementById("dismissTableOrderHistory")?.focus(), 0);
   if (activeParty?.id) {
     loadTableOrderBalance(activeParty.id);
-    loadDiningStaffMenu();
     if (detailMode) loadDiningPartyAudit(activeParty.id);
   }
 }
 
-function openPartyCheckout(partyId) {
-  const firstTable = getDiningPartyTables(partyId, { activeOnly: true })
-    .map((partyTable) => partyTable.table_code)
-    .find(Boolean);
-  if (firstTable) openTableOrderHistoryModal(firstTable);
-}
-
 function closeTableOrderHistoryModal() {
-  if (state.tableSessionEnding) return;
+  if (state.tableSessionEnding || state.partyPaymentSaving || state.staffManualOrderSaving || state.adjustmentSavingIds.size) return;
   state.tableOrderHistoryTableCode = null;
-  state.tableOrderHistoryScope = "table";
+  state.tableCheckoutOpen = false;
+  state.tableOrderBalanceBusy = false;
   state.tableOrderHistoryPartyId = null;
   state.tableOrderHistoryPartyTableCodes = [];
-  state.tableOrderHistoryPartyGuests = [];
   state.tableOrderBalance = null;
   state.staffManualOrderOpen = false;
   state.staffMenuQuery = "";
@@ -1846,7 +1613,6 @@ function closeTableOrderHistoryModal() {
   state.tableOrderAuditPartyId = null;
   state.tableOrderAuditBusy = false;
   state.tableOrderAuditError = "";
-  state.tableOrderHistoryCheckoutComplete = false;
   state.tableOrderHistoryDetailMode = false;
   const modal = document.getElementById("tableOrderHistoryModal");
   modal?.classList.remove("is-open");
@@ -2173,69 +1939,84 @@ function renderStaffManualOrderPanel(activeParty, tableCode) {
   `;
 }
 
+function renderPaymentItems(items, saving) {
+  return `<div class="payment-allocation-list">
+    ${items.filter(item => Number(item.remaining) > 0).map(item => `
+      <label class="payment-allocation-row">
+        <input type="checkbox" data-payment-item="${Number(item.order_item_id)}"
+          ${state.uncheckedPaymentItems.has(Number(item.order_item_id)) ? "" : "checked"} ${saving ? "disabled" : ""} />
+        <span>${Number(item.quantity)}× ${escapeHtml(item.name_en || item.name_ko || "Item")}
+          ${item.request_id ? `<small>Order #${escapeHtml(item.request_id)}</small>` : ""}</span>
+        <strong>${escapeHtml(formatRequestMoney(item.remaining))}</strong>
+      </label>
+    `).join("")}
+  </div>`;
+}
+
+function confirmPaymentItems(items, label) {
+  const allocations = items.filter(item => Number(item.remaining) > 0
+    && !state.uncheckedPaymentItems.has(Number(item.order_item_id)))
+    .map(item => ({ orderItemId: Number(item.order_item_id), amount: Number(item.remaining) }));
+  if (!allocations.length) {
+    window.alert("Select at least one item.");
+    return null;
+  }
+  const total = allocations.reduce((sum, item) => sum + item.amount, 0);
+  return window.confirm(`Record ${formatRequestMoney(total)} received for ${label}?`) ? allocations : null;
+}
+
 function renderPartyLedgerPanel(balance) {
   if (!balance?.ledger_enabled) return "";
   const items = Array.isArray(balance.items) ? balance.items : [];
-  const payableItems = items.filter((item) => Number(item.remaining || 0) > 0);
+  const payableItems = items.filter(item => Number(item.remaining) > 0);
+  if (!payableItems.length) return "";
+  const servedById = new Map();
+  for (const request of state.diningRequests) {
+    if (request.party_id !== state.tableOrderHistoryPartyId) continue;
+    for (const item of getServiceItems(request)) {
+      servedById.set(Number(item.orderItemId), servedCount(item));
+    }
+  }
+  const adjustable = payableItems.filter(item => !item.locked && !Number(item.paid)
+    && item.status !== "completed" && (servedById.get(Number(item.order_item_id)) || 0) < Number(item.quantity));
   return `
-    <section class="party-ledger-panel" aria-label="Current item quantities and payment allocations">
-      <h4>Current items · unpaid items only can be adjusted</h4>
+    <section class="party-ledger-panel" aria-label="Checkout">
+      <h4>Select items to pay</h4>
+      ${renderPaymentItems(payableItems, state.partyPaymentSaving)}
+      <button class="party-pay-btn" type="button" data-record-party-payment="true"
+        ${state.partyPaymentSaving ? "disabled" : ""}>
+        ${state.partyPaymentSaving ? "Recording…" : "Record selected payment"}
+      </button>
+      ${adjustable.length ? `<details class="table-corrections">
+        <summary>Correct unserved items</summary>
       <div class="party-ledger-items">
-        ${items.length ? items.map((item) => {
+        ${adjustable.map((item) => {
           const itemId = Number(item.order_item_id);
           const quantity = Math.max(0, Number(item.quantity || 0));
-          const originalQuantity = Math.max(quantity, Number(item.original_quantity || quantity));
-          const paid = Number(item.paid || 0);
-          const isLocked = paid > 0 || item.locked === true;
+          const served = servedById.get(itemId) || 0;
           const isSaving = state.adjustmentSavingIds.has(itemId);
-          const sourceLabel = item.added_by === "staff" || item.source === "staff-manual" ? "Staff" : "Guest";
-          const itemStatus = String(item.status || "new").toUpperCase();
           return `
             <div class="party-ledger-item" data-ledger-order-item="${escapeHtml(itemId)}">
               <div class="party-ledger-item-copy">
-                <strong>${escapeHtml(item.name_ko || item.name_en || `Item ${itemId}`)} · ${escapeHtml(formatRequestMoney(item.total))}<span class="party-ledger-status">${escapeHtml(itemStatus)}</span></strong>
-                <small>${escapeHtml(sourceLabel)}${item.guest_id ? ` ${escapeHtml(String(item.guest_id).slice(0, 6).toUpperCase())}` : ""} · Original ${escapeHtml(originalQuantity)} → Current ${escapeHtml(quantity)} · ${escapeHtml(formatRequestMoney(paid))} paid · ${escapeHtml(formatRequestMoney(item.remaining))} remaining</small>
+                <strong>${quantity}× ${escapeHtml(item.name_en || item.name_ko || `Item ${itemId}`)}</strong>
+                <small>Order #${escapeHtml(item.request_id)} · ${served} served</small>
               </div>
-              ${quantity > 0 && !isLocked ? `
                 <div class="party-ledger-item-actions">
-                  <input type="number" inputmode="numeric" min="0" max="${escapeHtml(Math.max(quantity - 1, 0))}"
+                  <input type="number" inputmode="numeric" min="${served}" max="${quantity - 1}"
                     value="${escapeHtml(Math.max(quantity - 1, 0))}" data-adjust-quantity-input="${escapeHtml(itemId)}"
                     aria-label="New quantity for ${escapeHtml(item.name_en || item.name_ko || `Item ${itemId}`)}"
                     ${isSaving ? "disabled" : ""} />
                   <input type="text" maxlength="240" data-adjust-reason-input="${escapeHtml(itemId)}"
                     aria-label="Adjustment reason for ${escapeHtml(item.name_en || item.name_ko || `Item ${itemId}`)}"
-                    placeholder="Reason (optional)" ${isSaving ? "disabled" : ""} />
+                    placeholder="Reason required" ${isSaving ? "disabled" : ""} />
                   <button type="button" data-adjust-order-item="${escapeHtml(itemId)}" ${isSaving ? "disabled" : ""}>Adjust</button>
-                  <button class="is-danger" type="button" data-cancel-order-item="${escapeHtml(itemId)}" ${isSaving ? "disabled" : ""}>Cancel</button>
+                  ${served ? "" : `<button class="is-danger" type="button" data-cancel-order-item="${itemId}" ${isSaving ? "disabled" : ""}>Cancel</button>`}
                 </div>
-              ` : isLocked ? `<span class="party-ledger-lock">Payment locked · ${escapeHtml(formatRequestMoney(paid))} allocated</span>` : '<span class="party-ledger-lock">Canceled</span>'}
             </div>
           `;
-        }).join("") : '<p class="table-option-empty">No order items yet.</p>'}
+        }).join("")}
       </div>
-      ${payableItems.length ? `
-        <h4>Record Party payment</h4>
-        <div class="payment-allocation-list">
-          ${payableItems.map((item) => `
-            <label class="payment-allocation-row">
-              <span>
-                <strong>${escapeHtml(item.name_en || item.name_ko || `Item ${item.order_item_id}`)}</strong>
-                <small>${escapeHtml(formatRequestMoney(item.paid))} paid · ${escapeHtml(formatRequestMoney(item.remaining))} remaining</small>
-              </span>
-              <input type="number" inputmode="decimal" min="0"
-                max="${escapeHtml(Number(item.remaining || 0).toFixed(2))}" step="0.01"
-                value="${escapeHtml(Number(item.remaining || 0).toFixed(2))}"
-                data-party-payment-order-item-id="${escapeHtml(item.order_item_id)}"
-                aria-label="Party payment for ${escapeHtml(item.name_en || item.name_ko || `Item ${item.order_item_id}`)}"
-                ${state.partyPaymentSaving ? "disabled" : ""} />
-            </label>
-          `).join("")}
-        </div>
-        <button class="party-pay-btn" type="button" data-record-party-payment="true"
-          ${state.partyPaymentSaving ? "disabled" : ""}>
-          ${state.partyPaymentSaving ? "Recording…" : "Record selected Party payment"}
-        </button>
-      ` : ""}
+      </details>` : ""}
     </section>
   `;
 }
@@ -2312,6 +2093,8 @@ function renderDiningPartyAuditTimeline(audit) {
 
   (audit.order_events || []).filter((event) => event.event_type !== "CREATED").forEach((event) => {
     const request = requestsById.get(Number(event.request_id));
+    const item = itemsById.get(Number(event.order_item_id));
+    const served = event.next_value?.servedQuantity;
     const previousStatus = event.previous_value?.status;
     const nextStatus = event.next_value?.status;
     const statusChange = previousStatus || nextStatus ? `${previousStatus || "—"} → ${nextStatus || "—"}` : "";
@@ -2321,6 +2104,7 @@ function renderDiningPartyAuditTimeline(audit) {
       detail: [
         event.actor ? String(event.actor).replace(/^./, (letter) => letter.toUpperCase()) : "System",
         request?.table_code ? `Table ${request.table_code}` : "",
+        served != null ? `${item?.name_en || item?.name_ko || "Item"} · ${served}/${event.next_value.quantity} served` : "",
         statusChange,
         event.note
       ].filter(Boolean).join(" · ")
@@ -2569,6 +2353,7 @@ async function submitDiningStaffOrder() {
       state.diningRequests = [normalized, ...state.diningRequests.filter((request) => request.id !== normalized.id)];
     }
     state.tableOrderBalance = result?.balance || await loadTableOrderBalance(partyId);
+    state.staffManualOrderOpen = false;
     state.staffManualCart = {};
     state.staffManualNote = "";
     state.tableOrderAudit = null;
@@ -2590,6 +2375,13 @@ async function adjustDiningOrderItem(orderItemId, newQuantity, reason = "") {
   const quantity = Number.parseInt(newQuantity, 10);
   if (!Number.isFinite(itemId) || !Number.isInteger(quantity) || quantity < 0 || state.adjustmentSavingIds.has(itemId)) return;
   const normalizedReason = String(reason || "").trim().slice(0, 240);
+  if (!normalizedReason) {
+    window.alert("Enter a reason for this correction.");
+    return;
+  }
+  const item = state.tableOrderBalance?.items?.find(row => Number(row.order_item_id) === itemId);
+  if (!item || quantity >= Number(item.quantity)) return;
+  if (!window.confirm(`Change ${item.name_en || item.name_ko} from ${item.quantity} to ${quantity}? This changes the bill.`)) return;
   state.adjustmentSavingIds.add(itemId);
   state.partyActionError = "";
   renderTableOrderHistoryModal();
@@ -2609,8 +2401,8 @@ async function adjustDiningOrderItem(orderItemId, newQuantity, reason = "") {
   } catch (error) {
     window.ehwaReportError?.("item-adjust", error);
     console.error("Order Item adjustment failed", error);
-    state.partyActionError = /PAID_ORDER_ITEM_LOCKED/i.test(String(error?.message || ""))
-      ? "This item is payment locked and cannot be changed."
+    state.partyActionError = /PAID_ORDER_ITEM_LOCKED|SERVED_ITEM_LOCKED/i.test(String(error?.message || ""))
+      ? "Paid or served items cannot be removed."
       : "The item quantity was not changed. Refresh and try again.";
   } finally {
     state.adjustmentSavingIds.delete(itemId);
@@ -2621,18 +2413,9 @@ async function adjustDiningOrderItem(orderItemId, newQuantity, reason = "") {
 
 async function recordSelectedPartyPayment() {
   const partyId = Number(state.tableOrderHistoryPartyId);
-  if (!Number.isFinite(partyId) || state.partyPaymentSaving) return;
-  const allocations = [...document.querySelectorAll("[data-party-payment-order-item-id]")]
-    .map((input) => ({
-      orderItemId: Number(input.dataset.partyPaymentOrderItemId),
-      amount: Number(input.value || 0)
-    }))
-    .filter((allocation) => Number.isFinite(allocation.orderItemId) && allocation.amount > 0);
-  if (!allocations.length) {
-    state.partyActionError = "Enter at least one Party payment amount.";
-    renderTableOrderHistoryModal();
-    return;
-  }
+  if (!partyId || state.partyPaymentSaving || state.tableOrderBalanceBusy) return;
+  const allocations = confirmPaymentItems(state.tableOrderBalance?.items || [], `Table ${state.tableOrderHistoryTableCode}`);
+  if (!allocations) return;
   state.partyPaymentSaving = true;
   state.partyActionError = "";
   renderTableOrderHistoryModal();
@@ -2655,7 +2438,9 @@ async function recordSelectedPartyPayment() {
   }
 }
 
+let balanceLoadId = 0;
 async function loadTableOrderBalance(partyId) {
+  const loadId = ++balanceLoadId;
   const numericPartyId = Number(partyId);
   if (!Number.isFinite(numericPartyId)) return null;
   state.tableOrderBalanceBusy = true;
@@ -2665,18 +2450,19 @@ async function loadTableOrderBalance(partyId) {
       p_branch: branchLabel.toLowerCase(),
       p_party_id: numericPartyId
     });
-    if (state.tableOrderHistoryPartyId === numericPartyId) {
+    if (loadId === balanceLoadId && state.tableOrderHistoryPartyId === numericPartyId) {
       state.tableOrderBalance = balance;
-      renderTableOrderHistoryModal();
     }
     return balance;
   } catch (error) {
     console.error("Party balance load failed", error);
-    if (state.tableOrderHistoryPartyId === numericPartyId) state.tableOrderBalance = null;
+    if (loadId === balanceLoadId && state.tableOrderHistoryPartyId === numericPartyId) state.tableOrderBalance = null;
     return null;
   } finally {
-    state.tableOrderBalanceBusy = false;
-    if (state.tableOrderHistoryPartyId === numericPartyId) renderTableOrderHistoryModal();
+    if (loadId === balanceLoadId && state.tableOrderHistoryPartyId === numericPartyId) {
+      state.tableOrderBalanceBusy = false;
+      renderTableOrderHistoryModal();
+    }
   }
 }
 
@@ -2841,12 +2627,10 @@ async function endSelectedTableSession() {
         .map((partyTable) => partyTable.table_code)
         .filter(Boolean)
     : [tableCode];
-  const displayedRemaining = Number(state.tableOrderBalance?.remaining || 0);
-  const shouldEnd = window.confirm(activeParty
-    ? displayedRemaining > 0
-      ? `Table ${partyTableCodes.join(" + ")} still has ${formatRequestMoney(displayedRemaining)} remaining. Close is blocked until payment is fully allocated.`
-      : `Close paid Table ${partyTableCodes.join(" + ")}? ${partyQrs.length || "Its"} QR code${partyQrs.length === 1 ? "" : "s"} will turn off. The next activation starts with an empty guest history.`
-    : `Close Table ${tableCode}? QR ${String(activeSession.qr_number).padStart(2, "0")} will turn off.`);
+  const pending = countOutstanding(getCurrentTableSessionRequests(tableCode, activeParty, activeSession));
+  const qr = activeParty ? formatDiningQrList(partyQrs) : `QR ${activeSession.qr_number}`;
+  const warning = pending ? `There are ${pending} pending items or calls.\n` : "";
+  const shouldEnd = window.confirm(`${warning}Close Table ${partyTableCodes.join(" + ")} and deactivate ${qr}?`);
   if (!shouldEnd) return;
 
   state.tableSessionEnding = true;
@@ -2855,7 +2639,8 @@ async function endSelectedTableSession() {
   try {
     if (activeParty) {
       const balance = await loadTableOrderBalance(activeParty.id);
-      const remaining = Number(balance?.remaining || 0);
+      if (!balance) throw new Error("BALANCE_UNAVAILABLE");
+      const remaining = Number(balance.remaining || 0);
       if (remaining > 0) {
         throw new Error(`PARTY_HAS_REMAINING_BALANCE:${remaining.toFixed(2)}`);
       }
@@ -2912,6 +2697,7 @@ function renderGuestLookupBill(bill) {
   const result = document.getElementById("guestLookupResult");
   const meta = document.getElementById("guestLookupMeta");
   if (!result || !meta) return;
+  if (state.guestLookupBill?.guest?.id !== bill?.guest?.id) state.uncheckedPaymentItems.clear();
   state.guestLookupBill = bill || null;
   const guest = bill?.guest;
   if (!guest) {
@@ -2941,26 +2727,7 @@ function renderGuestLookupBill(bill) {
     })}
     ${renderLedgerSummary(bill)}
     ${ledgerEnabled && remaining > 0 ? `
-      <div class="payment-allocation-list" aria-label="Item payment allocations">
-        ${ledgerItems.filter((item) => Number(item.remaining || 0) > 0).map((item) => `
-          <label class="payment-allocation-row">
-            <span>
-              <strong>${escapeHtml(item.name_en || item.name_ko || `Item ${item.order_item_id}`)}</strong>
-              <small>${escapeHtml(formatRequestMoney(item.paid))} paid · ${escapeHtml(formatRequestMoney(item.remaining))} remaining</small>
-            </span>
-            <input
-              type="number"
-              inputmode="decimal"
-              min="0"
-              max="${escapeHtml(Number(item.remaining || 0).toFixed(2))}"
-              step="0.01"
-              value="${escapeHtml(Number(item.remaining || 0).toFixed(2))}"
-              data-payment-order-item-id="${escapeHtml(item.order_item_id)}"
-              aria-label="Payment for ${escapeHtml(item.name_en || item.name_ko || `Item ${item.order_item_id}`)}"
-            />
-          </label>
-        `).join("")}
-      </div>
+      ${renderPaymentItems(ledgerItems, state.paymentSaving)}
       <div class="payment-ledger-actions">
         <button class="party-pay-btn" type="button" data-record-selected-payment="true" ${state.paymentSaving ? "disabled" : ""}>
           ${state.paymentSaving ? "Recording…" : "Record selected payment"}
@@ -2977,15 +2744,8 @@ async function recordSelectedGuestPayment() {
   const bill = state.guestLookupBill;
   const guest = bill?.guest;
   if (!guest || state.paymentSaving || bill?.ledger_enabled !== true) return;
-  const inputs = [...document.querySelectorAll("#guestLookupResult [data-payment-order-item-id]")];
-  const allocations = inputs.map((input) => ({
-    orderItemId: Number(input.dataset.paymentOrderItemId),
-    amount: Number(input.value || 0)
-  })).filter((allocation) => allocation.amount > 0);
-  if (!allocations.length) {
-    state.partyActionError = "Enter at least one payment amount.";
-    return;
-  }
+  const allocations = confirmPaymentItems(bill.items || [], `Guest ${guest.display_code}`);
+  if (!allocations) return;
   state.paymentSaving = true;
   renderGuestLookupBill(bill);
   try {
@@ -3232,7 +2992,7 @@ function syncUnconfirmedRequestAlert() {
 
 function getActiveDiningRequests() {
   return state.diningRequests.filter((request) => (
-    !["completed", "canceled"].includes(request.status)
+    isOpenRequest(request)
     && isRequestInCurrentDiningSession(request)
   ));
 }
@@ -3255,7 +3015,7 @@ function getFilteredDiningRequests() {
       ))
       .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   }
-  const activeRequests = getActiveDiningRequests();
+  const activeRequests = getActiveDiningRequests().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   if (state.requestFilter === "orders") {
     return activeRequests.filter((request) => request.kind === "order");
   }
@@ -3264,11 +3024,11 @@ function getFilteredDiningRequests() {
   }
   if (state.requestFilter === "completed") {
     return state.diningRequests.filter((request) => (
-      ["completed", "canceled"].includes(request.status)
+      request.status === "completed"
       && isRequestInCurrentDiningSession(request)
     ));
   }
-  return activeRequests.slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  return activeRequests;
 }
 
 function getNextRequestAction(request) {
@@ -3308,74 +3068,62 @@ function getRequestLocationLabel(request) {
     : `Table ${partyTableCodes[0] || request.table_code || "-"}`;
 }
 
-function renderDiningRequestCard(request) {
-  const nextAction = getNextRequestAction(request);
-  const requestTypeLabel = REQUEST_TYPE_LABELS[request.request_type] || request.request_type;
-  const statusLabel = REQUEST_STATUS_LABELS[request.status] || request.status;
-  const guestLabel = getRequestGuestLabel(request);
-  const locationLabel = getRequestLocationLabel(request);
-  const isUpdating = state.requestUpdatingIds.has(request.id);
-  const isCoolingDown = state.requestTransitionCooldownIds.has(request.id);
-  const isActionDisabled = isUpdating || isCoolingDown;
-  const actionLabel = isUpdating
-    ? "Updating…"
-    : isCoolingDown
-      ? "Moved · one moment"
-      : nextAction.label;
-  const itemsMarkup = request.kind === "order"
-    ? `
-      <div class="request-items">
-        ${request.items.map((item) => {
-          const quantity = Number(item.quantity || 0);
-          const name = item.nameEn || item.nameKo || "Menu item";
-          const lineTotal = Number(item.lineTotal ?? (Number(item.unitPrice || 0) * quantity));
-          const menuType = String(item.menuType || item.category || "unassigned").trim().toLowerCase();
-          return `
-            <div class="request-item-row" data-menu-type="${escapeHtml(menuType)}">
-              <strong>${escapeHtml(quantity)}×</strong>
-              <div class="request-item-row-copy">
-                <span>${escapeHtml(name)}</span>
-                ${renderOrderItemCustomizations(item.customizations)}
-              </div>
-              <small>${escapeHtml(formatRequestMoney(lineTotal))}</small>
-            </div>
-          `;
-        }).join("") || '<span>No item details were included.</span>'}
-      </div>
-      <div class="request-total-row">
-        <span>${escapeHtml(request.item_count)} item${request.item_count === 1 ? "" : "s"}</span>
-        <strong>${escapeHtml(formatRequestMoney(request.total))}</strong>
-      </div>
-    `
-    : `<div class="request-service-copy">${escapeHtml(requestTypeLabel)}</div>`;
-
+function renderDiningRequestCard(request, atTable = false) {
+  const isOrder = request.kind === "order";
+  const items = getServiceItems(request);
+  const preparing = isOrder && ["preparing", "acknowledged", "ready"].includes(request.status);
+  const itemService = preparing && items.length && items.every(item => Number(item.orderItemId) > 0);
+  const next = getNextRequestAction(request);
+  const busy = state.requestUpdatingIds.has(request.id);
+  const disabled = busy || state.requestTransitionCooldownIds.has(request.id);
+  const status = REQUEST_STATUS_LABELS[request.status] || request.status;
+  const heading = atTable ? status : getRequestLocationLabel(request);
+  const count = items.reduce((n, item) => n + Number(item.quantity), 0);
+  const progress = items.reduce((n, item) => n + servedCount(item), 0);
+  const meta = [`#${request.id}`, getRequestGuestLabel(request),
+    itemService ? `${progress}/${count} served` : ""].filter(Boolean).join(" · ");
+  const action = !itemService && request.status !== "canceled" && (!atTable || isOpenRequest(request));
   return `
     <article class="request-card is-${escapeHtml(request.kind)} is-${escapeHtml(request.status)}">
       <div class="request-card-top">
-        <div class="request-table-code">${escapeHtml(locationLabel)}</div>
-        <div class="request-age">${escapeHtml(formatRequestClock(request.created_at))}<br />${escapeHtml(formatRequestAge(request.created_at))}</div>
+        <div class="request-table-code">${escapeHtml(heading)}</div>
+        <span class="ticket-meta">${escapeHtml(meta)}</span>
+        <span class="request-age" title="${escapeHtml(formatRequestClock(request.created_at))}">${escapeHtml(formatRequestAge(request.created_at))}</span>
       </div>
-      <div class="request-card-meta">
-        <span class="request-status-badge">${escapeHtml(statusLabel)}</span>
-        <span class="request-kind-badge">${request.kind === "order" ? `Order #${escapeHtml(request.id)}` : escapeHtml(requestTypeLabel)}</span>
-        ${guestLabel ? `<span class="request-device-badge">${escapeHtml(guestLabel)}</span>` : ""}
-      </div>
-      ${itemsMarkup}
-      ${request.note ? `<p class="request-note"><strong>Request</strong><span>${escapeHtml(request.note)}</span></p>` : ""}
-      <div class="request-card-actions">
-        <button
-          class="request-action-btn"
-          type="button"
-          data-request-id="${escapeHtml(request.id)}"
-          data-request-status="${escapeHtml(nextAction.status)}"
-          ${isActionDisabled ? "disabled" : ""}
-        >${escapeHtml(actionLabel)}</button>
-      </div>
+      ${isOrder ? `<div class="request-items">
+        ${items.map(item => {
+          const quantity = Number(item.quantity);
+          const served = servedCount(item);
+          const done = served >= quantity || request.status === "completed";
+          const name = item.nameEn || item.nameKo || "Menu item";
+          const type = String(item.menuType || item.category || "").toLowerCase();
+          return `
+            <div class="request-item-row ${done ? "is-served" : ""}" data-menu-type="${escapeHtml(type)}">
+              <strong>${quantity}×</strong>
+              <div class="request-item-row-copy">
+                <span>${escapeHtml(name)}</span>
+                ${renderOrderItemCustomizations(item.customizations)}
+                ${served && !done ? `<small>${served} served · ${quantity - served} left</small>` : ""}
+              </div>
+              ${done ? '<span class="item-served">✓ Served</span>' : itemService ? `
+                <button type="button" class="serve-item-btn"
+                  data-request-id="${request.id}" data-serve-item="${Number(item.orderItemId)}" data-served="${served}"
+                  aria-label="Serve one ${escapeHtml(name)} · order ${request.id}" ${disabled ? "disabled" : ""}>
+                  ${quantity > 1 ? "Serve 1" : "Serve"}
+                </button>` : ""}
+            </div>`;
+        }).join("")}
+      </div>` : `<div class="request-service-copy">${escapeHtml(REQUEST_TYPE_LABELS[request.request_type] || request.request_type)}</div>`}
+      ${request.note ? `<p class="request-note"><span>${escapeHtml(request.note)}</span></p>` : ""}
+      ${action ? `<button class="request-action-btn" type="button" data-request-id="${request.id}"
+        data-request-status="${escapeHtml(next.status)}" ${disabled ? "disabled" : ""}>
+        ${busy ? "Updating…" : escapeHtml(next.label)}
+      </button>` : ""}
     </article>
   `;
 }
 
-function renderRequestLane({ tone, title, subtitle, requests, emptyMessage }) {
+function renderRequestLane({ tone, title, requests, emptyMessage }) {
   return `
     <section class="request-lane is-${escapeHtml(tone)}">
       <div class="request-lane-head">
@@ -3383,14 +3131,13 @@ function renderRequestLane({ tone, title, subtitle, requests, emptyMessage }) {
           <span aria-hidden="true"></span>
           <div>
             <strong>${escapeHtml(title)}</strong>
-            <small>${escapeHtml(subtitle)}</small>
           </div>
         </div>
         <span class="request-lane-count" aria-label="${escapeHtml(requests.length)} orders">${escapeHtml(requests.length)}</span>
       </div>
       <div class="request-lane-list">
         ${requests.length
-          ? requests.map(renderDiningRequestCard).join("")
+          ? requests.map(request => renderDiningRequestCard(request)).join("")
           : `<div class="request-lane-empty">${escapeHtml(emptyMessage)}</div>`}
       </div>
     </section>
@@ -3406,31 +3153,18 @@ function renderActiveRequestBoard(requests, { includeCalls = true } = {}) {
     : [];
 
   return `
-    <div class="request-board">
-      ${renderRequestLane({
-        tone: "new",
-        title: "New orders",
-        subtitle: "Confirm to begin preparation",
-        requests: newOrders,
-        emptyMessage: "No new orders waiting."
-      })}
-      ${renderRequestLane({
-        tone: "preparing",
-        title: "Preparing",
-        subtitle: "Mark served when the order leaves",
-        requests: preparingOrders,
-        emptyMessage: "Nothing is being prepared."
-      })}
-    </div>
-    ${includeCalls && serviceCalls.length ? `
+    ${serviceCalls.length ? `
       <section class="request-service-section">
-        <div class="request-section-head">
-          <h4>Service calls</h4>
-          <span>${escapeHtml(serviceCalls.length)} waiting</span>
-        </div>
-        <div class="request-lane-list">${serviceCalls.map(renderDiningRequestCard).join("")}</div>
+        <div class="request-section-head"><h4>Service calls · ${serviceCalls.length}</h4></div>
+        <div class="request-lane-list">${serviceCalls.map(request => renderDiningRequestCard(request)).join("")}</div>
       </section>
     ` : ""}
+    <div class="request-board">
+      ${newOrders.length || !preparingOrders.length
+        ? renderRequestLane({ tone: "new", title: "New", requests: newOrders, emptyMessage: "No new orders" }) : ""}
+      ${preparingOrders.length || !newOrders.length
+        ? renderRequestLane({ tone: "preparing", title: "Preparing", requests: preparingOrders, emptyMessage: "All caught up" }) : ""}
+    </div>
   `;
 }
 
@@ -3459,7 +3193,7 @@ function getServedOrderHistoryRequests() {
 }
 
 function getCompactServedOrderItems(request) {
-  const items = Array.isArray(request.items) ? request.items : [];
+  const items = getServiceItems(request);
   if (!items.length) {
     const itemCount = Math.max(0, Number(request.item_count || 0));
     return `${itemCount} item${itemCount === 1 ? "" : "s"}`;
@@ -3562,7 +3296,7 @@ function renderDiningRequests() {
     syncStatus.textContent = "Could not reach the request queue. Existing items may be out of date.";
     syncStatus.className = "request-sync-status is-error";
   } else if (state.requestsLoadedAt) {
-    syncStatus.textContent = `Realtime updates · 5-minute recovery sync · Updated ${formatRequestClock(state.requestsLoadedAt)}`;
+    syncStatus.textContent = `Updated ${formatRequestClock(state.requestsLoadedAt)}`;
     syncStatus.className = "request-sync-status";
   }
 
@@ -3588,7 +3322,7 @@ function renderDiningRequests() {
     return;
   }
 
-  queue.innerHTML = requests.map(renderDiningRequestCard).join("");
+  queue.innerHTML = requests.map(request => renderDiningRequestCard(request)).join("");
 }
 
 async function fetchDiningRequests({ ids = [], limit = 1000 } = {}) {
@@ -3653,8 +3387,13 @@ async function fetchDiningRequestIndex() {
 
 function mergeDiningRequestRows(rows, { replaceIds = [] } = {}) {
   const requestsById = new Map(state.diningRequests.map((request) => [Number(request.id), request]));
-  replaceIds.map(Number).filter(Number.isFinite).forEach((id) => requestsById.delete(id));
-  rows.forEach((request) => requestsById.set(Number(request.id), request));
+  const received = new Set(rows.map(row => row.id));
+  replaceIds.forEach(id => { if (!received.has(id)) requestsById.delete(id); });
+  rows.forEach(request => {
+    const previous = requestsById.get(request.id);
+    if (Date.parse(previous?.updated_at) > Date.parse(request.updated_at)) return;
+    requestsById.set(request.id, request);
+  });
   state.diningRequests = [...requestsById.values()]
     .sort((left, right) => new Date(right.created_at || 0) - new Date(left.created_at || 0))
     .slice(0, 1000);
@@ -3775,6 +3514,9 @@ async function refreshDiningRequests({ manual = false } = {}) {
       state.partyLoadError = true;
     }
 
+    if (state.tableOrderHistoryPartyId && !state.tableSessionEnding) {
+      loadTableOrderBalance(state.tableOrderHistoryPartyId);
+    }
     renderDiningRequests();
     if (state.tableOrderHistoryDetailMode && state.tableOrderHistoryPartyId) {
       loadDiningPartyAudit(state.tableOrderHistoryPartyId, { force: true })
@@ -3855,6 +3597,9 @@ async function flushDiningRealtimeRefresh() {
     refreshes.push(refreshDiningLayoutZones(layoutZones));
   }
   if (needsPartyRefresh) refreshes.push(refreshDiningPartySnapshot());
+  if (state.tableOrderHistoryPartyId && (needsRequestReconcile || [...requestChanges.values()].includes("INSERT"))) {
+    refreshes.push(loadTableOrderBalance(state.tableOrderHistoryPartyId));
+  }
 
   try {
     const results = await Promise.allSettled(refreshes);
@@ -3992,7 +3737,7 @@ function stopDiningRealtime() {
   state.diningRealtimeStatus = "DISCONNECTED";
 }
 
-async function updateDiningRequestStatus(requestId, nextStatus) {
+async function updateDiningRequestStatus(requestId, nextStatus, itemId, expectedServed) {
   const numericId = Number(requestId);
   if (
     !Number.isFinite(numericId)
@@ -4005,13 +3750,18 @@ async function updateDiningRequestStatus(requestId, nextStatus) {
   let didUpdate = false;
 
   try {
-    await callQueenDiningRpc("update_dining_request_status", {
-      p_branch: branchLabel.toLowerCase(),
-      p_request_id: numericId,
-      p_status: nextStatus
-    });
-    const request = state.diningRequests.find((item) => item.id === numericId);
-    if (request) request.status = nextStatus;
+    const target = { p_branch: branchLabel.toLowerCase(), p_request_id: numericId };
+    if (itemId) {
+      const row = await callQueenDiningRpc("serve_dining_order_item", {
+        ...target,
+        p_order_item_id: Number(itemId),
+        p_expected_served: Number(expectedServed)
+      });
+      mergeDiningRequestRows([normalizeDiningRequest(row)]);
+    } else {
+      await callQueenDiningRpc("update_dining_request_status", { ...target, p_status: nextStatus });
+      await refreshDiningRequestIds(new Map([[numericId, "UPDATE"]]));
+    }
     state.tableOrderAudit = null;
     state.tableOrderAuditPartyId = null;
     didUpdate = true;
@@ -4020,7 +3770,14 @@ async function updateDiningRequestStatus(requestId, nextStatus) {
   } catch (error) {
     window.ehwaReportError?.("order-update", error);
     console.error("Dining request status update failed", error);
-    state.requestActionError = "Status was not updated. Please try again.";
+    state.requestActionError = /ORDER_PROGRESS_CHANGED/.test(error.message)
+      ? "Another device updated this order. Check the latest count."
+      : "Could not confirm the change. Check the order before retrying.";
+    try {
+      await refreshDiningRequestIds(new Map([[numericId, "UPDATE"]]));
+    } catch {
+      state.requestLoadError = true;
+    }
   } finally {
     state.requestUpdatingIds.delete(numericId);
     if (didUpdate) {
@@ -4028,7 +3785,7 @@ async function updateDiningRequestStatus(requestId, nextStatus) {
       window.setTimeout(() => {
         state.requestTransitionCooldownIds.delete(numericId);
         renderDiningRequests();
-      }, 1100);
+      }, itemId ? 450 : 900);
     }
     renderDiningRequests();
   }
@@ -5222,30 +4979,6 @@ tableMapGridElement.addEventListener("click", (event) => {
     }
     return;
   }
-  const historyButton = event.target.closest("[data-table-history]");
-  if (historyButton) {
-    openTableOrderHistoryModal(historyButton.dataset.tableHistory, { detailMode: true });
-    return;
-  }
-
-  const closePartyButton = event.target.closest("[data-close-party]");
-  if (closePartyButton) {
-    const partyId = Number(closePartyButton.dataset.closeParty);
-    openPartyCheckout(partyId);
-    return;
-  }
-
-  const endButton = event.target.closest("[data-end-qr-session]");
-  if (endButton) {
-    const qrNumber = Number(endButton.dataset.endQrSession);
-    const tableCode = endButton.dataset.tableCode || "-";
-    const shouldEnd = window.confirm(
-      `Confirm payment for Table ${tableCode} and end this session? QR ${String(qrNumber).padStart(2, "0")} will turn off and any open requests will close.`
-    );
-    if (shouldEnd) endQrSession(qrNumber);
-    return;
-  }
-
   const mapTableButton = event.target.closest("[data-map-table-code]");
   if (!mapTableButton) return;
   const tableCode = mapTableButton.dataset.mapTableCode || null;
@@ -5325,6 +5058,16 @@ document.getElementById("qrAssignmentModal").addEventListener("click", (event) =
 document.getElementById("closeTableOrderHistoryModal").addEventListener("click", closeTableOrderHistoryModal);
 document.getElementById("dismissTableOrderHistory").addEventListener("click", closeTableOrderHistoryModal);
 document.getElementById("endTableSessionFromHistory").addEventListener("click", endSelectedTableSession);
+document.getElementById("toggleTableCheckout").addEventListener("click", () => {
+  state.tableCheckoutOpen = !state.tableCheckoutOpen;
+  state.partyActionError = "";
+  if (state.tableCheckoutOpen && state.tableOrderHistoryPartyId) {
+    state.uncheckedPaymentItems.clear();
+    loadTableOrderBalance(state.tableOrderHistoryPartyId);
+  } else {
+    renderTableOrderHistoryModal();
+  }
+});
 document.getElementById("toggleTableOrderHistoryDetails").addEventListener("click", () => {
   state.tableOrderHistoryDetailMode = !state.tableOrderHistoryDetailMode;
   renderTableOrderHistoryModal();
@@ -5343,6 +5086,7 @@ document.getElementById("tableManualOrderPanel").addEventListener("input", (even
 document.getElementById("tableManualOrderPanel").addEventListener("click", (event) => {
   if (event.target.closest("[data-open-staff-order]")) {
     state.staffManualOrderOpen = true;
+    loadDiningStaffMenu();
     renderTableOrderHistoryModal();
     window.setTimeout(() => document.getElementById("staffManualMenuSearch")?.focus(), 0);
     return;
@@ -5379,6 +5123,13 @@ document.getElementById("tableManualOrderPanel").addEventListener("click", (even
   }
   if (event.target.closest("[data-submit-staff-order]")) submitDiningStaffOrder();
 });
+document.addEventListener("change", (event) => {
+  const input = event.target.closest("[data-payment-item]");
+  if (!input) return;
+  const id = Number(input.dataset.paymentItem);
+  if (input.checked) state.uncheckedPaymentItems.delete(id);
+  else state.uncheckedPaymentItems.add(id);
+});
 document.getElementById("tableOrderLedgerPanel").addEventListener("click", (event) => {
   const paymentButton = event.target.closest("[data-record-party-payment]");
   if (paymentButton) {
@@ -5396,16 +5147,9 @@ document.getElementById("tableOrderLedgerPanel").addEventListener("click", (even
   if (!adjustButton) return;
   const itemId = adjustButton.dataset.adjustOrderItem;
   const input = document.querySelector(`[data-adjust-quantity-input="${CSS.escape(itemId)}"]`);
+  if (!input?.reportValidity()) return;
   const reasonInput = document.querySelector(`[data-adjust-reason-input="${CSS.escape(itemId)}"]`);
   adjustDiningOrderItem(itemId, input?.value, reasonInput?.value);
-});
-document.getElementById("tableOrderGuestSplits").addEventListener("click", (event) => {
-  const paidButton = event.target.closest("[data-mark-guest-paid]");
-  if (!paidButton) return;
-  const guestCode = paidButton.dataset.markGuestPaid;
-  if (window.confirm(`Mark Guest ${guestCode} as PAID?`)) {
-    markDiningGuestPaid(guestCode);
-  }
 });
 document.getElementById("tableOrderHistoryModal").addEventListener("click", (event) => {
   if (event.target === event.currentTarget) closeTableOrderHistoryModal();
@@ -5415,11 +5159,16 @@ document.getElementById("refreshRequestsBtn").addEventListener("click", () => {
   refreshDiningRequests({ manual: true });
 });
 
-document.getElementById("requestQueue").addEventListener("click", (event) => {
-  const button = event.target.closest("[data-request-id][data-request-status]");
-  if (!button) return;
-  updateDiningRequestStatus(button.dataset.requestId, button.dataset.requestStatus);
-});
+function handleServiceAction(event) {
+  const button = event.target.closest("button[data-request-id]");
+  if (!button || button.disabled) return;
+  const { requestId, requestStatus, serveItem, served } = button.dataset;
+  if (requestStatus === "new" && !window.confirm(`Reopen order #${requestId} and reset its served items?`)) return;
+  if (serveItem || requestStatus) updateDiningRequestStatus(requestId, requestStatus, serveItem, served);
+}
+
+document.getElementById("requestQueue").addEventListener("click", handleServiceAction);
+document.getElementById("tableOrderHistoryList").addEventListener("click", handleServiceAction);
 
 document.getElementById("shiftStartGate").addEventListener("click", async (event) => {
   const gate = event.currentTarget;

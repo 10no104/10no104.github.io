@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261218-5" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261219-1" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261218-10" />
 </head>
 <body>
@@ -122,22 +122,10 @@
     </section>
 
     <section class="app-view placeholder-view" data-view="tables">
-      <section class="purpose-hero is-title-only">
-        <h2>Table Status</h2>
-      </section>
-
-      <section class="purpose-panel">
+      <section class="purpose-panel table-workspace">
         <div class="table-map-title-row">
-          <div>
-            <h3>Table Map</h3>
-            <p>Select one or more empty tables, then assign one shared QR as a combined session.</p>
-          </div>
-          <span class="table-map-mode-badge">Downtown</span>
-        </div>
-        <div class="table-map-legend" aria-label="Table state colors">
-          <span><i></i>Empty</span>
-          <span class="is-active"><i></i>QR active</span>
-          <span class="is-party"><i></i>Active dining session</span>
+          <h2>Tables</h2>
+          <span>Tap an empty table to assign a QR · Numbers show pending items and calls</span>
         </div>
         <div class="table-map-tabs" id="tableMapTabs" aria-label="Table map area">
           <button class="table-map-tab is-active" type="button" data-table-map-zone="overview" aria-pressed="true">
@@ -171,12 +159,9 @@
         </div>
       </section>
 
-      <section class="purpose-panel order-history-panel" aria-labelledby="orderHistoryTitle">
+      <details class="purpose-panel order-history-panel">
+        <summary id="orderHistoryTitle">Past orders</summary>
         <div class="order-history-head">
-          <div class="order-history-copy">
-            <h3 id="orderHistoryTitle">Past Orders</h3>
-            <p>Closed table sessions with every bill item combined.</p>
-          </div>
           <div class="order-history-filters">
             <label class="order-history-field" for="orderHistoryDate">
               Business date
@@ -194,15 +179,11 @@
           <span>Loading order history…</span>
         </div>
         <div class="order-history-list" id="orderHistoryList" aria-live="polite"></div>
-      </section>
+      </details>
     </section>
 
     <section class="app-view placeholder-view is-active" data-view="online">
-      <section class="purpose-hero is-title-only">
-        <h2>Live Orders</h2>
-      </section>
-
-      <section class="purpose-panel">
+      <section class="purpose-panel order-workspace">
         <div class="cashier-code-bar">
           <div class="cashier-code-copy">
             <strong>Cashier Guest Code</strong>
@@ -212,19 +193,17 @@
           <button id="guestCodeSearchBtn" type="button">Open bill</button>
         </div>
         <div class="request-toolbar">
-          <h3 id="requestQueueTitle">Live Queue</h3>
-          <div class="request-toolbar-actions">
-            <button class="request-refresh-btn request-qr-filter-btn" id="clearRequestQrFilter" type="button" hidden>Show all</button>
-            <button class="request-refresh-btn" id="refreshRequestsBtn" type="button">Refresh</button>
+          <h2 id="requestQueueTitle">Orders</h2>
+          <div class="request-filter-row" id="requestFilterRow" aria-label="Request filters">
+            <button class="request-filter-btn is-active" type="button" data-request-filter="active">All</button>
+            <button class="request-filter-btn" type="button" data-request-filter="orders">Orders</button>
+            <button class="request-filter-btn" type="button" data-request-filter="service">Calls</button>
+            <button class="request-filter-btn" type="button" data-request-filter="completed">Served</button>
           </div>
+          <button class="request-refresh-btn request-qr-filter-btn" id="clearRequestQrFilter" type="button" hidden>Show all</button>
+          <button class="request-refresh-btn" id="refreshRequestsBtn" type="button">Refresh</button>
         </div>
-        <div class="request-filter-row" id="requestFilterRow" aria-label="Request filters">
-          <button class="request-filter-btn is-active" type="button" data-request-filter="active">Board</button>
-          <button class="request-filter-btn" type="button" data-request-filter="orders">Orders</button>
-          <button class="request-filter-btn" type="button" data-request-filter="service">Calls</button>
-          <button class="request-filter-btn" type="button" data-request-filter="completed">Served</button>
-        </div>
-        <p class="request-sync-status" id="requestSyncStatus">Connecting to the request queue…</p>
+        <p class="request-sync-status" id="requestSyncStatus">Connecting…</p>
         <div class="request-queue" id="requestQueue" aria-live="polite">
           <div class="request-empty">Loading orders and service calls…</div>
         </div>
@@ -235,7 +214,6 @@
           <summary class="served-order-history-toggle">
             <span class="served-order-history-copy">
               <strong id="servedOrderHistoryTitle">Served Orders</strong>
-              <small>Compact review for orders already passed from the board.</small>
             </span>
             <span class="served-order-history-count" id="servedOrderHistorySummary">No served orders today</span>
             <span class="served-order-history-chevron" aria-hidden="true">⌄</span>
@@ -397,18 +375,16 @@
         </div>
         <button class="modal-close" id="closeTableOrderHistoryModal" type="button">×</button>
       </div>
-      <div class="table-order-guest-splits" id="tableOrderGuestSplits"></div>
       <div id="tableOrderPaymentSummary"></div>
       <div id="tableManualOrderPanel"></div>
-      <div id="tableOrderLedgerPanel"></div>
       <div id="tableOrderAuditPanel"></div>
-      <div class="table-order-history-list" id="tableOrderHistoryList">
-        <p class="table-option-empty">No orders yet.</p>
-      </div>
+      <div class="table-order-history-list" id="tableOrderHistoryList"></div>
+      <div id="tableOrderLedgerPanel"></div>
       <div class="table-modal-actions table-order-history-actions">
         <button class="pill-btn" id="dismissTableOrderHistory" type="button">Close</button>
-        <button class="pill-btn" id="toggleTableOrderHistoryDetails" type="button">View details</button>
-        <button class="pill-btn is-danger" id="endTableSessionFromHistory" type="button" hidden>Payment complete · End session</button>
+        <button class="pill-btn" id="toggleTableOrderHistoryDetails" type="button">Details</button>
+        <button class="pill-btn" id="toggleTableCheckout" type="button">Checkout</button>
+        <button class="pill-btn is-danger" id="endTableSessionFromHistory" type="button" hidden>Close table</button>
       </div>
     </div>
   </div>
@@ -459,6 +435,6 @@
   <script src="../js/reservation-api.js?v=20261218-6"></script>
   <script src="../js/reservation-ui.js?v=20261218-10"></script>
   <script src="../js/queen-reservations.js?v=20261218-10"></script>
-  <script src="../js/dining-queen.js?v=20261218-10"></script>
+  <script src="../js/dining-queen.js?v=20261219-1"></script>
 </body>
 </html>
