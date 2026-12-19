@@ -462,6 +462,7 @@
     }
 
     .canvas-scroller {
+      container-type: inline-size;
       overflow: auto;
       padding: 16px;
       background:
@@ -591,14 +592,65 @@
       text-align: right;
     }
 
-    .overview-map-item {
+    .map-item.overview-map-item {
+      min-width: 0;
+      min-height: 0;
+      border-width: 1px;
+      border-radius: 4px;
+      overflow: hidden;
       pointer-events: none;
       cursor: inherit;
     }
 
     .overview-map-item .table-label,
     .overview-map-item .obstacle-label {
-      font-size: clamp(0.4rem, 0.72vw, 0.64rem);
+      padding: 0;
+      font-size: clamp(6px, 1.35cqw, 12px);
+    }
+
+    @container (max-width: 740px) {
+      .overview-map-zone-heading span {
+        display: none;
+      }
+    }
+
+    @container (max-width: 560px) {
+      .map-canvas.is-overview-map {
+        aspect-ratio: 1;
+      }
+      .overview-map-zone .overview-map-zone-heading {
+        top: 3px;
+      }
+      .overview-map-zone-heading strong {
+        font-size: 9px;
+      }
+      .overview-map-zone[data-overview-zone="second"] .table-label {
+        font-size: min(1.55cqw, 8px);
+      }
+      .map-item.overview-map-item {
+        border: 0;
+        border-radius: 2px;
+      }
+      .overview-map-item .obstacle-label {
+        white-space: normal;
+      }
+      .is-overview-map .overview-map-passage {
+        font-size: 1.45cqw;
+      }
+      [data-item-id^="pos-"] .table-label {
+        font-size: clamp(10px, 3.2cqw, 14px);
+      }
+      .map-canvas [data-item-id^="pos-"].table-item {
+        border-radius: 8px;
+      }
+      [data-item-id^="pos-"] .seat-dots {
+        inset: -4px;
+        border-width: 2px;
+      }
+      [data-item-id^="pos-"] .obstacle-label {
+        white-space: normal;
+        font-size: 2.3cqw;
+      }
     }
 
     .overview-map-passage {
@@ -1047,6 +1099,9 @@
         display: block;
       }
     }
+    .map-canvas:has([data-item-id^="pos-"]) {
+      min-width: 0;
+    }
     .staff-auth-gate {
       position: fixed;
       inset: 0;
@@ -1110,7 +1165,7 @@
     <section class="intro">
       <div>
         <h1>Build the floor once. Run service from the map.</h1>
-        <p>Review the whole restaurant first, then open one area to place tables and fixed landmarks. Queen uses the same combined layout for live table service.</p>
+        <p>POS previews are only visible here. Reload a floor to see its saved map. Saving a floor updates the shared Downtown map in Queen.</p>
       </div>
       <div class="save-state" id="saveState">Loading map</div>
     </section>
@@ -1299,6 +1354,42 @@
       patio: "Patio"
     };
     const MAP_ZONE_ORDER = ["first", "second", "patio"];
+    // Downtown POS, zero-based [code, column, row] on a 7 × 8 grid.
+    const POS_CAPTURED_AT = Date.parse("2026-12-18T20:09:00-05:00");
+    const POS_TABLES = {
+      first: [
+        ["A2", 0, 0], ["A1", 1, 0],
+        ["A3", 0, 1], ["A0", 1, 1], ["C1", 4, 1], ["C2", 5, 1],
+        ["A4", 0, 2], ["A5", 0, 3], ["A6", 0, 4], ["A7", 0, 5],
+        ["A8", 0, 6], ["A9", 2, 6], ["A10", 2, 7]
+      ],
+      second: [
+        ["2B1", 4, 0], ["2B2", 5, 0],
+        ["2A1", 1, 1], ["2B3", 4, 1], ["2B4", 5, 1],
+        ["2A2", 1, 2], ["2B5", 4, 2],
+        ["2A3", 1, 3], ["2B6", 4, 3],
+        ["2A4", 1, 4], ["2A5", 1, 5],
+        ["2A6", 1, 6], ["2C1", 2, 6], ["2C2", 2, 7]
+      ]
+    };
+
+    function posPreview(zone) {
+      const cell = (column, row) => ({ x: 2 + column * 14, y: 2 + row * 12.25, w: 12, h: 10 });
+      const items = POS_TABLES[zone].map(([tableCode, column, row]) => normalizeItem({
+        id: `pos-${tableCode}`, tableCode, seats: tableCode === "A9" ? 2 : 4,
+        ...cell(column, row)
+      }));
+      if (zone === "first") {
+        for (let row = 0; row < 3; row++) {
+          items.push(normalizeItem({
+            id: `pos-takeout-${row + 1}`, type: "obstacle", obstacleKind: "service",
+            label: "TAKE OUT", ...cell(6, row)
+          }));
+        }
+      }
+      return { ...defaultLayout(zone), width: 1050, height: 1000, items, posPreview: true };
+    }
+
     const MAP_ZONE_BOUNDS = {
       first: { x: 2.2, y: 3.5, w: 59.5, h: 93 },
       second: { x: 70.2, y: 3.5, w: 27.6, h: 42 },
@@ -1759,7 +1850,7 @@
             ...MAP_ZONE_BOUNDS[zone]
           });
         const selected = frame.id === state.selectedId;
-        const hasSavedMap = Boolean(layout.revision || layout.items.length);
+        const hasSavedMap = Boolean(layout.revision);
         if (hasSavedMap) savedAreaCount += 1;
         const zoneTableCount = layout.items.filter((item) => item.type === "table").length;
         const zoneObstacleCount = layout.items.length - zoneTableCount;
@@ -1809,14 +1900,14 @@
           >
             <span class="overview-map-zone-heading">
               <strong>${escapeHtml(FLOOR_LABELS[zone])}</strong>
-              <span>${hasSavedMap ? `revision ${layout.revision} · ${zoneTableCount} tables` : "not saved yet"}</span>
+              <span>${layout.posPreview ? "POS preview" : hasSavedMap ? `revision ${layout.revision}` : "not saved yet"} · ${zoneTableCount} tables</span>
             </span>
             ${itemMarkup}
             ${state.mode === "edit" && selected ? '<span class="resize-handle" data-resize aria-hidden="true"></span>' : ""}
           </button>
         `;
       }).join("");
-      canvas.style.aspectRatio = "16 / 9";
+      canvas.style.removeProperty("aspect-ratio");
       canvas.classList.add("is-overview-map");
       canvas.classList.toggle("is-viewing", state.mode === "view");
       canvas.innerHTML = `
@@ -2066,6 +2157,8 @@
     async function saveCurrentLayout() {
       if (state.saving || !state.databaseAvailable) return;
       const layout = currentLayout();
+      const zone = layout.zone;
+      if (layout.posPreview && !window.confirm(`Replace the shared Downtown ${FLOOR_LABELS[zone]} map in Queen with this POS layout?`)) return;
       state.saving = true;
       setSaveState(`Saving ${FLOOR_LABELS[state.zone]}…`);
       updateButtons();
@@ -2076,7 +2169,7 @@
           headers: await getStaffHeaders({ json: true }),
           body: JSON.stringify({
             p_branch: ADMIN_SHEET_CONFIG.branchLabel.toLowerCase(),
-            p_zone: state.zone,
+            p_zone: zone,
             p_canvas_width: Math.round(layout.width),
             p_canvas_height: Math.round(layout.height),
             p_items: layout.items
@@ -2089,8 +2182,8 @@
         const normalized = normalizeLayout(Array.isArray(saved) ? saved[0] : saved);
         normalized.undo = layout.undo;
         normalized.redo = [];
-        state.layouts.set(state.zone, normalized);
-        setSaveState(`${FLOOR_LABELS[state.zone]} saved · revision ${normalized.revision}`, "is-saved");
+        state.layouts.set(zone, normalized);
+        if (state.zone === zone) setSaveState(`${FLOOR_LABELS[zone]} saved · revision ${normalized.revision}`, "is-saved");
       } catch (error) {
         console.error(error);
         setSaveState("Map was not saved. Check Supabase setup.", "is-error");
@@ -2129,7 +2222,7 @@
           ? `${FLOOR_LABELS[zone]} has unsaved changes`
           : layout.revision
             ? `${FLOOR_LABELS[zone]} loaded · revision ${layout.revision}`
-            : "No saved map yet",
+            : layout.posPreview ? `${FLOOR_LABELS[zone]} · POS preview` : "No saved map yet",
         layout.dirty ? "is-dirty" : ""
       );
       renderAll();
@@ -2285,6 +2378,14 @@
         state.loadError = "Run tools/sql/dining-table-layout-schema.sql in Supabase before saving.";
       }
 
+      // Preview the photos over older maps only on initial load. Reload always
+      // reads the shared layout, and later staff saves take precedence.
+      for (const zone of Object.keys(POS_TABLES)) {
+        const saved = state.layouts.get(zone);
+        if (!saved || Date.parse(saved.updatedAt) < POS_CAPTURED_AT) {
+          state.layouts.set(zone, posPreview(zone));
+        }
+      }
       ["overview", "first", "second", "patio"].forEach((zone) => {
         if (!state.layouts.has(zone)) state.layouts.set(zone, defaultLayout(zone));
       });
