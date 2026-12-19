@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261219-1" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261219-2" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261218-10" />
 </head>
 <body>
@@ -194,16 +194,9 @@
         </div>
         <div class="request-toolbar">
           <h2 id="requestQueueTitle">Orders</h2>
-          <div class="request-filter-row" id="requestFilterRow" aria-label="Request filters">
-            <button class="request-filter-btn is-active" type="button" data-request-filter="active">All</button>
-            <button class="request-filter-btn" type="button" data-request-filter="orders">Orders</button>
-            <button class="request-filter-btn" type="button" data-request-filter="service">Calls</button>
-            <button class="request-filter-btn" type="button" data-request-filter="completed">Served</button>
-          </div>
-          <button class="request-refresh-btn request-qr-filter-btn" id="clearRequestQrFilter" type="button" hidden>Show all</button>
+          <p class="request-sync-status" id="requestSyncStatus">Connecting…</p>
           <button class="request-refresh-btn" id="refreshRequestsBtn" type="button">Refresh</button>
         </div>
-        <p class="request-sync-status" id="requestSyncStatus">Connecting…</p>
         <div class="request-queue" id="requestQueue" aria-live="polite">
           <div class="request-empty">Loading orders and service calls…</div>
         </div>
@@ -370,22 +363,20 @@
     <div class="table-modal" role="dialog" aria-modal="true" aria-labelledby="tableOrderHistoryTitle">
       <div class="table-modal-top">
         <div>
-          <h3 id="tableOrderHistoryTitle">Table Order History</h3>
-          <p id="tableOrderHistoryMeta">Loading table session…</p>
+          <h3 id="tableOrderHistoryTitle">Table</h3>
+          <p id="tableOrderHistoryMeta"></p>
         </div>
-        <button class="modal-close" id="closeTableOrderHistoryModal" type="button">×</button>
-      </div>
-      <div id="tableOrderPaymentSummary"></div>
-      <div id="tableManualOrderPanel"></div>
-      <div id="tableOrderAuditPanel"></div>
-      <div class="table-order-history-list" id="tableOrderHistoryList"></div>
-      <div id="tableOrderLedgerPanel"></div>
-      <div class="table-modal-actions table-order-history-actions">
-        <button class="pill-btn" id="dismissTableOrderHistory" type="button">Close</button>
+        <button class="pill-btn" id="openStaffOrder" data-open-staff-order type="button">+ Add order</button>
         <button class="pill-btn" id="toggleTableOrderHistoryDetails" type="button">Details</button>
-        <button class="pill-btn" id="toggleTableCheckout" type="button">Checkout</button>
-        <button class="pill-btn is-danger" id="endTableSessionFromHistory" type="button" hidden>Close table</button>
+        <button class="modal-close" id="closeTableOrderHistoryModal" type="button" aria-label="Dismiss table">×</button>
       </div>
+      <div class="table-bill-layout" id="tableBillLayout">
+        <div class="table-order-history-list" id="tableOrderHistoryList"></div>
+        <aside id="tableOrderPaymentSummary" aria-label="Bill"></aside>
+      </div>
+      <div id="tableManualOrderPanel"></div>
+      <div id="tableOrderLedgerPanel"></div>
+      <div id="tableOrderAuditPanel"></div>
     </div>
   </div>
 
@@ -435,6 +426,7 @@
   <script src="../js/reservation-api.js?v=20261218-6"></script>
   <script src="../js/reservation-ui.js?v=20261218-10"></script>
   <script src="../js/queen-reservations.js?v=20261218-10"></script>
-  <script src="../js/dining-queen.js?v=20261219-1"></script>
+  <script src="../js/dining-bill.js?v=20261219-2"></script>
+  <script src="../js/dining-queen.js?v=20261219-2"></script>
 </body>
 </html>
