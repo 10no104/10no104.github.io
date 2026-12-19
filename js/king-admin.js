@@ -62,7 +62,7 @@
   const state = {
     activeTab: "reservations",
     reservations: [],
-    reservationDate: formatInputDate(new Date()),
+    reservationDate: ReservationUI.businessDate(),
     reservationBranch: "all",
     reservationTrash: false,
     trashLimit: TRASH_PAGE_SIZE,
@@ -551,13 +551,7 @@
   }
 
   function getReservationDays() {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return Array.from({ length: 10 }, (_unused, index) => {
-      const date = new Date(today);
-      date.setDate(today.getDate() + index);
-      return formatInputDate(date);
-    });
+    return ReservationUI.serviceDays(10);
   }
 
   function renderReservationDayChips() {
@@ -590,7 +584,7 @@
       if (item.reviewReason) return false;
       if (state.reservationBranch !== "all" && item.branchKey !== state.reservationBranch) return false;
       if (state.reservationTrash) return item.status === "removed";
-      return item.status !== "removed" && (state.reservationDate === "all" || item.date === state.reservationDate);
+      return item.status !== "removed" && (state.reservationDate === "all" || ReservationUI.serviceDate(item) === state.reservationDate);
     });
     return state.reservationTrash ? items.reverse() : items;
   }
@@ -687,9 +681,7 @@
       state.reservationAlerts.unshift(...state.reservationAlerts.splice(index, 1));
       renderReservationAlert(true);
     } else if (button.hasAttribute("data-reply")) {
-      if (requireReservationAdmin()) {
-        ReservationUI.chooseContactStatus(item, action => saveReservationStatus(item, action, button));
-      }
+      void ReservationUI.toggleContactStatus(item, action => saveReservationStatus(item, action, button));
     } else if (button.dataset.reservationAction === "edit" && requireReservationAdmin()) {
       openReservationEditor(item, (edits) => saveReservationStatus(item, "edit", refs.reservationEditSave, edits));
     } else if (["restore", "release"].includes(button.dataset.reservationAction)) {
@@ -730,7 +722,8 @@
       refs.reservationEditor.close();
       state.reservationBranch = branchKey;
       state.reservationTrash = false;
-      state.reservationDate = getReservationDays().includes(details.date) ? details.date : "all";
+      const service = ReservationUI.serviceDate(details);
+      state.reservationDate = getReservationDays().includes(service) ? service : "all";
       renderReservations();
       showReservationNotice("전화 예약을 추가했습니다.");
     } catch (error) {
@@ -760,8 +753,9 @@
       if (operation === "remove") refs.reservationRemoveDialog.close();
       if (edits) {
         refs.reservationEditor.close();
-        if (applied && !state.reservationTrash && state.reservationDate === item.date && edits.date !== item.date) {
-          state.reservationDate = getReservationDays().includes(edits.date) ? edits.date : "all";
+        if (applied && !state.reservationTrash && state.reservationDate === ReservationUI.serviceDate(item)) {
+          const service = ReservationUI.serviceDate(edits);
+          state.reservationDate = getReservationDays().includes(service) ? service : "all";
         }
       }
       syncReservations([...state.reservations.filter((row) => row.branchKey !== item.branchKey), ...rows]);
@@ -4404,6 +4398,11 @@
     refs.kingAdminLoginForm.addEventListener("submit", (event) => void signInKingAdmin(event));
     refs.kingAccessLogoutBtn.addEventListener("click", () => void signOutKingAccess());
 
+    ReservationUI.onServiceDayChange((today, previous) => {
+      if (state.reservationDate === previous) state.reservationDate = today;
+      if (hasAdminAccess() || hasActiveRefSession()) renderReservations();
+      else renderReservationDayChips();
+    });
     refs.reservationDayChips.addEventListener("click", (event) => {
       const button = event.target.closest("[data-reservation-date]");
       if (!button) return;

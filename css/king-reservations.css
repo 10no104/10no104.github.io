@@ -350,11 +350,6 @@ a[data-sms].sms-ready::after { content: "대화 열기"; }
   border-color: #e0c9a0;
 }
 
-.reservation-contact button.reservation-reply:not([aria-busy])::after {
-  content: "▾";
-  font-size: 0.75rem;
-}
-
 .reservation-contact .reservation-reply[data-contact="replied"] {
   background: #e2f5e9;
   border-color: #91c5a4;

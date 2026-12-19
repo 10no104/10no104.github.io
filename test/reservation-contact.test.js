@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 
-function setup() {
+function setup(instant) {
   const elements = {};
   const element = () => ({
     elements: {}, addEventListener() {}, querySelector: element
@@ -13,9 +13,14 @@ function setup() {
     body: { insertAdjacentHTML() {} }, addEventListener() {},
     getElementById: id => elements[id] ??= element()
   };
-  const context = vm.createContext({ document, window });
+  class Clock extends Date {
+    constructor(...args) {
+      super(...(args.length || !instant ? args : [instant]));
+    }
+  }
+  const context = vm.createContext({ document, window, Date: Clock });
   vm.runInContext(fs.readFileSync(require.resolve("../js/reservation-ui"), "utf8"), context);
-  return { window, document, ...window.ReservationUI };
+  return { window, document, setTime(value) { instant = value; }, ...window.ReservationUI };
 }
 
 const guest = {
@@ -35,13 +40,13 @@ test("message history stays distinct from reservation acknowledgement and phone 
   assert.doesNotMatch(render({ ...guest, status: "removed" }), /data-reply/);
 });
 
-test("Toronto service day changes at 06:00 including DST and after-midnight reservations", () => {
+test("Toronto service day changes at 03:00 including DST and after-midnight reservations", () => {
   const { businessDate, renderReservationCard: render } = setup();
-  assert.equal(businessDate(new Date("2026-03-08T09:59:59Z")), "2026-03-07");
-  assert.equal(businessDate(new Date("2026-03-08T10:00:00Z")), "2026-03-08");
-  assert.equal(businessDate(new Date("2026-11-01T10:59:59Z")), "2026-10-31");
-  assert.equal(businessDate(new Date("2026-11-01T11:00:00Z")), "2026-11-01");
-  for (const time of ["12:00 AM", "12:30 AM", "1:00 AM"]) {
+  assert.equal(businessDate(new Date("2026-03-08T06:59:59Z")), "2026-03-07");
+  assert.equal(businessDate(new Date("2026-03-08T07:00:00Z")), "2026-03-08");
+  assert.equal(businessDate(new Date("2026-11-01T07:59:59Z")), "2026-10-31");
+  assert.equal(businessDate(new Date("2026-11-01T08:00:00Z")), "2026-11-01");
+  for (const time of ["12:00 AM", "12:30 AM", "1:00 AM", "2:59 AM"]) {
     const html = render({ ...guest, time, date: "2020-01-01", messageSent: true });
     assert.match(html, /data-service="2019-12-31"/);
     assert.match(html, /data-overdue/);
@@ -51,11 +56,44 @@ test("Toronto service day changes at 06:00 including DST and after-midnight rese
   assert.doesNotMatch(render({ ...guest, date: "2020-01-01", replied: true }), /답장 없음/);
 });
 
-test("an open card updates on rollover without a new dashboard revision", () => {
-  const { window, document } = setup();
-  const button = { dataset: { service: "2020-01-01", contact: "waiting" }, setAttribute(key) { this[key] = true; } };
+test("the 17:00 reply deadline is independent of the 03:00 filter rollover and QR cutoff", () => {
+  const { window, document, renderReservationCard, setTime, onServiceDayChange, calendarDate } = setup("2026-12-18T11:00:00Z");
+  const late = { ...guest, date: "2026-12-19", time: "12:30 AM", messageSent: true };
+  assert.equal(calendarDate("2026-12-18", late.time), late.date);
+  assert.match(renderReservationCard(late), /답장 대기/);
+  const button = { dataset: { service: "2026-12-18", contact: "waiting" }, setAttribute(key) { this[key] = true; } };
   document.querySelectorAll = () => [button];
+  const rollovers = [];
+  onServiceDayChange((today, previous) => rollovers.push([today, previous]));
+  setTime("2026-12-18T21:59:59Z");
+  window.tick();
+  assert.equal(button["data-overdue"], undefined);
+  setTime("2026-12-18T22:00:00Z");
   window.tick();
   assert.equal(button["data-overdue"], true);
-  assert.match(button.innerHTML, /답장 없음/);
+  assert.match(button.innerHTML, /답장 없음.*발송 완료/);
+  assert.match(renderReservationCard(late), /답장 없음/);
+  setTime("2026-12-19T07:59:59Z");
+  window.tick();
+  assert.match(renderReservationCard(late), /답장 없음/);
+  assert.deepEqual(rollovers, []);
+  setTime("2026-12-19T08:00:00Z");
+  window.tick();
+  assert.deepEqual(rollovers, [["2026-12-19", "2026-12-18"]]);
+  assert.match(renderReservationCard({ ...late, time: "8:00 PM" }), /답장 대기/);
+});
+
+test("each tap advances one step, including overdue bookings, without a picker", () => {
+  const { toggleContactStatus, renderReservationCard } = setup("2026-06-15T21:00:00Z");
+  const item = { ...guest, date: "2026-06-15", messageSent: false };
+  const actions = [];
+  const tap = row => toggleContactStatus(row, action => actions.push(action));
+  assert.match(renderReservationCard(item), /답장 없음.*문자 미발송/);
+  assert.doesNotMatch(renderReservationCard(item), /aria-haspopup="dialog"/);
+  tap(item);
+  tap({ ...item, messageSent: true });
+  tap({ ...item, messageSent: true, replied: true });
+  tap({ ...item, phoneBooking: true });
+  tap({ ...item, status: "removed" });
+  assert.deepEqual(actions, ["message_sent", "message_replied", "message_unsent"]);
 });

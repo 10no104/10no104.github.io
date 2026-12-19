@@ -4068,31 +4068,8 @@ function parseTimeForSort(value = "") {
   return hour * 60 + minute;
 }
 
-function isNextDayReservationTime(value = "") {
-  return ["12:00 AM", "12:30 AM", "1:00 AM"].includes(String(value).trim().toUpperCase());
-}
-
-function getEffectiveReservationDate(value = "", timeValue = "") {
-  const normalizedDate = String(value || "").trim();
-  if (!normalizedDate) return "";
-  if (!isNextDayReservationTime(timeValue)) return normalizedDate;
-  const baseDate = new Date(`${normalizedDate}T00:00:00`);
-  if (Number.isNaN(baseDate.getTime())) return normalizedDate;
-  baseDate.setDate(baseDate.getDate() + 1);
-  return formatInputDate(baseDate);
-}
-
-function getReservationEditorDateValue(item) {
-  return getReservationServiceDateValue(item) || formatInputDate(new Date());
-}
-
 function getReservationServiceDateValue(item) {
-  const date = toSafeDate(item?.date);
-  if (!date) return "";
-  if (!isNextDayReservationTime(item?.time)) return formatInputDate(date);
-  const serviceDate = new Date(date);
-  serviceDate.setDate(serviceDate.getDate() - 1);
-  return formatInputDate(serviceDate);
+  return ReservationUI.serviceDate(item);
 }
 
 function getReservationIdentity(item) {
@@ -4266,15 +4243,7 @@ function formatDateLabel(value = "") {
 }
 
 function getFilterDates() {
-  const dates = [];
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  for (let i = 0; i < 7; i += 1) {
-    const optionDate = new Date(start);
-    optionDate.setDate(start.getDate() + i);
-    dates.push(formatInputDate(optionDate));
-  }
-  return dates;
+  return ReservationUI.serviceDays(7);
 }
 
 function filterReservations() {
@@ -4419,22 +4388,13 @@ function setupReservationForm(container, prefix) {
   const phoneInput = document.getElementById(`${prefix}Phone`);
   const notesInput = document.getElementById(`${prefix}Notes`);
 
-  const dateOptions = [];
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  for (let i = 0; i < 10; i += 1) {
-    const optionDate = new Date(start);
-    optionDate.setDate(start.getDate() + i);
-    dateOptions.push(formatInputDate(optionDate));
-  }
-
   function renderSummary() {
     return;
   }
 
   function renderDateGrid() {
     dateGrid.innerHTML = "";
-    const visibleDates = dateOptions.slice(0, 5);
+    const visibleDates = ReservationUI.serviceDays(5);
 
     visibleDates.forEach((value) => {
       const date = new Date(value + "T00:00:00");
@@ -4462,7 +4422,7 @@ function setupReservationForm(container, prefix) {
     if (selectedIsCustom) moreButton.classList.add("is-active");
     moreButton.addEventListener("click", () => {
       state.activeForm = prefix;
-      state.calendarCursor = new Date((dateInput.value || dateOptions[0]) + "T00:00:00");
+      state.calendarCursor = new Date((dateInput.value || ReservationUI.businessDate()) + "T00:00:00");
       openSheet("date");
     });
     dateGrid.appendChild(moreButton);
@@ -4520,7 +4480,7 @@ function setupReservationForm(container, prefix) {
   nameInput.addEventListener("input", renderSummary);
   notesInput.addEventListener("input", renderSummary);
 
-  dateInput.value = dateOptions[0];
+  dateInput.value = ReservationUI.businessDate();
   renderDateGrid();
   renderSummary();
 
@@ -4608,7 +4568,7 @@ function openSheet(type) {
 
   if (type === "date") {
     sheetTitle.textContent = "Choose date";
-    state.calendarCursor = new Date((refs.dateInput.value || formatInputDate(new Date())) + "T00:00:00");
+    state.calendarCursor = new Date((refs.dateInput.value || ReservationUI.businessDate()) + "T00:00:00");
     state.calendarCursor = new Date(state.calendarCursor.getFullYear(), state.calendarCursor.getMonth(), 1);
     calendarShell.hidden = false;
     renderCalendar();
@@ -4668,8 +4628,7 @@ function renderCalendar() {
   const monthStart = new Date(state.calendarCursor.getFullYear(), state.calendarCursor.getMonth(), 1);
   const monthEnd = new Date(state.calendarCursor.getFullYear(), state.calendarCursor.getMonth() + 1, 0);
   const firstWeekday = monthStart.getDay();
-  const todayFloor = new Date();
-  todayFloor.setHours(0, 0, 0, 0);
+  const todayFloor = toSafeDate(ReservationUI.businessDate());
 
   for (let i = 0; i < firstWeekday; i += 1) {
     const empty = document.createElement("div");
@@ -4966,11 +4925,11 @@ function bindFormSubmission(form, extraFields = {}) {
       ...serializeReservationForm(form),
       ...extraFields
     };
-    payload.date = getEffectiveReservationDate(payload.date, payload.time);
+    payload.date = ReservationUI.calendarDate(payload.date, payload.time);
     const feedbackPayload = { ...payload };
     if (!await queenReservations.commit("create", null, payload)) return;
     form.reset();
-    quickFormFields.dateInput.value = formatInputDate(new Date());
+    quickFormFields.dateInput.value = ReservationUI.businessDate();
     quickFormFields.timeInput.value = "6:00 PM";
     quickFormFields.timeDisplay.textContent = "6:00 PM";
     quickFormFields.peopleInput.value = "4 guests";
@@ -5108,7 +5067,16 @@ document.getElementById("todayHeading").textContent = new Intl.DateTimeFormat("e
   year: "numeric"
 }).format(new Date());
 
-const todayInput = formatInputDate(new Date());
+ReservationUI.onServiceDayChange((today, previous) => {
+  if (state.selectedDate === previous) state.selectedDate = today;
+  if (quickFormFields.dateInput.value === previous && quickAddPanel.classList.contains("is-collapsed")) {
+    quickFormFields.dateInput.value = today;
+  }
+  quickFormFields.renderDateGrid();
+  if (staffAppStarted) renderReservations();
+});
+
+const todayInput = ReservationUI.businessDate();
 state.selectedDate = todayInput;
 quickFormFields.dateInput.value = todayInput;
 quickFormFields.renderDateGrid();

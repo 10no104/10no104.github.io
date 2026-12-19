@@ -176,8 +176,7 @@ function bindQueenReservations({ state, branch, staffToken, renewToken, onDenied
     if (!item) return;
     if (button.hasAttribute("data-pending")) return pending();
     if (button.hasAttribute("data-reply")) {
-      if (requireAccess()) ReservationUI.chooseContactStatus(item, action => save(item, action, button));
-      return;
+      return ReservationUI.toggleContactStatus(item, action => save(item, action, button));
     }
     switch (button.dataset.reservationAction) {
       case "edit":

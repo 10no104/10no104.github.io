@@ -163,11 +163,21 @@ window.ReservationUI = (() => {
     hour: "2-digit", hourCycle: "h23"
   });
 
-  function businessDate(now = new Date()) {
+  // Before 03:00 the previous evening is still in service. At closing the
+  // filters advance to tonight, but replies aren't overdue until 17:00.
+  function torontoDateSince(hour, now) {
     const parts = Object.fromEntries(toronto.formatToParts(now).map(p => [p.type, Number(p.value)]));
-    // Queen's business day starts at 06:00 Toronto wall time, including DST transitions.
-    return new Date(Date.UTC(parts.year, parts.month - 1, parts.day - (parts.hour < 6 ? 1 : 0)))
+    return new Date(Date.UTC(parts.year, parts.month - 1, parts.day - (parts.hour < hour ? 1 : 0)))
       .toISOString().slice(0, 10);
+  }
+
+  const businessDate = (now = new Date()) => torontoDateSince(3, now);
+  const openedThrough = (now = new Date()) => torontoDateSince(17, now);
+  const serviceDate = item => shiftReservationDate(item.date, item.time, -1);
+
+  function serviceDays(count) {
+    const first = toSafeDate(businessDate());
+    return Array.from({ length: count }, (_, i) => formatInputDate(addDays(first, i)));
   }
 
   const contactLabels = {
@@ -184,8 +194,20 @@ window.ReservationUI = (() => {
 
   function contactLabel(status, overdue) {
     if (!overdue) return contactLabels[status];
-    const detail = status === "waiting" ? "" : `<small>${contactLabels[status]}</small>`;
-    return `<span>${contactLabels.overdue}${detail}</span>`;
+    const detail = status === "waiting" ? "발송 완료" : contactLabels[status];
+    return `<span>${contactLabels.overdue}<small>${detail}</small></span>`;
+  }
+
+  const contactSteps = {
+    unknown: { action: "message_sent", title: "문자 발송 완료로 변경" },
+    unsent: { action: "message_sent", title: "문자 발송 완료로 변경" },
+    waiting: { action: "message_replied", title: "답장 받음으로 변경" },
+    replied: { action: "message_unsent", title: "문자 미발송으로 되돌리기" }
+  };
+
+  function toggleContactStatus(item, save) {
+    const next = contactSteps[contactStatus(item)];
+    if (next && item.status !== "removed") return save(next.action);
   }
 
   function renderContactStatus(item) {
@@ -194,41 +216,33 @@ window.ReservationUI = (() => {
     if (status === "phone") {
       return '<span class="pill-btn reservation-reply" data-contact="phone">전화 예약</span>';
     }
-    const service = shiftReservationDate(item.date, item.time, -1);
-    const overdue = status !== "replied" && service && service <= businessDate();
+    const service = serviceDate(item);
+    const overdue = status !== "replied" && service && service <= openedThrough();
     return `<button class="pill-btn reservation-reply" type="button" data-reply="${escapeHtml(item.key)}"
-      data-contact="${status}" data-service="${service}" aria-haspopup="dialog" ${overdue ? "data-overdue" : ""}
-      title="확인 문자 발송 및 답장 상태 변경">${contactLabel(status, overdue)}</button>`;
+      data-contact="${status}" data-service="${service}" ${overdue ? "data-overdue" : ""}
+      title="${contactSteps[status].title}">${contactLabel(status, overdue)}</button>`;
   }
 
   // A quiet dashboard reuses the same rows. Update the badge without replacing
   // the card or interrupting an SMS long press, even if the DB revision is unchanged.
+  let displayedDay = businessDate();
+  const dayListeners = new Set();
   function refreshContactDay() {
     const today = businessDate();
+    if (today !== displayedDay) {
+      const previous = displayedDay;
+      displayedDay = today;
+      dayListeners.forEach(listener => listener(today, previous));
+    }
+    const opened = openedThrough();
     for (const button of document.querySelectorAll('[data-reply]:not([data-overdue], [data-contact="replied"])')) {
-      if (!button.dataset.service || button.dataset.service > today) continue;
+      if (!button.dataset.service || button.dataset.service > opened) continue;
       button.setAttribute("data-overdue", "");
       button.innerHTML = contactLabel(button.dataset.contact, true);
     }
   }
   window.setInterval(refreshContactDay, 60000);
   document.addEventListener("visibilitychange", refreshContactDay);
-
-  function chooseContactStatus(item, save) {
-    if (item.phoneBooking || item.status === "removed") return;
-    const status = contactStatus(item);
-    showPicker(`${item.name || "손님"} · 확인 문자`);
-    for (const [action, label, selected] of [
-      ["message_unsent", "문자 미발송", status === "unsent"],
-      ["message_sent", "발송 완료 · 답장 대기", status === "waiting"],
-      ["message_replied", "답장 받음", status === "replied"]
-    ]) {
-      choices.appendChild(option(label, () => {
-        picker.close();
-        if (!selected) save(action);
-      }, selected));
-    }
-  }
 
   function renderReservationContact(item, text) {
     const digits = item.phone.replace(/\D/g, "");
@@ -326,7 +340,7 @@ window.ReservationUI = (() => {
   function shiftReservationDate(value, time = "", direction) {
     const date = toSafeDate(value);
     if (!date) return "";
-    const offset = NEXT_DAY_TIMES.includes(String(time).trim().toUpperCase()) ? direction : 0;
+    const offset = /^(?:12|0?[12]):[0-5]\d\s*AM$/i.test(String(time).trim()) ? direction : 0;
     return formatInputDate(addDays(date, offset));
   }
 
@@ -557,7 +571,7 @@ window.ReservationUI = (() => {
     guest.textContent = item.name || "손님";
     time.textContent = time.value = item.time || RESERVATION_TIMES[0];
     setGuests(parseGuestCount(item.people) || 4);
-    selectDate(shiftReservationDate(item.date, item.time, -1) || businessDate());
+    selectDate(serviceDate(item) || businessDate());
     form.elements.notes.value = item.notes || "";
     error.textContent = "";
     editor.showModal();
@@ -603,6 +617,8 @@ window.ReservationUI = (() => {
   return {
     escapeHtml, formatInputDate, addDays, toSafeDate, formatDateLabel, parseGuestCount,
     messageLink, changeSummary, alertTitle, needsReservationConfirmation, renderReservationCard,
-    writeReservation, openReservationEditor, renderReviewQueue, chooseContactStatus, businessDate
+    writeReservation, openReservationEditor, renderReviewQueue, toggleContactStatus,
+    businessDate, serviceDate, serviceDays, onServiceDayChange: listener => dayListeners.add(listener),
+    calendarDate: (date, time) => shiftReservationDate(date, time, 1)
   };
 })();
