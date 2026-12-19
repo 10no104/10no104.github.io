@@ -118,6 +118,22 @@ test("QR soju uses each menu photo or the default, never a different bottle", ()
   assert.doesNotMatch(preview, /ehwa\.(webp|png)/);
 });
 
+test("QR chicken keeps the default photo for missing flavors even when fried chicken has a photo", () => {
+  const context = createOrderContext();
+  const chicken = { ...group, id: "chicken", nameKo: "순살치킨", nameEn: "Boneless Chicken" };
+  const placeholder = "https://example.com/ehwa.webp";
+  const rows = [
+    { id: 1, name_ko: "순살 후라이드 치킨", image_url: "fried.webp" },
+    { id: 2, name_ko: "순살 간장 치킨", image_url: placeholder },
+    { id: 3, name_ko: "순살 양념 치킨", image_url: "" }
+  ].map(row => ({ ...row, flavor_group: MenuFlavors.membership(chicken, row.id) }));
+  const [card] = context.prepareMenuFlavorFamilies(context.normalizeMenuRows(rows));
+  const gallery = context.getMenuGallery(card);
+  assert.deepEqual(Array.from(gallery, image => image.imageUrl),
+    ["fried.webp", placeholder, "../../img/edited/ehwa.png"]);
+  assert.deepEqual(Array.from(context.getMenuPreviewImages(card, gallery), image => image.imageUrl), ["fried.webp"]);
+});
+
 test("QR gallery, cart and submitted order all use the selected flavor's real menu row", () => {
   const context = createOrderContext();
   const rows = context.normalizeMenuRows([plain, spicy]);

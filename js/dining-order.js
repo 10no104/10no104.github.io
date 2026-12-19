@@ -402,11 +402,8 @@ function getFlavorFamilyOption(item, familyType, basePrice, index) {
     const known = /순살\s*(후라이드|양념|간장)\s*치킨|crispy boneless (fried|sweet\s*&?\s*spicy|soy sauce) chicken/i.test(names);
     if (!known) return defaultOption;
     const spicy = /양념|sweet|spicy/.test(names);
-    const fallback = spicy ? "Crispy-Boneless-Sweet-Spicy-Chicken" : "Crispy-Boneless-Fried-Chicken";
     return {
       ...defaultOption,
-      imageUrl: item.imageUrl && !/\/ehwa\.webp(?:$|\?)/i.test(item.imageUrl)
-        ? item.imageUrl : `../../img/edited/${fallback}.png`,
       emoji: spicy ? "🌶️" : /간장|soy/.test(names) ? "🧄" : "✨"
     };
   }
