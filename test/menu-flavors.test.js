@@ -80,8 +80,21 @@ test("QR cards lead with the cover and show up to two other distinct flavor phot
   assert.match(pair.html, /is-pair/);
   const many = preview([spicy, cover, extra(3, "hot.jpg"), extra(4, ""), extra(5, "soy.jpg"), extra(6, "garlic.jpg")]);
   assert.deepEqual(many.photos, ["original.jpg", "hot.jpg", "soy.jpg"]);
-  assert.match(many.html, /6 MENUS/);
+  assert.match(many.html, /aria-label="View 6 variations of Wings"/);
+  assert.doesNotMatch(many.html, /menu-preview-count|MENUS/);
   assert.deepEqual(preview([spicy, original, extra(3, "soy.jpg")]).photos, ["hot.jpg", "original.jpg", "soy.jpg"]);
+});
+
+test("QR preview photos have no emoji or text overlays even for flavors with icons", () => {
+  const context = createOrderContext();
+  const soju = { ...group, id: "soju", nameEn: "Soju" };
+  const [card] = context.prepareMenuFlavorFamilies(context.normalizeMenuRows([
+    { id: 1, name_en: "Peach", image_url: "peach.jpg", flavor_group: MenuFlavors.membership(soju, 1) },
+    { id: 2, name_en: "Jinro", image_url: "jinro.jpg", flavor_group: MenuFlavors.membership(soju, 2) }
+  ]));
+  const preview = context.renderMenuPreviewGallery(card);
+  assert.match(preview, /peach\.jpg.*jinro\.jpg/s);
+  assert.equal(preview.replace(/<[^>]*>/g, "").trim(), "");
 });
 
 test("QR gallery, cart and submitted order all use the selected flavor's real menu row", () => {
@@ -93,7 +106,7 @@ test("QR gallery, cart and submitted order all use the selected flavor's real me
   ]));
   const preview = context.renderMenuPreviewGallery(priced);
   assert.match(preview, /hot\.jpg.*original\.jpg/s);
-  assert.match(preview, /2 MENUS/);
+  assert.doesNotMatch(preview, /menu-preview-count|MENUS/);
   assert.equal(context.getMenuDetailVariant(priced).price, 12);
   assert.equal(context.getMenuGallery(priced)[1].imageUrl, "hot.jpg");
   const [card] = context.prepareMenuFlavorFamilies(rows);

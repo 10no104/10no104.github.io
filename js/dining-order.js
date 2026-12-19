@@ -2419,16 +2419,15 @@ function renderMenuPreviewGallery(item) {
   const gallery = getMenuGallery(item);
   const visibleImages = getMenuPreviewImages(item, gallery);
   const galleryClass = visibleImages.length === 1 ? " is-single" : visibleImages.length === 2 ? " is-pair" : "";
-  const countLabel = gallery.length > 1
-    ? `<span class="menu-preview-count">${escapeHtml(gallery.length)} MENUS</span>`
-    : "";
+  const name = item.nameEn || item.nameKo || "menu item";
+  const label = gallery.length > 1 ? `View ${gallery.length} variations of ${name}` : `View ${name}`;
 
   return `
     <button
       class="menu-preview-gallery${galleryClass}"
       data-menu-gallery-id="${escapeHtml(getMenuId(item))}"
       type="button"
-      aria-label="View ${escapeHtml(item.nameEn || item.nameKo || "menu item")} menu variations"
+      aria-label="${escapeHtml(label)}"
     >
       ${visibleImages.map((image) => `
         <span class="menu-preview-shot">
@@ -2436,15 +2435,13 @@ function renderMenuPreviewGallery(item) {
             class="menu-preview-image is-lazy"
             src="${MENU_IMAGE_PLACEHOLDER}"
             data-src="${escapeHtml(image.imageUrl || MENU_IMAGE_PLACEHOLDER)}"
-            alt="${escapeHtml(image.imageAlt || image.label || item.nameEn || item.nameKo || "Menu item")}"
+            alt="${escapeHtml(image.imageAlt || image.label || name)}"
             loading="lazy"
             decoding="async"
             fetchpriority="low"
           />
-          ${image.emoji ? `<span class="menu-preview-flavor-marker" aria-hidden="true">${escapeHtml(image.emoji)}</span>` : ""}
         </span>
       `).join("")}
-      ${countLabel}
     </button>
   `;
 }
