@@ -107,8 +107,8 @@ const FLOOR_LABELS = {
 };
 const MAP_ZONE_ORDER = ["first", "second", "patio"];
 const MAP_ZONE_BOUNDS = {
-  first: { x: 2.2, y: 3.5, w: 59.5, h: 93 },
-  second: { x: 70.2, y: 3.5, w: 27.6, h: 42 },
+  first: QR_STORE === "downtown" ? { x: 1, y: 2, w: 48.5, h: 96 } : { x: 2.2, y: 3.5, w: 59.5, h: 93 },
+  second: QR_STORE === "downtown" ? { x: 50.5, y: 2, w: 48.5, h: 96 } : { x: 70.2, y: 3.5, w: 27.6, h: 42 },
   patio: { x: 70.2, y: 54.5, w: 27.6, h: 42 }
 };
 const OBSTACLE_LABELS = {
@@ -548,7 +548,8 @@ function renderOverviewCanvas() {
   let tableCount = 0;
   let obstacleCount = 0;
   let savedAreaCount = 0;
-  const zoneMarkup = MAP_ZONE_ORDER.map((zone) => {
+  const visibleZones = QR_STORE === "downtown" ? ["first", "second"] : MAP_ZONE_ORDER;
+  const zoneMarkup = visibleZones.map((zone) => {
     const layout = state.layouts.get(zone) || defaultLayout(zone);
     const frame = overviewLayout.items.find((item) => item.targetZone === zone)
       || normalizeItem({
@@ -566,7 +567,7 @@ function renderOverviewCanvas() {
     const zoneObstacleCount = layout.items.length - zoneTableCount;
     tableCount += zoneTableCount;
     obstacleCount += zoneObstacleCount;
-    const itemMarkup = layout.items.map((item) => {
+    const itemMarkup = layout.items.filter(item => QR_STORE !== "downtown" || item.type === "table").map((item) => {
       const previewHeight = item.h * 0.8;
       const previewY = Math.min(17 + item.y * 0.8, 100 - previewHeight);
       const style = [
@@ -620,7 +621,7 @@ function renderOverviewCanvas() {
   canvas.style.aspectRatio = "16 / 9";
   canvas.classList.add("is-overview-map");
   canvas.classList.toggle("is-viewing", state.mode === "view");
-  canvas.innerHTML = `
+  canvas.innerHTML = QR_STORE === "downtown" ? zoneMarkup : `
     ${zoneMarkup}
     <span class="overview-map-passage is-stairs" aria-hidden="true">2F<br>STAIRS &uarr;</span>
     <span class="overview-map-passage is-patio" aria-hidden="true">PATIO<br>PASSAGE &rarr;</span>
@@ -753,7 +754,7 @@ function renderInspector() {
     inspector.innerHTML = `
       <div>
         <span class="section-label">Whole-store layout</span>
-        <p class="inspector-placeholder">Select one of the three colored areas. Drag it to change position, then use the blue corner handle or exact fields to change its size.</p>
+        <p class="inspector-placeholder">Select a colored area. Drag it to change position, then use the blue corner handle or exact fields to change its size.</p>
       </div>
       <div>
         <span class="section-label">How saving works</span>
@@ -867,6 +868,7 @@ function renderAll() {
 async function saveCurrentLayout() {
   if (state.saving || !state.databaseAvailable) return;
   const layout = currentLayout();
+  const zone = layout.zone;
   state.saving = true;
   setSaveState(`Saving ${FLOOR_LABELS[state.zone]}…`);
   updateButtons();
@@ -877,7 +879,7 @@ async function saveCurrentLayout() {
       headers: await getStaffHeaders({ json: true }),
       body: JSON.stringify({
         p_branch: QR_STORE,
-        p_zone: state.zone,
+        p_zone: zone,
         p_canvas_width: Math.round(layout.width),
         p_canvas_height: Math.round(layout.height),
         p_items: layout.items
@@ -890,8 +892,8 @@ async function saveCurrentLayout() {
     const normalized = normalizeLayout(Array.isArray(saved) ? saved[0] : saved);
     normalized.undo = layout.undo;
     normalized.redo = [];
-    state.layouts.set(state.zone, normalized);
-    setSaveState(`${FLOOR_LABELS[state.zone]} saved · revision ${normalized.revision}`, "is-saved");
+    state.layouts.set(zone, normalized);
+    if (state.zone === zone) setSaveState(`${FLOOR_LABELS[zone]} saved · revision ${normalized.revision}`, "is-saved");
   } catch (error) {
     window.ehwaReportError?.("table-save", error);
     console.error(error);
@@ -908,6 +910,7 @@ async function reloadCurrentLayout() {
   setSaveState(`Reloading ${FLOOR_LABELS[state.zone]}…`);
   try {
     const layouts = await fetchLayouts();
+    if (state.zone !== layout.zone) return;
     const saved = layouts.find((candidate) => candidate.zone === state.zone) || defaultLayout(state.zone);
     state.layouts.set(state.zone, saved);
     state.selectedId = null;
@@ -1003,6 +1006,7 @@ function pointerPercent(event) {
 }
 
 function beginPointerInteraction(event) {
+  if (QR_STORE === "downtown" && state.zone === "overview" && (state.mode === "view" || event.pointerType === "touch" || matchMedia("(max-width: 700px)").matches)) return;
   const target = event.target.closest("[data-item-id]");
   if (!target) {
     if (event.target.id === "mapCanvas") {
@@ -1053,6 +1057,12 @@ function movePointerInteraction(event) {
 
 function endPointerInteraction(event) {
   if (!state.pointer || event.pointerId !== state.pointer.pointerId) return;
+  const { startItem, moved, action } = state.pointer;
+  if (QR_STORE === "downtown" && startItem.targetZone && action === "move" && !moved && event.type === "pointerup") {
+    state.pointer = null;
+    selectZone(startItem.targetZone);
+    return;
+  }
   if (state.pointer.moved) {
     pushUndo(state.pointer.beforeSnapshot);
     markDirty();
@@ -1150,6 +1160,19 @@ document.getElementById("inspector").addEventListener("click", (event) => {
 });
 
 const mapCanvas = document.getElementById("mapCanvas");
+if (QR_STORE === "downtown") {
+  // Pointer capture can retarget a table drag's click to the canvas.
+  let startedOnBackground = false;
+  mapCanvas.addEventListener("pointerdown", (event) => {
+    startedOnBackground = event.target === mapCanvas && state.zone !== "overview";
+  });
+  mapCanvas.addEventListener("click", (event) => {
+    const area = event.target.closest("[data-overview-zone]");
+    if (area) selectZone(area.dataset.overviewZone);
+    else if (startedOnBackground && event.target === mapCanvas) selectZone("overview");
+    startedOnBackground = false;
+  });
+}
 mapCanvas.addEventListener("pointerdown", beginPointerInteraction);
 mapCanvas.addEventListener("pointermove", movePointerInteraction);
 mapCanvas.addEventListener("pointerup", endPointerInteraction);

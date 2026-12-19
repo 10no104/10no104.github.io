@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
   <link rel="stylesheet" href="../css/dining-queen.css?v=20261219-2" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261218-10" />
+  <link rel="stylesheet" href="../css/downtown-map.css?v=20261219-1" />
 </head>
 <body>
   <section class="staff-auth-gate" id="staffAuthGate" aria-label="Staff sign in">
@@ -123,10 +124,6 @@
 
     <section class="app-view placeholder-view" data-view="tables">
       <section class="purpose-panel table-workspace">
-        <div class="table-map-title-row">
-          <h2>Tables</h2>
-          <span>Tap an empty table to assign a QR · Numbers show pending items and calls</span>
-        </div>
         <div class="table-map-tabs" id="tableMapTabs" aria-label="Table map area">
           <button class="table-map-tab is-active" type="button" data-table-map-zone="overview" aria-pressed="true">
             Floor plan <span data-table-map-count="overview">0</span>
@@ -139,9 +136,6 @@
           </button>
           <button class="table-map-tab" type="button" data-table-map-zone="second" aria-pressed="false">
             2nd Floor <span data-table-map-count="second">0</span>
-          </button>
-          <button class="table-map-tab" type="button" data-table-map-zone="patio" aria-pressed="false">
-            Patio <span data-table-map-count="patio">0</span>
           </button>
         </div>
         <div class="party-selection-bar" id="partySelectionBar" hidden>
@@ -427,6 +421,6 @@
   <script src="../js/reservation-ui.js?v=20261218-10"></script>
   <script src="../js/queen-reservations.js?v=20261218-10"></script>
   <script src="../js/dining-bill.js?v=20261219-2"></script>
-  <script src="../js/dining-queen.js?v=20261219-2"></script>
+  <script src="../js/dining-queen.js?v=20261219-map1"></script>
 </body>
 </html>
