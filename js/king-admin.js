@@ -21,15 +21,8 @@
   const MENU_SELECT = "id,branches,sort_order,all_sort_order,category,label,name_ko,romanized_name,name_en,description,price,image_url,tags,ingredient,is_available,updated_at,flavor_group";
 
   const DEFAULT_CATEGORY_ORDER = [
-    "Tteokbokki",
-    "Soup",
-    "Pasta",
-    "Pancakes",
-    "Meal",
-    "Main Dish",
-    "Anju",
-    "Special",
-    "Drink"
+    "Drinks", "Mains", "Fried Chicken", "Tteokbokki", "Soups",
+    "Korean Pancakes", "Rice & Noodles", "Small Plates", "Desserts"
   ];
 
   const DETAIL_FIELDS = [
@@ -1563,7 +1556,7 @@
       setMenuStatus(error.message, "error");
       return;
     }
-    state.menuItems = data || [];
+    state.menuItems = displayMenuItems(data);
     renderMenu();
     setMenuStatus();
   }
@@ -1925,10 +1918,17 @@
     return coerceMenuPayload(rawPayload);
   }
 
+  function displayMenuItems(data) {
+    return (data || []).map(item => ({ ...item, category: MenuCategories.display(item.category) }));
+  }
+
   async function saveBranchChanges(branch, changes) {
     if (!supabaseClient || !state.menuSession) throw new Error("저장하려면 먼저 로그인하세요.");
     if (state.menuSaving || !KingMenu.branches.includes(branch)) throw new Error("지점과 저장 상태를 확인하세요.");
-    const pending = changes.filter(Boolean);
+    const pending = changes.filter(Boolean).map(change => {
+      if (!change.fields?.category) return change;
+      return { ...change, fields: { ...change.fields, category: MenuCategories.stored(change.fields.category) } };
+    });
     if (!pending.length) return;
     state.menuSaving = true;
     const sections = [refs.menuWorkspace, refs.menuEditorModal, refs.menuCategoryOrderModal, byId("flavorDialog")];
@@ -1938,7 +1938,7 @@
         p_branch: branch, p_changes: pending
       });
       if (error) throw error;
-      state.menuItems = data || [];
+      state.menuItems = displayMenuItems(data);
     } finally {
       state.menuSaving = false;
       sections.forEach(section => { section.inert = false; });

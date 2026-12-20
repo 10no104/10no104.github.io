@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const MenuFlavors = require("../js/menu-flavors");
+const MenuCategories = require("../js/menu-categories");
 const KingMenu = require("../js/king-menu");
 
 const group = { id: "wing", nameKo: "치킨윙", nameEn: "Wings", description: "Pick a flavor", sort: "manual" };
@@ -65,7 +66,7 @@ function createOrderContext(menuMode = "order", branch = "downtown") {
     }
   };
   const context = vm.createContext({
-    MenuFlavors, QR_STORE: branch, QR_STORE_LABEL: branch, console, document,
+    MenuFlavors, MenuCategories, QR_STORE: branch, QR_STORE_LABEL: branch, console, document,
     window: { addEventListener() {} }
   });
   const start = source.indexOf("bootstrap().catch");
@@ -73,6 +74,51 @@ function createOrderContext(menuMode = "order", branch = "downtown") {
   vm.runInContext(source.slice(0, start), context);
   return context;
 }
+
+test("menu names round-trip through King without changing order validation keys", () => {
+  for (const [stored, display] of [["Drink", "Drinks"], ["Fried-Chicken", "Fried Chicken"],
+    ["Rice-Cakes", "Tteokbokki"], ["Rice & Noodles", "Rice & Noodles"], ["Seasonal", "Seasonal"]]) {
+    assert.equal(MenuCategories.display(stored), display);
+    assert.equal(MenuCategories.stored(display), stored);
+  }
+});
+
+test("both branches pin Popular and Drinks and show only available subcategories", () => {
+  for (const branch of ["downtown", "uptown"]) {
+    for (const mode of ["browse", "order"]) {
+      const c = createOrderContext(mode, branch);
+      const drinks = ["Spirits", "Soju", "Soft Drinks", "Beer", "Soju", "Makgeolli", "Specials"];
+      const rows = c.normalizeMenuRows([
+        { ...plain, category: "Mains", sort_order: 20 },
+        { ...plain, category: "Rice & Noodles", label: "Noodles & Pasta", sort_order: 10 },
+        { ...plain, category: "Rice & Noodles", label: "Rice", sort_order: 11 },
+        ...drinks.map(label => ({ ...plain, category: "Drink", label, sort_order: 100 }))
+      ]);
+      assert.deepEqual(Array.from(c.getCategories(rows), c.formatCategoryLabel),
+        ["All", "Popular ⭐", "Drinks 🍺", "Rice & Noodles", "Mains", "Spicy 🌶️", "Vegan 🌱"]);
+      assert.deepEqual(Array.from(c.getSubcategoriesByCategory(rows, "Drink")),
+        ["Soju", "Makgeolli", "Beer", "Spirits", "Soft Drinks", "Specials"]);
+      assert.deepEqual(Array.from(c.getSubcategoriesByCategory(rows, "Rice & Noodles")), ["Rice", "Noodles & Pasta"]);
+      assert.equal(c.getSubcategoriesByCategory(rows, "Mains").length, 0);
+    }
+  }
+});
+
+test("Tteokbokki filters keep the group and its paid toppings separate from topping cards", () => {
+  const c = createOrderContext();
+  const family = { id: "rice", nameKo: "떡볶이", nameEn: "Tteokbokki", description: "" };
+  c.rows = c.normalizeMenuRows([
+    ...["오리지널 떡볶이", "로제 떡볶이"].map((name_ko, i) => ({
+      id: i + 1, category: "Rice-Cakes", label: "Tteokbokki", name_ko, price: 18 + i,
+      flavor_group: MenuFlavors.membership(family, i + 1)
+    })),
+    { id: 3, category: "Rice-Cakes", label: "Toppings", name_ko: "치즈", price: 2 }
+  ]);
+  const [card] = vm.runInContext('selectedCategory = "Rice-Cakes"; selectedSubcategory = "Tteokbokki"; prepareMenuFlavorFamilies(filterMenus(rows))', c);
+  assert.deepEqual(Array.from(card.flavorVariantIds), [1, 2]);
+  assert.equal(card.customizations.find(g => g.id === "toppings").options[0].priceDelta, 2);
+  assert.deepEqual(Array.from(vm.runInContext('selectedSubcategory = "Toppings"; filterMenus(rows)', c), m => m.id), [3]);
+});
 
 test("only the QR route starts dining controls and only the public route uses its branch backup", async () => {
   for (const branch of ["downtown", "uptown"]) {

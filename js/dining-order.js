@@ -563,34 +563,13 @@ function isDrinkCategory(category = "") {
   return String(category).trim().toLowerCase().includes("drink");
 }
 
-function prioritizeDrinkCategory(categories = []) {
-  const allCategories = categories.filter((category) => String(category).trim().toLowerCase() === "all");
-  const drinkCategories = categories.filter((category) => isDrinkCategory(category));
-  const otherCategories = categories.filter((category) => {
-    const normalized = String(category).trim().toLowerCase();
-    return normalized !== "all" && !isDrinkCategory(category);
-  });
-  return [...allCategories, ...drinkCategories, ...otherCategories];
-}
-
-function prioritizeDrinkSubcategories(subcategories = []) {
-  const preferredOrder = ["soju", "makguli", "beer", "shot"];
-  const unique = [...new Set(subcategories)];
-  const matched = preferredOrder
-    .map((name) => unique.find((sub) => String(sub).trim().toLowerCase() === name))
-    .filter(Boolean);
-  const remainder = unique.filter((sub) => !preferredOrder.includes(String(sub).trim().toLowerCase()));
-  return [...matched, ...remainder];
-}
-
 function getCategories(menuItems) {
   const ordered = [...menuItems].sort((a, b) => compareMenusByOrder("categorySortOrder", a, b));
   const unique = [...new Set(ordered.map((item) => item.category).filter(Boolean))];
-  const base = ["All", ...unique];
-  if (!base.includes(VEGAN_CATEGORY)) base.push(VEGAN_CATEGORY);
-  if (!base.includes(SPICY_CATEGORY)) base.push(SPICY_CATEGORY);
-  if (!base.includes(POPULAR_CATEGORY)) base.push(POPULAR_CATEGORY);
-  return prioritizeDrinkCategory(base);
+  return [...new Set([
+    "All", POPULAR_CATEGORY, ...unique.filter(isDrinkCategory),
+    ...unique.filter(category => !isDrinkCategory(category)), SPICY_CATEGORY, VEGAN_CATEGORY
+  ])];
 }
 
 function getSubcategoryValue(item) {
@@ -699,13 +678,12 @@ function getSubcategoriesByCategory(menuItems, category) {
     .map((item) => getSubcategoryValue(item))
     .filter(Boolean);
 
-  const uniqueOptions = [...new Set(options)];
-  return isDrinkCategory(category) ? prioritizeDrinkSubcategories(uniqueOptions) : uniqueOptions;
+  return MenuCategories.labels(category, options);
 }
 
 function formatCategoryLabel(category) {
-  if (isDrinkCategory(category)) return `${category} 🍺`;
-  return category;
+  const name = MenuCategories.display(category);
+  return isDrinkCategory(category) ? `${name} 🍺` : name;
 }
 
 function matchesAllowedIngredients(item, selectedTags) {
@@ -2233,7 +2211,7 @@ function renderOrderSummary() {
               <div class="order-item-top">
                 <div class="order-item-name">
                   <strong>${escapeHtml(item.nameKo || item.nameEn)}</strong>
-                  <span>${escapeHtml(item.nameEn || item.category)}</span>
+                  <span>${escapeHtml(item.nameEn || MenuCategories.display(item.category))}</span>
                   ${customizationSummary ? `<small class="order-item-customizations">${escapeHtml(customizationSummary)}</small>` : ""}
                 </div>
                 <strong class="order-item-price">${escapeHtml(formatCurrency(item.unitPrice * item.quantity))}</strong>
@@ -2375,7 +2353,7 @@ function renderSubtabs() {
 
   subtabsWrapEl.classList.remove("hidden");
   subtabsWrapEl.classList.toggle("vegan-subtabs", isVeganCategory);
-  subtabsContextEl.textContent = isVeganCategory ? "Allowed Ingredients" : selectedCategory;
+  subtabsContextEl.textContent = isVeganCategory ? "Allowed Ingredients" : MenuCategories.display(selectedCategory);
 
   const options = isVeganCategory ? subcategories : ["All", ...subcategories];
   subtabsEl.innerHTML = options
