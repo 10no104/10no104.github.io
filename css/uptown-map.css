@@ -1,0 +1,90 @@
+/* Uptown has one continuous floor, including the patio. */
+.table-map-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.table-map-grid.is-zone-view,
+.table-map-canvas-scroll {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.queen-floor-canvas,
+.map-canvas {
+  container-type: inline-size;
+  min-width: 0;
+}
+.queen-floor-canvas {
+  max-height: max(420px, calc(100dvh - 275px));
+  border: 0;
+  background: #f3eadc;
+  box-shadow: none;
+}
+.queen-map-table,
+.map-canvas .table-item {
+  border-radius: clamp(6px, 1.3cqw, 14px);
+}
+.queen-map-table .queen-map-table-label,
+.map-canvas .table-label {
+  font-size: clamp(10px, 3.35cqw, 18px);
+  padding: 0;
+}
+.queen-map-obstacle .queen-map-obstacle-label,
+.map-canvas .obstacle-label {
+  max-width: 100%;
+  padding: 0;
+  font-size: min(1.92cqw, 13px);
+}
+.queen-map-table.is-empty .queen-map-table-state { display: none; }
+.queen-map-table.is-assigned {
+  align-content: center;
+  gap: 2px;
+}
+.queen-map-table.is-assigned .queen-map-table-state {
+  position: static;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  line-height: 1;
+  font-size: min(2.3cqw, 11px);
+}
+.queen-map-table .queen-map-open-count {
+  right: -3px;
+  bottom: -3px;
+  padding: 0 2px;
+  min-width: clamp(12px, 3.7cqw, 20px);
+  height: clamp(12px, 3.7cqw, 20px);
+  font-size: clamp(8px, 2.4cqw, 12px);
+  border-width: 1px;
+}
+.queen-map-table.is-selected,
+.queen-map-table.is-party-selected {
+  outline-width: 2px;
+  outline-offset: 0;
+}
+.map-canvas .seat-dots { border-width: 2px; inset: -4px; }
+
+/* The fixed navigation stays outside the scrolling floor plan. */
+body:has([data-view="tables"].is-active) { padding-bottom: 0; }
+.shell:has([data-view="tables"].is-active) {
+  max-height: calc(100dvh - 96px - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+}
+@media (max-width: 700px) {
+  .queen-floor-canvas {
+    min-height: clamp(356px, calc(100dvh - 410px), 480px);
+  }
+  .map-canvas { min-height: 360px; }
+  .queen-map-table, .map-canvas .table-item,
+  .queen-map-obstacle[data-kind="door"], .map-canvas .obstacle-item[data-kind="door"] {
+    border-width: 1px;
+  }
+  .table-map-tabs .table-map-tab {
+    min-height: 40px;
+    padding-inline: 4px;
+    font-size: 0.78rem;
+  }
+  .map-canvas .seat-dots { display: none; }
+}

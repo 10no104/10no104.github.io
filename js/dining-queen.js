@@ -8,7 +8,7 @@ const STAFF_PIN_LOGIN_URL = `${SUPABASE_CONFIG.url}/functions/v1/dining-staff-pi
 const DINING_REQUESTS_TABLE = "dining_requests";
 const DINING_QR_SESSIONS_TABLE = "dining_qr_sessions";
 const DINING_TABLE_LAYOUTS_TABLE = "dining_table_layouts";
-const TABLE_MAP_ZONE_ORDER = QR_STORE === "downtown" ? ["first", "second"] : ["first", "second", "patio"];
+const TABLE_MAP_ZONE_ORDER = QR_STORE === "downtown" ? ["first", "second"] : ["first"];
 const TABLE_MAP_ZONE_META = {
   first: {
     label: "1st Floor",
@@ -285,7 +285,7 @@ const state = {
   feedbackQueue: [],
   feedbackTransitionLocked: false,
   tableOptions: [],
-  activeTableMapZone: "overview",
+  activeTableMapZone: QR_STORE === "uptown" ? "first" : "overview",
   tableLayouts: new Map(),
   tableLayoutLoadError: false,
   selectedMapTableCode: null,
@@ -998,6 +998,7 @@ function formatPartyDiagnosticTime(value) {
 }
 
 function getDiningTableMapZone(tableCode) {
+  if (QR_STORE === "uptown") return "first";
   const normalizedTable = String(tableCode || "").trim().toUpperCase();
   if (normalizedTable.startsWith("2")) return "second";
   if (normalizedTable.startsWith("P")) return "patio";
@@ -1120,7 +1121,7 @@ function renderSavedTableMap(layout) {
         <div
           class="queen-floor-canvas"
           style="aspect-ratio:${layout.canvasWidth} / ${layout.canvasHeight}"
-          aria-label="${escapeHtml(state.activeTableMapZone)} table map"
+          aria-label="${QR_STORE === "uptown" ? "Uptown" : escapeHtml(state.activeTableMapZone)} table map"
         >
           ${obstacleMarkup}
           ${tableMarkup}
@@ -1299,7 +1300,7 @@ function renderTableMap() {
       .filter(item => item.type === "table").map(item => item.tableCode))
   ].filter(Boolean).map(code => code.toUpperCase()))).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
   if (!layouts.size && state.activeTableMapZone === "overview") state.activeTableMapZone = "list";
-  if (!["overview", "list"].includes(state.activeTableMapZone) && !layouts.has(state.activeTableMapZone)) {
+  if (QR_STORE === "downtown" && !["overview", "list"].includes(state.activeTableMapZone) && !layouts.has(state.activeTableMapZone)) {
     state.activeTableMapZone = "overview";
     state.selectedMapTableCode = null;
   }
@@ -1312,17 +1313,18 @@ function renderTableMap() {
   document.querySelectorAll("[data-table-map-count]").forEach((count) => {
     count.textContent = String(zoneCounts[count.dataset.tableMapCount] || 0);
   });
+  // A realtime update can arrive before the single saved floor has loaded.
+  const showList = state.activeTableMapZone === "list" || !layouts.size;
   document.querySelectorAll("[data-table-map-zone]").forEach((button) => {
     const zone = button.dataset.tableMapZone;
     const unavailable = zone === "overview" ? !layouts.size : zone !== "list" && !layouts.has(zone);
-    const isActive = zone === state.activeTableMapZone;
+    const isActive = showList ? zone === "list" : zone === state.activeTableMapZone;
     button.disabled = unavailable;
     button.title = unavailable ? "No saved map for this area yet" : "";
     button.classList.toggle("is-active", isActive);
     button.setAttribute("aria-pressed", isActive ? "true" : "false");
   });
 
-  const showList = state.activeTableMapZone === "list";
   grid.classList.toggle("is-list", showList);
   if (showList || state.activeTableMapZone === "overview") {
     state.selectedMapTableCode = null;
@@ -1340,7 +1342,9 @@ function renderTableMap() {
   grid.classList.remove("is-overview");
   grid.classList.add("is-zone-view");
   grid.dataset.zone = zone;
-  grid.innerHTML = renderSavedFocusedTableMap(zone, layouts.get(zone));
+  grid.innerHTML = QR_STORE === "uptown"
+    ? renderSavedTableMap(layouts.get(zone))
+    : renderSavedFocusedTableMap(zone, layouts.get(zone));
 }
 
 function getCurrentTableSessionRequests(tableCode, activeParty, activeSession) {

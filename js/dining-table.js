@@ -101,7 +101,7 @@ async function getStaffHeaders({ json = false } = {}) {
 const TABLE_LAYOUTS_TABLE = "dining_table_layouts";
 const FLOOR_LABELS = {
   overview: "All Areas",
-  first: "1st Floor",
+  first: QR_STORE === "uptown" ? "map" : "1st Floor",
   second: "2nd Floor",
   patio: "Patio"
 };
@@ -131,7 +131,7 @@ const DEFAULT_OBSTACLE_SIZES = {
 };
 
 const state = {
-  zone: "overview",
+  zone: QR_STORE === "uptown" ? "first" : "overview",
   mode: "edit",
   snap: true,
   selectedId: null,
@@ -171,6 +171,7 @@ function createId(prefix = "item") {
 }
 
 function getTableZone(tableCode) {
+  if (QR_STORE === "uptown") return "first";
   const normalized = String(tableCode || "").trim().toUpperCase();
   if (normalized.startsWith("2")) return "second";
   if (normalized.startsWith("P")) return "patio";
@@ -1094,23 +1095,30 @@ async function bootstrap() {
     state.loadError = "Layout storage unavailable. Refresh or contact your manager.";
   }
 
-  ["overview", "first", "second", "patio"].forEach((zone) => {
-    if (!state.layouts.has(zone)) state.layouts.set(zone, defaultLayout(zone));
-  });
+  if (QR_STORE === "uptown") {
+    // Keep saved custom tables available for re-adding after removal.
+    const savedCodes = currentLayout().items.filter(item => item.type === "table").map(item => item.tableCode);
+    state.tableOptions = [...new Set([...state.tableOptions, ...savedCodes])];
+  } else {
+    ["overview", "first", "second", "patio"].forEach((zone) => {
+      if (!state.layouts.has(zone)) state.layouts.set(zone, defaultLayout(zone));
+    });
+  }
 
   if (!state.databaseAvailable) {
     setSaveState("Could not load saved layouts", "is-error");
   } else {
-    const overview = currentLayout();
+    const layout = currentLayout();
+    const title = QR_STORE === "uptown" ? "Uptown map" : "All Areas";
     setSaveState(
-      overview.revision ? `All Areas loaded · revision ${overview.revision}` : "All Areas is ready to save",
+      layout.revision ? `${title} loaded · revision ${layout.revision}` : `${title} is ready to save`,
       "is-saved"
     );
   }
   renderAll();
 }
 
-document.getElementById("floorTabs").addEventListener("click", (event) => {
+document.getElementById("floorTabs")?.addEventListener("click", (event) => {
   const button = event.target.closest("[data-zone]");
   if (button) selectZone(button.dataset.zone);
 });

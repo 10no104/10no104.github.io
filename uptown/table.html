@@ -7,6 +7,7 @@
   <meta name="theme-color" content="#241711" />
   <title>Table Map Editor | EHWA · Uptown</title>
   <link rel="stylesheet" href="../css/dining-table.css?v=20261217-8" />
+  <link rel="stylesheet" href="../css/uptown-map.css?v=20261219-1" />
 </head>
 <body>
   <section class="staff-auth-gate" id="staffAuthGate" aria-label="Staff sign in">
@@ -27,7 +28,7 @@
       </div>
     </div>
     <div class="header-actions">
-      <a class="header-link" href="./queen.html">Open Queen</a>
+      <a class="header-link" href="./queen.html#tables">Open Queen</a>
       <button class="header-button is-active" id="modeToggle" type="button">Edit mode</button>
       <button class="header-button" id="staffLogoutBtn" type="button">Log out</button>
     </div>
@@ -35,19 +36,9 @@
 
   <main class="page">
     <section class="intro">
-      <div>
-        <h1>Build the floor once. Run service from the map.</h1>
-        <p>Review the whole restaurant first, then open one area to place tables and fixed landmarks. Queen uses the same combined layout for live table service.</p>
-      </div>
+      <div><h1>Uptown map</h1></div>
       <div class="save-state" id="saveState">Loading map</div>
     </section>
-
-    <nav class="floor-tabs" id="floorTabs" aria-label="Floor selection">
-      <button class="floor-tab is-active" type="button" data-zone="overview">All Areas</button>
-      <button class="floor-tab" type="button" data-zone="first">1st Floor</button>
-      <button class="floor-tab" type="button" data-zone="second">2nd Floor</button>
-      <button class="floor-tab" type="button" data-zone="patio">Patio</button>
-    </nav>
 
     <section class="editor-shell">
       <aside class="panel palette-panel">
@@ -83,9 +74,9 @@
             <button class="tool-button" id="undoButton" type="button" title="Undo (Ctrl+Z)">Undo</button>
             <button class="tool-button" id="redoButton" type="button" title="Redo (Ctrl+Shift+Z)">Redo</button>
             <button class="tool-button is-active" id="snapButton" type="button" aria-pressed="true">Snap grid</button>
-            <button class="tool-button" id="reloadButton" type="button">Reload floor</button>
+            <button class="tool-button" id="reloadButton" type="button">Reload map</button>
           </div>
-          <button class="primary-button" id="saveButton" type="button">Save 1st Floor</button>
+          <button class="primary-button" id="saveButton" type="button">Save map</button>
         </div>
         <div class="canvas-scroller">
           <div class="map-canvas" id="mapCanvas" aria-label="Editable table map"></div>
@@ -111,6 +102,6 @@
 
   <script src="../js/dining-branch.js?v=20261217-8"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
-  <script src="../js/dining-table.js?v=20261218-3"></script>
+  <script src="../js/dining-table.js?v=20261219-uptown1"></script>
 </body>
 </html>
