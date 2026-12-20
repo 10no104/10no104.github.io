@@ -565,15 +565,11 @@ function isDrinkCategory(category = "") {
 
 function getCategories(menuItems) {
   const ordered = [...menuItems].sort((a, b) => compareMenusByOrder("categorySortOrder", a, b));
-  const unique = [...new Set(ordered.map((item) => item.category).filter(Boolean))];
+  const unique = [...new Set(ordered.map((item) => MenuCategories.tab(item.category)).filter(Boolean))];
   return [...new Set([
     "All", ...unique.filter(isDrinkCategory), POPULAR_CATEGORY,
     ...unique.filter(category => !isDrinkCategory(category)), SPICY_CATEGORY, VEGAN_CATEGORY
   ])];
-}
-
-function getSubcategoryValue(item) {
-  return String(item.label || "").trim();
 }
 
 function getIngredientTagsForItem(item) {
@@ -659,7 +655,7 @@ function filterBySelectedCategory(menuItems, category) {
   }
 
   if (category === "All") return menuItems;
-  return menuItems.filter((item) => item.category === category);
+  return menuItems.filter((item) => MenuCategories.tab(item.category) === category);
 }
 
 function getSubcategoriesByCategory(menuItems, category) {
@@ -675,7 +671,7 @@ function getSubcategoriesByCategory(menuItems, category) {
   }
 
   const options = filterBySelectedCategory(menuItems, category)
-    .map((item) => getSubcategoryValue(item))
+    .map(MenuCategories.subtab)
     .filter(Boolean);
 
   return MenuCategories.labels(category, options);
@@ -743,7 +739,7 @@ function filterMenus(menuItems) {
 
   if (selectedSubcategory !== "All") {
     filtered = filtered.filter((item) =>
-      getSubcategoryValue(item).toLowerCase() === selectedSubcategory.toLowerCase()
+      MenuCategories.subtab(item).toLowerCase() === selectedSubcategory.toLowerCase()
     );
   }
 

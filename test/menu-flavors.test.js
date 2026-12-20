@@ -99,7 +99,29 @@ test("both branches pin Drinks before Popular and show only available subcategor
       assert.deepEqual(Array.from(c.getSubcategoriesByCategory(rows, "Drink")),
         ["Soju", "Makgeolli", "Beer", "Spirits", "Soft Drinks", "Specials"]);
       assert.deepEqual(Array.from(c.getSubcategoriesByCategory(rows, "Rice & Noodles")), ["Rice", "Noodles & Pasta"]);
-      assert.equal(c.getSubcategoriesByCategory(rows, "Mains").length, 0);
+      assert.deepEqual(Array.from(c.getSubcategoriesByCategory(rows, "Mains")), ["House Specials"]);
+    }
+  }
+});
+
+test("Soups stay independent of Mains and each branch shows only its own sections", () => {
+  for (const branch of ["downtown", "uptown"]) {
+    for (const mode of ["browse", "order"]) {
+      const c = createOrderContext(mode, branch);
+      const dishes = [
+        ["Mains", "Stir-fried"], ["Mains", null], ["Fried-Chicken"], ["Rice-Cakes", "Tteokbokki"],
+        ["Rice-Cakes", "Toppings"], ["Soups"], ["Korean Pancakes"], ["Rice & Noodles", "Rice"]
+      ];
+      if (branch === "uptown") dishes.push(["Rice & Noodles", "Rice", { nameEn: "Omurice" }]);
+      const rows = c.normalizeMenuRows(dishes.map(([category, label, flavor_group], id) =>
+        ({ category, label, flavor_group, id, name_ko: "Menu " + id, sort_order: id })));
+      assert.deepEqual(Array.from(c.getCategories(rows)).slice(2, -2), ["Mains", "Soups", "Rice & Noodles"]);
+      assert.deepEqual(Array.from(c.getSubcategoriesByCategory(rows, "Mains")),
+        ["House Specials", "Fried Chicken", "Tteokbokki", "Toppings", "Korean Pancakes"]);
+      assert.deepEqual(Array.from(c.filterBySelectedCategory(rows, "Soups"), m => m.id), [5]);
+      assert.deepEqual(Array.from(c.filterBySelectedCategory(rows, "Mains"), m => m.id), [0, 1, 2, 3, 4, 6]);
+      assert.deepEqual(Array.from(c.getSubcategoriesByCategory(rows, "Rice & Noodles")),
+        branch === "uptown" ? ["Rice", "Omurice"] : ["Rice"]);
     }
   }
 });
@@ -114,7 +136,7 @@ test("Tteokbokki filters keep the group and its paid toppings separate from topp
     })),
     { id: 3, category: "Rice-Cakes", label: "Toppings", name_ko: "치즈", price: 2 }
   ]);
-  const [card] = vm.runInContext('selectedCategory = "Rice-Cakes"; selectedSubcategory = "Tteokbokki"; prepareMenuFlavorFamilies(filterMenus(rows))', c);
+  const [card] = vm.runInContext('selectedCategory = "Mains"; selectedSubcategory = "Tteokbokki"; prepareMenuFlavorFamilies(filterMenus(rows))', c);
   assert.deepEqual(Array.from(card.flavorVariantIds), [1, 2]);
   assert.equal(card.customizations.find(g => g.id === "toppings").options[0].priceDelta, 2);
   assert.deepEqual(Array.from(vm.runInContext('selectedSubcategory = "Toppings"; filterMenus(rows)', c), m => m.id), [3]);

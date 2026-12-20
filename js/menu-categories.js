@@ -8,10 +8,8 @@ const MenuCategories = (() => {
   const keys = new Map(Array.from(names, ([key, name]) => [name, key]));
   const subcategories = new Map([
     ["Drinks", ["Soju", "Makgeolli", "Beer", "Highballs & Cocktails", "Sake & Wine", "Spirits", "Soft Drinks"]],
-    ["Mains", ["Chicken, Pork & Beef", "Cutlets & Sets", "Bar Favourites"]],
-    ["Tteokbokki", ["Tteokbokki", "Toppings"]],
-    ["Rice & Noodles", ["Rice", "Noodles & Pasta"]],
-    ["Small Plates", ["Bar Snacks", "Fried Bites", "Fruit"]]
+    ["Mains", ["House Specials", "Fried Chicken", "Tteokbokki", "Toppings", "Korean Pancakes"]],
+    ["Rice & Noodles", ["Rice", "Noodles & Pasta", "Omurice"]]
   ]);
 
   function display(category) {
@@ -22,6 +20,26 @@ const MenuCategories = (() => {
     return keys.get(category) || category;
   }
 
+  // Only group tabs for guests. King and order payloads keep the original categories.
+  const mainSections = new Map([
+    ["Mains", "House Specials"],
+    ["Fried Chicken", "Fried Chicken"],
+    ["Tteokbokki", "Tteokbokki"],
+    ["Korean Pancakes", "Korean Pancakes"]
+  ]);
+
+  function tab(category) {
+    return mainSections.has(display(category)) ? "Mains" : category;
+  }
+
+  function subtab(item) {
+    const category = display(item.category);
+    const label = String(item.label || "").trim();
+    if (category === "Tteokbokki" && /^toppings?$/i.test(label)) return "Toppings";
+    if (category === "Rice & Noodles" && item.flavor_group?.nameEn === "Omurice") return "Omurice";
+    return mainSections.get(category) || label;
+  }
+
   function labels(category, options) {
     const preferred = subcategories.get(display(category)) || [];
     const remaining = new Set(options);
@@ -30,7 +48,7 @@ const MenuCategories = (() => {
     return [...ordered, ...remaining];
   }
 
-  return { display, stored, labels };
+  return { display, stored, tab, subtab, labels };
 })();
 
 if (typeof module !== "undefined") module.exports = MenuCategories;
