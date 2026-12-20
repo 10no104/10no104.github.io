@@ -567,7 +567,7 @@ function getCategories(menuItems) {
   const ordered = [...menuItems].sort((a, b) => compareMenusByOrder("categorySortOrder", a, b));
   const unique = [...new Set(ordered.map((item) => item.category).filter(Boolean))];
   return [...new Set([
-    "All", POPULAR_CATEGORY, ...unique.filter(isDrinkCategory),
+    "All", ...unique.filter(isDrinkCategory), POPULAR_CATEGORY,
     ...unique.filter(category => !isDrinkCategory(category)), SPICY_CATEGORY, VEGAN_CATEGORY
   ])];
 }

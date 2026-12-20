@@ -83,7 +83,7 @@ test("menu names round-trip through King without changing order validation keys"
   }
 });
 
-test("both branches pin Popular and Drinks and show only available subcategories", () => {
+test("both branches pin Drinks before Popular and show only available subcategories", () => {
   for (const branch of ["downtown", "uptown"]) {
     for (const mode of ["browse", "order"]) {
       const c = createOrderContext(mode, branch);
@@ -95,7 +95,7 @@ test("both branches pin Popular and Drinks and show only available subcategories
         ...drinks.map(label => ({ ...plain, category: "Drink", label, sort_order: 100 }))
       ]);
       assert.deepEqual(Array.from(c.getCategories(rows), c.formatCategoryLabel),
-        ["All", "Popular ⭐", "Drinks 🍺", "Rice & Noodles", "Mains", "Spicy 🌶️", "Vegan 🌱"]);
+        ["All", "Drinks 🍺", "Popular ⭐", "Rice & Noodles", "Mains", "Spicy 🌶️", "Vegan 🌱"]);
       assert.deepEqual(Array.from(c.getSubcategoriesByCategory(rows, "Drink")),
         ["Soju", "Makgeolli", "Beer", "Spirits", "Soft Drinks", "Specials"]);
       assert.deepEqual(Array.from(c.getSubcategoriesByCategory(rows, "Rice & Noodles")), ["Rice", "Noodles & Pasta"]);
