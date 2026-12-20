@@ -8,7 +8,7 @@ const MenuCategories = (() => {
   const keys = new Map(Array.from(names, ([key, name]) => [name, key]));
   const subcategories = new Map([
     ["Drinks", ["Soju", "Makgeolli", "Beer", "Highballs & Cocktails", "Sake & Wine", "Spirits", "Soft Drinks"]],
-    ["Mains", ["House Specials", "Fried Chicken", "Tteokbokki", "Toppings", "Korean Pancakes"]],
+    ["Mains", ["Fried Chicken", "Tteokbokki", "Korean Pancakes"]],
     ["Rice & Noodles", ["Rice", "Noodles & Pasta", "Omurice"]]
   ]);
 
@@ -21,23 +21,19 @@ const MenuCategories = (() => {
   }
 
   // Only group tabs for guests. King and order payloads keep the original categories.
-  const mainSections = new Map([
-    ["Mains", "House Specials"],
-    ["Fried Chicken", "Fried Chicken"],
-    ["Tteokbokki", "Tteokbokki"],
-    ["Korean Pancakes", "Korean Pancakes"]
-  ]);
+  const mainSections = subcategories.get("Mains");
 
   function tab(category) {
-    return mainSections.has(display(category)) ? "Mains" : category;
+    return mainSections.includes(display(category)) ? "Mains" : category;
   }
 
   function subtab(item) {
     const category = display(item.category);
     const label = String(item.label || "").trim();
-    if (category === "Tteokbokki" && /^toppings?$/i.test(label)) return "Toppings";
+    // Standalone mains and topping cards remain available in Mains → All.
+    if (category === "Mains" || (category === "Tteokbokki" && /^toppings?$/i.test(label))) return "";
     if (category === "Rice & Noodles" && item.flavor_group?.nameEn === "Omurice") return "Omurice";
-    return mainSections.get(category) || label;
+    return mainSections.includes(category) ? category : label;
   }
 
   function labels(category, options) {

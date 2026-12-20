@@ -99,7 +99,7 @@ test("both branches pin Drinks before Popular and show only available subcategor
       assert.deepEqual(Array.from(c.getSubcategoriesByCategory(rows, "Drink")),
         ["Soju", "Makgeolli", "Beer", "Spirits", "Soft Drinks", "Specials"]);
       assert.deepEqual(Array.from(c.getSubcategoriesByCategory(rows, "Rice & Noodles")), ["Rice", "Noodles & Pasta"]);
-      assert.deepEqual(Array.from(c.getSubcategoriesByCategory(rows, "Mains")), ["House Specials"]);
+      assert.deepEqual(Array.from(c.getSubcategoriesByCategory(rows, "Mains")), []);
     }
   }
 });
@@ -117,7 +117,7 @@ test("Soups stay independent of Mains and each branch shows only its own section
         ({ category, label, flavor_group, id, name_ko: "Menu " + id, sort_order: id })));
       assert.deepEqual(Array.from(c.getCategories(rows)).slice(2, -2), ["Mains", "Soups", "Rice & Noodles"]);
       assert.deepEqual(Array.from(c.getSubcategoriesByCategory(rows, "Mains")),
-        ["House Specials", "Fried Chicken", "Tteokbokki", "Toppings", "Korean Pancakes"]);
+        ["Fried Chicken", "Tteokbokki", "Korean Pancakes"]);
       assert.deepEqual(Array.from(c.filterBySelectedCategory(rows, "Soups"), m => m.id), [5]);
       assert.deepEqual(Array.from(c.filterBySelectedCategory(rows, "Mains"), m => m.id), [0, 1, 2, 3, 4, 6]);
       assert.deepEqual(Array.from(c.getSubcategoriesByCategory(rows, "Rice & Noodles")),
@@ -139,7 +139,8 @@ test("Tteokbokki filters keep the group and its paid toppings separate from topp
   const [card] = vm.runInContext('selectedCategory = "Mains"; selectedSubcategory = "Tteokbokki"; prepareMenuFlavorFamilies(filterMenus(rows))', c);
   assert.deepEqual(Array.from(card.flavorVariantIds), [1, 2]);
   assert.equal(card.customizations.find(g => g.id === "toppings").options[0].priceDelta, 2);
-  assert.deepEqual(Array.from(vm.runInContext('selectedSubcategory = "Toppings"; filterMenus(rows)', c), m => m.id), [3]);
+  assert.deepEqual(Array.from(c.getSubcategoriesByCategory(c.rows, "Mains")), ["Tteokbokki"]);
+  assert.deepEqual(Array.from(vm.runInContext('selectedSubcategory = "All"; filterMenus(rows)', c), m => m.id), [1, 2, 3]);
 });
 
 test("only the QR route starts dining controls and only the public route uses its branch backup", async () => {
@@ -177,7 +178,7 @@ test("only the QR route starts dining controls and only the public route uses it
   }
 });
 
-test("filters match flavors before grouping and keep the same cart line across views", () => {
+test("Popular includes the full family while Spicy filters flavors and the cart keeps its selected rows", () => {
   const context = createOrderContext();
   context.rows = context.normalizeMenuRows([plain, spicy, { ...plain, id: 3, tags: "Popular, Spicy" }]);
   vm.runInContext(`
@@ -192,12 +193,42 @@ test("filters match flavors before grouping and keep the same cart line across v
   const selected = card.customizations[0].options.find(option => option.variantMenuId === 3);
   context.addToCart(context.getMenuId(card), [{ ...selected, groupId: "flavor", optionId: selected.id }]);
   vm.runInContext("selectedCategory = POPULAR_CATEGORY; renderMenu();", context);
-  assert.equal(vm.runInContext("menuCards[0].nameEn", context), plain.name_en);
-  context.addToCart("menu-3");
-  context.addToCart("menu-3", [{ groupId: "toppings", optionId: "cheese", priceDelta: 2 }]);
+  const popular = vm.runInContext("menuCards[0]", context);
+  assert.equal(popular.nameEn, group.nameEn);
+  assert.deepEqual(Array.from(popular.flavorVariantIds), [2, 1, 3]);
+  assert.equal(popular.tags.filter(tag => tag.key === "popular").length, 1);
+  const options = popular.customizations[0].options;
+  const choice = id => {
+    const option = options.find(o => o.variantMenuId === id);
+    return { ...option, groupId: "flavor", optionId: option.id };
+  };
+  assert.equal(choice(1).variantTags.some(tag => tag.key === "popular"), false);
+  context.addToCart(context.getMenuId(popular), [choice(3)]);
+  context.addToCart(context.getMenuId(popular), [choice(3), { groupId: "toppings", optionId: "cheese", priceDelta: 2 }]);
+  context.addToCart(context.getMenuId(popular), [choice(1)]);
   const { items } = context.buildOrderPayload({});
   assert.deepEqual(Array.from(items, item => [item.menuId, item.quantity, item.unitPrice]),
-    [["menu-3", 2, 12], ["menu-3", 1, 14]]);
+    [["menu-3", 2, 12], ["menu-3", 1, 14], ["menu-1", 1, 12]]);
+});
+
+test("Popular keeps single items and whole matching groups once, without unrelated dishes", () => {
+  for (const mode of ["browse", "order"]) {
+    const c = createOrderContext(mode);
+    const rows = c.normalizeMenuRows([
+      { ...plain, tags: "Popular" }, spicy,
+      { ...plain, id: 3, tags: "Popular" },
+      { ...plain, id: 4, flavor_group: null, tags: "Popular" },
+      { ...plain, id: 5, flavor_group: null },
+      { ...plain, id: 6, flavor_group: { ...plain.flavor_group, id: "other" } }
+    ]);
+    const cards = c.prepareMenuFlavorFamilies(c.filterBySelectedCategory(rows, "Popular"));
+    assert.equal(cards.length, 2);
+    assert.deepEqual(Array.from(cards[0].flavorVariantIds), [2, 1, 3]);
+    assert.equal(cards[0].tags.filter(tag => tag.key === "popular").length, 1);
+    assert.equal(cards[1].id, 4);
+    assert.equal(c.hasMenuTag(c.prepareMenuFlavorFamilies(rows)[0], "popular"), true);
+    assert.equal(c.filterBySelectedCategory(rows.filter(m => !c.hasMenuTag(m, "popular")), "Popular").length, 0);
+  }
 });
 
 test("menu sets loop on swipe and repeated arrow presses without extra order choices", () => {

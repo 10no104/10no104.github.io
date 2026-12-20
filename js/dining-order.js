@@ -440,9 +440,12 @@ function buildFlavorFamilyItem({ members: variants, id: familyType, nameKo, name
   const basePrice = Math.min(...variants.map((item) => parsePriceNumber(item.price)));
   const options = variants.map((item, index) => getFlavorFamilyOption(item, familyType, basePrice, index));
   const preview = options[variants.indexOf(cover)] || options[0];
-  const commonTags = (base.tags || []).filter((tag) => variants.every((item) => (
+  const cardTags = (base.tags || []).filter((tag) => tag.key !== "popular" && variants.every((item) => (
     (item.tags || []).some((candidate) => candidate.key === tag.key && candidate.label === tag.label)
   )));
+  // Promote the card without changing the badges on individual selections.
+  const popular = variants.find(item => hasMenuTag(item, "popular"));
+  if (popular) cardTags.unshift(popular.tags.find(tag => tag.key === "popular"));
   const commonIngredients = variants.every((item) => String(item.ingredient || "") === String(base.ingredient || ""))
     ? base.ingredient
     : "";
@@ -457,7 +460,7 @@ function buildFlavorFamilyItem({ members: variants, id: familyType, nameKo, name
     price: basePrice,
     imageUrl: preview.imageUrl || base.imageUrl,
     flavorPreview: preview,
-    tags: commonTags,
+    tags: cardTags,
     ingredient: commonIngredients,
     dietaryTags: commonDietaryTags,
     customizations: [
@@ -651,7 +654,11 @@ function filterBySelectedCategory(menuItems, category) {
   }
 
   if (normalizedCategory.includes("popular")) {
-    return menuItems.filter((item) => item.tags.some((tag) => tag.key === "popular"));
+    const popularFamilies = new Set(menuItems
+      .filter(item => hasMenuTag(item, "popular"))
+      .map(item => item.flavor_group?.id)
+      .filter(Boolean));
+    return menuItems.filter(item => hasMenuTag(item, "popular") || popularFamilies.has(item.flavor_group?.id));
   }
 
   if (category === "All") return menuItems;
@@ -2433,7 +2440,7 @@ function renderMenuPreviewGallery(item) {
 
 function renderMenu() {
   const menuListEl = document.getElementById("menuList");
-  // Filter individual dishes so tags, prices and galleries reflect only matching flavors.
+  // Popular keeps whole families. Dietary and spicy filters select individual dishes.
   menuCards = prepareMenuFlavorFamilies(filterMenus(menuRows));
 
   if (!menuCards.length) {
