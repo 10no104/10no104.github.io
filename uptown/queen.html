@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261221-1" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261221-2" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261219-1" />
   <link rel="stylesheet" href="../css/uptown-map.css?v=20261219-1" />
 </head>
@@ -53,8 +53,16 @@
         </div>
       </div>
       <div class="topbar-actions">
-        <div class="business-day-control" title="Starts automatically at 6 AM Toronto time">
-          <strong id="businessDayStatus">Business Day · checking</strong>
+        <div class="business-day-control">
+          <strong id="businessDayStatus" title="Starts automatically at 6 AM Toronto time">Business Day · checking</strong>
+          <div class="floor-status">
+            <strong id="activeTableCount">— active tables</strong>
+            <span class="request-sync-status">
+              <span id="requestSyncStatus" role="status" data-state="checking">Connecting…</span>
+              <time id="requestSyncTime" title="Last order sync · Toronto time"></time>
+            </span>
+          </div>
+          <span id="reservationSyncStatus" role="status" hidden></span>
         </div>
         <a class="pill-btn" href="./menu/" target="_blank" rel="noopener">Menu</a>
         <a class="pill-btn" href="./table.html" target="_blank" rel="noopener">Edit layout</a>
@@ -110,10 +118,6 @@
           </div>
 
           <div class="control-row">
-            <div class="reservation-sync">
-              <span id="reservationSyncStatus" role="status">예약 불러오는 중</span>
-              <span>마지막 동기화 <time id="reservationSyncTime" title="토론토 시간">—</time></span>
-            </div>
             <div class="range-chips" id="dateFilterChips"></div>
           </div>
 
@@ -188,10 +192,6 @@
           <div class="order-key" aria-label="Item colors">
             <span data-menu-type="food">Food</span>
             <span data-menu-type="drink">Drink</span>
-          </div>
-          <div class="request-sync-status">
-            <span id="requestSyncStatus" role="status" data-state="checking">Connecting…</span>
-            <time id="requestSyncTime" title="Last order sync · Toronto time"></time>
           </div>
           <button class="request-refresh-btn" id="refreshRequestsBtn" type="button">Refresh</button>
         </div>
@@ -349,15 +349,21 @@
   <div class="table-backdrop" id="tableOrderHistoryModal" aria-hidden="true">
     <div class="table-modal" role="dialog" aria-modal="true" aria-labelledby="tableOrderHistoryTitle">
       <div class="table-modal-top">
-        <div>
+        <button class="modal-close" id="tableBack" type="button" aria-label="Back" hidden>
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
+        </button>
+        <div class="table-heading">
           <h3 id="tableOrderHistoryTitle">Table</h3>
           <p><span id="tableElapsed"></span><span id="tableOrderHistoryMeta"></span></p>
           <p id="tableActionError" role="alert" class="is-error" hidden></p>
         </div>
-        <button class="pill-btn" id="openStaffOrder" data-open-staff-order type="button">+ Add order</button>
-        <button class="pill-btn" id="openTableMove" type="button">Move</button>
-        <button class="pill-btn" id="toggleTableAudit" type="button" hidden>Full details</button>
-        <button class="pill-btn" id="toggleTableOrderHistoryDetails" type="button">Details</button>
+        <div class="table-tools" id="tableTools">
+          <button class="pill-btn" id="openStaffOrder" data-open-staff-order type="button">+ Add order</button>
+          <button class="pill-btn" id="toggleTableOrderHistoryDetails" type="button">Details</button>
+          <button class="pill-btn" id="openTableMove" type="button" hidden>Move Table</button>
+          <button class="pill-btn" id="openTableVoid" type="button" hidden>Void</button>
+          <button class="pill-btn" id="toggleTableAudit" type="button" hidden>Full Details</button>
+        </div>
         <button class="modal-close" id="closeTableOrderHistoryModal" type="button" aria-label="Dismiss table">×</button>
       </div>
       <div id="tableOrderLedgerPanel"></div>
@@ -419,6 +425,6 @@
   <script src="../js/queen-reservations.js?v=20261218-10"></script>
   <script src="../js/dining-bill.js?v=20261219-2"></script>
   <script src="../js/dining-menu-search.js?v=20261221-1"></script>
-  <script src="../js/dining-queen.js?v=20261221-1"></script>
+  <script src="../js/dining-queen.js?v=20261221-2"></script>
 </body>
 </html>

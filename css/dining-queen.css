@@ -216,8 +216,12 @@ a { color: inherit; text-decoration: none; }
 
 .business-day-control {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  justify-content: center;
+  gap: 3px 14px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
   padding: 9px 12px;
   border: 1px solid rgba(113, 88, 60, 0.14);
   border-radius: 999px;
@@ -226,8 +230,19 @@ a { color: inherit; text-decoration: none; }
 
 .business-day-control strong {
   color: #5f2731;
-  font-size: 0.72rem;
+  font-size: .78rem;
+  white-space: nowrap;
 }
+.floor-status {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  align-items: center;
+}
+.business-day-control #activeTableCount { color: #34241d; }
+.business-day-control #reservationSyncStatus[hidden] { display: none; }
+.business-day-control #reservationSyncStatus { font-size: .78rem; }
 
 .order-alert-bar {
   position: sticky;
@@ -2691,14 +2706,15 @@ a { color: inherit; text-decoration: none; }
 .order-key span { display: flex; align-items: center; gap: 6px; color: var(--item-ink); }
 .order-key span::before { content: ""; width: 10px; height: 14px; border-radius: 3px; background: var(--item-accent); }
 .request-sync-status {
-  display: flex;
-  flex-wrap: wrap;
+  display: inline-flex;
   align-items: center;
-  gap: 4px 10px;
-  color: #706156;
-  font-size: .84rem;
+  gap: 6px;
+  color: #5e5046;
+  font-size: .78rem;
   font-weight: 700;
+  white-space: nowrap;
 }
+#requestSyncStatus[data-state="ok"] { text-transform: uppercase; }
 #requestActionError { color: #92394d; font-weight: 700; margin: 10px 0; }
 #requestSyncStatus[data-state="checking"] { color: #91601b; }
 
@@ -2710,7 +2726,6 @@ a { color: inherit; text-decoration: none; }
 }
 @media (max-width: 600px) {
   .order-key { order: 1; width: 100%; }
-  .request-sync-status time { display: none; }
 }
 
 .request-queue {
@@ -2751,7 +2766,7 @@ a { color: inherit; text-decoration: none; }
 .ticket-heading strong { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 1.26rem; line-height: 1.25; }
 .ticket-heading span { font-size: .83rem; font-weight: 650; }
 .ticket-heading span:last-child { font-size: 1.5rem; line-height: 1; }
-.request-toolbar .request-sync-status { margin: 0 0 0 auto; }
+.request-toolbar .request-refresh-btn { margin-left: auto; }
 .request-card { display: grid; gap: 6px; padding: 10px; background: white; }
 .request-card + .request-card { border-top: 1px solid #e8dfd7; }
 .request-card.is-new { background: #fff6e5; }
@@ -3235,18 +3250,6 @@ textarea {
   padding: 14px 18px 0;
 }
 
-.reservation-sync {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 12px;
-  color: #685749;
-  font-size: 0.8rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
 #reservationSyncStatus,
 #requestSyncStatus {
   display: inline-flex;
@@ -3502,7 +3505,7 @@ textarea {
 
 /* Browse and cart each have one scroll area, above the same action bar. */
 body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
-#tableOrderHistoryModal:has(.is-ordering) {
+#tableOrderHistoryModal:has(.is-ordering, .is-void) {
   top: var(--menu-top, 0px);
   height: var(--menu-height, 100dvh);
   bottom: auto;
@@ -4491,6 +4494,11 @@ body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
   .topbar-actions > * {
     flex: 1 1 0;
   }
+  .topbar-actions .business-day-control {
+    flex-basis: 100%;
+    padding: 6px 8px;
+    border-radius: 14px;
+  }
 
   .cashier-code-bar {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -4726,6 +4734,13 @@ body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
   .topbar-actions .pill-btn { padding: 0 9px; font-size: .83rem; }
 }
 
+@media (max-width: 760px) {
+  .topbar { flex-wrap: wrap; }
+  .topbar-actions { flex: 1 0 100%; flex-wrap: wrap; gap: 5px; }
+  .topbar-actions .business-day-control { flex: 1 0 100%; }
+  .topbar-actions .pill-btn { flex: 1 1 auto; padding-inline: 5px; }
+}
+
 @media (min-width: 900px) and (orientation: landscape) {
   .shell {
     width: min(calc(100% - 24px), 1280px);
@@ -4865,7 +4880,13 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
   background: var(--table-tone, #613d31);
   color: #fff;
 }
-#tableOrderHistoryModal .table-modal-top > div { flex: 1; }
+#tableOrderHistoryModal .table-heading { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#tableOrderHistoryModal .table-tools { display: flex; gap: 7px; }
+#tableOrderHistoryModal .table-tools[hidden] { display: none; }
+#tableOrderHistoryModal .table-tools button { min-width: 72px; }
+#tableOrderHistoryModal .table-modal-top #openTableVoid { color: #80243a; background: #fff1ed; }
+#tableOrderHistoryModal .table-modal-top #toggleTableAudit { background: #fff; color: var(--table-tone, #613d31); }
+#tableOrderHistoryModal .table-modal-top #tableBack:not([hidden]) { display: grid; place-items: center; }
 #tableOrderHistoryModal .table-modal-top h3 { font-size: 1.45rem; margin: 0; }
 #tableOrderHistoryModal .table-modal-top p { margin: 3px 0 0; color: white; font-size: .88rem; }
 #tableOrderHistoryModal .table-modal-top p.is-error { color: #ffe19a; font-weight: 750; }
@@ -4880,7 +4901,6 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
 #tableOrderHistoryModal button { touch-action: manipulation; }
 #tableOrderHistoryModal button:disabled { opacity: .55; cursor: default; }
 #tableOrderHistoryModal .table-modal-top { position: sticky; top: 0; z-index: 3; }
-#tableOrderHistoryModal .table-modal-top > div { min-width: 0; overflow-wrap: anywhere; }
 #tableOrderHistoryModal .table-modal-top h3 { max-height: 3em; overflow-y: auto; }
 #tableOrderHistoryModal #openStaffOrder { background: white; color: var(--table-tone); }
 #tableElapsed:not(:empty) + #tableOrderHistoryMeta:not(:empty)::before { content: " · "; }
@@ -4910,10 +4930,10 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
 }
 .table-detail-order header span { margin-left: auto; }
 .table-detail-order .request-note { margin: 8px 12px; }
-#tableOrderHistoryModal #tableOrderLedgerPanel:not(:empty) { padding: 0 12px; }
-#tableOrderLedgerPanel .party-ledger-panel { margin: 10px 0 0; padding: 0 10px; }
-.table-corrections[open] { padding-bottom: 10px; }
-.table-corrections summary { color: var(--wine); }
+#tableOrderHistoryModal .table-modal.is-void { width: min(800px, 100%); max-height: 100%; }
+#tableOrderLedgerPanel .party-ledger-panel { margin: 12px 0 0; }
+#tableOrderLedgerPanel .party-ledger-panel > p { margin: 0; color: #604d41; font-size: .92rem; }
+#tableOrderLedgerPanel input { scroll-margin-block: 96px; }
 
 #tableManualOrderPanel:not(:empty),
 #tableOrderLedgerPanel:not(:empty),
@@ -4936,24 +4956,55 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
 }
 .split-item[data-menu-type]:not([aria-pressed="true"]) { background: var(--item-bg, #fff); }
 .item-served { text-align: center; white-space: nowrap; }
-#tableOrderPaymentSummary {
-  display: grid;
-  gap: 12px;
-  background: #fff;
-  padding: 16px;
-  border-radius: 16px;
-  border: 1px solid var(--line);
+/* Keep the bill actions in view while the tickets scroll. */
+#tableOrderHistoryModal .table-modal.is-details {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: min(94dvh, 100%);
 }
-.bill-line, .bill-due, .bill-caption, .split-count, .split-intro {
+.is-details .table-bill-layout {
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+}
+.is-details .table-order-history-list {
+  min-height: 0;
+  max-height: none;
+  grid-auto-rows: max-content;
+  align-content: start;
+  padding: 0;
+}
+#tableOrderPaymentSummary {
+  min-width: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bill-checkout, .bill-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px;
+  flex: none;
+}
+.bill-breakdown { display: grid; gap: 8px; }
+.bill-line, .bill-due, .split-count, .split-intro {
   display: flex;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
 }
-.bill-caption { font-size: 1.08rem; }
-.bill-line { color: #695748; font-size: .94rem; }
-.bill-due { padding-top: 12px; border-top: 1px dashed #c7bba9; font-weight: 800; }
-.bill-due strong { font-size: 1.56rem; }
+.bill-line { color: #695748; font-size: .92rem; }
+.bill-due { font-weight: 800; }
+.bill-line + .bill-due { padding-top: 7px; border-top: 1px dashed #c7bba9; }
+.bill-due strong { font-size: 1.45rem; line-height: 1.15; }
+.bill-actions { display: flex; gap: 8px; }
+.bill-actions .bill-primary { flex: 1; }
 #tableOrderPaymentSummary button, .split-item {
   font: inherit;
   font-size: .9rem;
@@ -4965,15 +5016,25 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
   color: #563e30;
   cursor: pointer;
 }
-#tableOrderPaymentSummary .bill-primary { background: var(--wine); color: #fff; min-height: 54px; font-size: 1rem; }
-#tableOrderPaymentSummary .split-toggle { min-width: 80px; padding: 0 14px; color: var(--wine); }
-.split-tabs, .split-shares {
+#tableOrderPaymentSummary .bill-primary { background: var(--wine); color: #fff; min-height: 50px; font-size: .97rem; }
+#tableOrderPaymentSummary .split-toggle {
+  flex: 0 0 43%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  background: #1c635b;
+  color: #fff;
+  font-size: .96rem;
+  padding: 0 3px;
+}
+.split-tabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
 }
-.split-shares { grid-template-columns: repeat(2, minmax(0, 1fr)); overflow-y: auto; max-height: clamp(102px, 22dvh, 190px); }
-.split-shares button { display: grid; gap: 2px; padding: 7px; }
+.split-shares { display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; }
+.split-shares button { display: grid; gap: 2px; padding: 6px 9px; flex: 1 0 86px; }
 .split-shares span, .split-intro small, .split-item small { font-size: .78rem; font-weight: 600; }
 .split-count button { min-width: 46px; }
 #tableOrderPaymentSummary [aria-pressed="true"], .split-item[aria-pressed="true"] {
@@ -5006,12 +5067,9 @@ div.split-item { cursor: default; }
   .table-bill-layout, .table-tickets { grid-template-columns: minmax(0, 1fr); }
   #tableOrderHistoryModal { padding: 6px; }
   #tableOrderHistoryModal .table-modal-top { flex-wrap: wrap; padding: 12px; gap: 6px; }
-  #tableOrderHistoryModal .table-modal-top > div { flex-basis: 100%; }
   .table-order-history-list { max-height: none; }
-  .request-toolbar .request-sync-status { font-size: .72rem; }
 }
 
-.table-corrections summary,
 #orderHistoryTitle {
   padding: 12px 4px;
   font-weight: 800;
@@ -5030,23 +5088,25 @@ div.split-item { cursor: default; }
   #tableOrderHistoryModal .table-modal { border-radius: 18px; }
   #tableOrderHistoryModal .table-modal-top {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) 44px;
+    grid-template-columns: auto minmax(0, 1fr) 44px;
     gap: 6px;
     padding: 10px 12px;
   }
-  #tableOrderHistoryModal .table-modal-top > div { grid-column: 1 / 4; }
-  #tableOrderHistoryModal .modal-close { grid-column: 4; grid-row: 1; }
+  #tableOrderHistoryModal .table-heading { grid-column: 2; grid-row: 1; }
+  #tableOrderHistoryModal .is-summary .table-heading { grid-column: 1 / 3; }
+  #tableOrderHistoryModal #tableBack { grid-column: 1; grid-row: 1; }
+  #tableOrderHistoryModal #closeTableOrderHistoryModal { grid-column: 3; grid-row: 1; }
+  #tableOrderHistoryModal .table-tools {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: 1.2fr .78fr 1.2fr;
+  }
+  #tableOrderHistoryModal .is-summary .table-tools { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  #tableOrderHistoryModal .table-tools button { min-width: 0; white-space: normal; }
   #tableOrderHistoryModal .table-modal-top h3 { font-size: 1.14rem; }
   #tableOrderHistoryModal .table-modal-top p { font-size: .8rem; margin-top: 0; }
   #tableOrderHistoryModal .table-modal-top button { font-size: .84rem; padding: 0 5px; }
   #tableOrderHistoryModal .table-modal-top .modal-close { font-size: 1.2rem; width: 44px; }
-  #tableOrderHistoryModal :is(.is-summary, .is-audit) .pill-btn { grid-column: span 2; }
-  #tableOrderHistoryModal .is-details #toggleTableOrderHistoryDetails { grid-column: span 2; }
-  #tableOrderHistoryModal :is(.is-ordering,.is-moving) .table-modal-top {
-    grid-template-columns: minmax(0,1fr) 64px 44px;
-  }
-  #tableOrderHistoryModal :is(.is-ordering,.is-moving) .table-modal-top > div { grid-column: 1; }
-  #tableOrderHistoryModal :is(.is-ordering,.is-moving) .modal-close { grid-column: 3; }
   #tableOrderHistoryModal:has(.is-ordering) { padding: 0; }
   #tableOrderHistoryModal .table-modal.is-ordering { border-radius: 0; }
   #tableOrderHistoryModal #tableManualOrderPanel:not(:empty), #tableMovePanel {
@@ -5062,7 +5122,29 @@ div.split-item { cursor: default; }
   .staff-order-category { padding: 0 12px; font-size: .81rem; }
   .table-bill-layout { grid-template-columns: minmax(0,1fr); }
   .is-summary .table-order-history-list { max-height: calc(92dvh - 155px); }
-  .is-details .table-order-history-list { max-height: 42dvh; }
+  #tableOrderHistoryModal .table-modal.is-details { max-height: 100%; }
+  .is-details .table-bill-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 9px max(8px, env(safe-area-inset-bottom));
+  }
+  .is-details .table-order-history-list { flex: 1 1 auto; gap: 8px; }
+  #tableOrderPaymentSummary:not([hidden]) { display: contents; }
+  .bill-options { order: -1; gap: 6px; padding: 6px; }
+  .bill-checkout { gap: 8px; padding: 10px; }
+  .bill-breakdown { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 14px; }
+  .bill-line { font-size: .84rem; flex-wrap: wrap; gap: 0 4px; }
+  .bill-line:nth-child(even) { border-left: 1px solid var(--line); padding-left: 12px; }
+  .bill-due { grid-column: 1 / -1; }
+  .split-item { min-height: 50px; padding: 8px 10px; }
+  .split-intro { font-size: .87rem; padding: 2px 4px; }
+  .table-detail-order header { padding: 8px 11px; gap: 4px 8px; }
+  #tableOrderHistoryModal .is-details .table-current-order-item {
+    padding: 10px 11px;
+    grid-template-columns: 28px minmax(0,1fr) auto;
+    gap: 6px;
+  }
   .party-ledger-item { grid-template-columns: minmax(0,1fr); padding: 8px; }
   .party-ledger-item-actions { display: grid; grid-template-columns: 62px 1fr 1fr; }
   .party-ledger-item-actions input[type="text"] { grid-column: 1 / -1; grid-row: 1; width: 100%; }
@@ -5074,6 +5156,37 @@ div.split-item { cursor: default; }
   .party-selection-actions button { min-height: 44px; padding: 0 8px; font-size: .76rem; }
   .party-selection-bar { gap: 5px; padding: 6px; position: sticky; top: 0; z-index: 25; }
   .table-map-grid.is-list { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+}
+/* Use the phone's width in landscape so the payment controls stay in reach. */
+@media (min-width: 560px) and (max-height: 530px) {
+  #tableOrderHistoryModal { padding: 4px; }
+  #tableOrderHistoryModal .table-modal.is-details { max-height: 100%; }
+  #tableOrderHistoryModal .is-details .table-modal-top {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 5px 10px;
+  }
+  #tableOrderHistoryModal .is-details .table-modal-top h3 { font-size: 1rem; }
+  #tableOrderHistoryModal .is-details .table-modal-top p { margin: 0; font-size: .76rem; }
+  #tableOrderHistoryModal .is-details .table-tools button { padding-inline: 6px; font-size: .8rem; }
+  .is-details .table-bill-layout {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(256px,40%);
+    padding: 6px;
+    gap: 6px;
+  }
+  #tableOrderPaymentSummary:not([hidden]) { display: flex; gap: 4px; }
+  .bill-options, .bill-checkout { padding: 5px; gap: 4px; }
+  .bill-breakdown { gap: 4px; }
+  .bill-line, .split-intro { font-size: .82rem; }
+  .bill-due strong { font-size: 1.2rem; }
+  .split-shares button { display: flex; justify-content: center; align-items: center; gap: 6px; flex-basis: 114px; padding: 4px 6px; white-space: nowrap; }
+  #tableOrderPaymentSummary button, #tableOrderPaymentSummary .bill-primary { min-height: 44px; font-size: .88rem; }
+}
+@media (max-width: 559px) and (max-height: 530px) {
+  #tableOrderHistoryModal .table-modal.is-details { overflow-y: auto; }
+  .is-details .table-bill-layout, .is-details .table-order-history-list { flex: none; overflow: visible; }
 }
 @media (max-height: 450px) {
   #tableOrderHistoryModal:has(.is-ordering) { padding: 0; }

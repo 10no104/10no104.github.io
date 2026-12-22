@@ -1284,7 +1284,16 @@ function renderPartySelectionBar() {
   assignButton.disabled = tableCodes.length === 0 || state.partySetupSaving;
 }
 
+function renderActiveTableCount() {
+  // Count physical tables across all floors, including parties with no orders.
+  const count = state.partyArchitectureAvailable && !state.partyLoadError
+    ? state.partySnapshot.tables.filter(t => t.current_party_id && getDiningParty(t.current_party_id)?.status === "ACTIVE").length
+    : null;
+  document.getElementById("activeTableCount").textContent = `${count ?? "—"} active table${count === 1 ? "" : "s"}`;
+}
+
 function renderTableMap() {
+  renderActiveTableCount();
   const grid = document.getElementById("tableMapGrid");
   if (!grid) return;
   renderPartySelectionBar();
@@ -1519,7 +1528,7 @@ function renderTableDetails(requests) {
         <strong>${Number(item.quantity)}×</strong>
         <div class="table-current-order-item-copy"><span>${escapeHtml(item.nameEn || item.nameKo || "Menu item")}</span>
           ${renderOrderItemCustomizations(item.customizations)}
-          <small>${servedCount(item)}/${Number(item.quantity)} served</small></div>
+          ${pending ? `<small>${servedCount(item)}/${Number(item.quantity)} served</small>` : ""}</div>
         <b>${formatRequestMoney(item.lineTotal ?? item.quantity * item.unitPrice)}</b>
       </div>`).join("")}
       ${r.note ? `<p class="request-note">${escapeHtml(r.note)}</p>` : ""}
@@ -1653,14 +1662,15 @@ function renderBillControls(balance, requests, waiting, hasParty, hasSession) {
   const split = state.tableSplit;
   const sum = buildSimpleBillData(requests);
   const row = (label, value) => `<div class="bill-line"><span>${label}</span><b>${formatRequestMoney(value)}</b></div>`;
-  const totals = `
+  const totals = `<div class="bill-breakdown">
     ${!split && DiningBill.cents(sum.total) === DiningBill.cents(total) ? row("Subtotal", sum.subtotal) + row("Tax", sum.tax) : ""}
     ${paid || !ledger ? row("Total", total) : ""}
     ${paid ? row("Paid", paid) : ""}
-    ${ledger ? `<div class="bill-due"><span>${paid ? "Remaining" : "Total"}</span><strong>${displayCents(due)}</strong></div>` : ""}`;
+    ${ledger ? `<div class="bill-due"><span>${paid ? "Remaining" : "Total"}</span><strong>${displayCents(due)}</strong></div>` : ""}
+    </div>`;
   if (!due) {
-    return `${totals}${hasParty || hasSession ? `<button type="button" class="bill-primary" data-close-table ${disabled}>
-      ${state.tableSessionEnding ? "Closing…" : "Close table"}</button>` : ""}`;
+    return `<div class="bill-checkout">${totals}${hasParty || hasSession ? `<button type="button" class="bill-primary" data-close-table ${disabled}>
+      ${state.tableSessionEnding ? "Closing…" : "Close table"}</button>` : ""}</div>`;
   }
 
   const bills = split ? DiningBill.shares(split) : [];
@@ -1669,12 +1679,8 @@ function renderBillControls(balance, requests, waiting, hasParty, hasSession) {
   const close = amount === due && !waiting;
   const action = state.partyPaymentSaving ? "Recording…" : state.tableSessionEnding ? "Closing…"
     : close ? "Pay & close" : "Record payment";
-  return `
-    <div class="bill-caption"><strong>${split ? "Split bill" : "One bill"}</strong>
-      <button type="button" class="split-toggle" data-split-mode="${split ? "single" : "items"}" ${disabled}>
-        ${split ? "One bill" : "Split"}</button>
-    </div>
-    ${split && !split.locked ? `<div class="split-tabs">
+  const options = split ? `<div class="bill-options">
+    ${!split.locked ? `<div class="split-tabs">
       ${["items", "equal", "mixed"].map(mode => `<button type="button" data-split-mode="${mode}"
         aria-pressed="${mode === split.mode}" ${disabled}>${mode[0].toUpperCase() + mode.slice(1)}</button>`).join("")}
     </div>` : ""}
@@ -1689,10 +1695,20 @@ function renderBillControls(balance, requests, waiting, hasParty, hasSession) {
           ${bill.paid ? "disabled" : disabled}>
           <span>Bill ${index + 1}</span><b>${bill.paid ? "✓ Paid" : displayCents(bill.total)}</b></button>`).join("")}
       </div>` : ""}
-    ${totals}
-    <button type="button" class="bill-primary" data-record-party-payment ${!amount ? "disabled" : disabled}>
-      ${action}${split ? ` · ${displayCents(amount)}` : ""}
-    </button>`;
+  </div>` : "";
+  return `${options}
+    <div class="bill-checkout">
+      ${totals}
+      <div class="bill-actions">
+        ${split ? "" : `<button type="button" class="split-toggle" data-split-mode="items" ${disabled}>
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+            <path d="M12 21v-8L3 4m0 6V4h6m3 9 9-9m-6 0h6v6"/>
+          </svg>Split Bill</button>`}
+        <button type="button" class="bill-primary" data-record-party-payment ${!amount ? "disabled" : disabled}>
+          ${action}${split ? ` · ${displayCents(amount)}` : ""}
+        </button>
+      </div>
+    </div>`;
 }
 
 function renderTableOrderHistoryModal() {
@@ -1738,7 +1754,8 @@ function renderTableOrderHistoryModal() {
   const split = state.tableSplit;
   const waiting = countOutstanding(currentRequests);
   const tableLabel = partyTableCodes.length > 1 ? `Tables ${partyTableCodes.join(" + ")}` : `Table ${tableCode}`;
-  title.textContent = tableLabel;
+  const tool = split ? "Split Bill" : state.tableView === "void" ? "Void" : audit ? "Full Details" : "";
+  title.textContent = tool ? `${tableLabel} · ${tool}` : tableLabel;
   const qrLabel = activeParty ? formatDiningQrList(partyQrs)
     : activeSession ? `QR ${String(activeSession.qr_number).padStart(2, "0")}` : "";
   showTableMinutes(activeParty?.created_at || activeSession?.started_at);
@@ -1748,30 +1765,43 @@ function renderTableOrderHistoryModal() {
   error.hidden = !error.textContent;
   const modal = document.querySelector("#tableOrderHistoryModal .table-modal");
   const view = ordering ? "ordering" : moving ? "moving" : state.tableView;
-  const viewChanged = modal.dataset.view !== view;
+  const viewChanged = modal.dataset.view !== view || modal.classList.contains("is-splitting") !== Boolean(split);
   modal.dataset.view = view;
   modal.className = `table-modal ${getDiningPartyToneClass(partyId, currentRequests)} is-${view}`;
+  modal.classList.toggle("is-splitting", Boolean(split));
   if (viewChanged) {
-    modal.scrollTop = list.scrollTop = 0;
+    modal.scrollTop = list.scrollTop = paymentSummary.scrollTop = 0;
   }
   const moveButton = document.getElementById("openTableMove");
   const auditButton = document.getElementById("toggleTableAudit");
   const busy = state.partyPaymentSaving || state.tableSessionEnding || state.tableMoveSaving
     || state.staffManualOrderSaving || state.adjustmentSavingIds.size > 0;
-  layout.hidden = audit || ordering || moving;
-  addButton.hidden = !activeParty || !summary || ordering;
-  moveButton.hidden = !partyId || summary || audit || moving || Boolean(split);
-  auditButton.hidden = !partyId || summary || moving || Boolean(split);
-  auditButton.textContent = audit ? "Back to bill" : "Full details";
-  detailButton.hidden = Boolean(split);
-  detailButton.textContent = ordering || moving ? "Back" : summary ? "Details" : "Summary";
-  for (const button of [addButton, detailButton, moveButton, auditButton]) button.disabled = busy;
+  const voidButton = document.getElementById("openTableVoid");
+  const backButton = document.getElementById("tableBack");
+  const showTools = view === "details" && !split && Boolean(partyId);
+  layout.hidden = view !== "summary" && view !== "details";
+  addButton.hidden = view !== "summary" || !activeParty;
+  detailButton.hidden = view !== "summary";
+  moveButton.hidden = auditButton.hidden = voidButton.hidden = !showTools;
+  document.getElementById("tableTools").hidden = view !== "summary" && !showTools;
+  backButton.hidden = view === "summary";
+  backButton.setAttribute("aria-label", !split && (view === "details" || ordering) ? "Back to table" : "Back to details");
+  for (const button of [addButton, detailButton, moveButton, voidButton, auditButton, backButton]) button.disabled = busy;
   if (!layout.hidden) {
     paymentSummary.hidden = summary;
-    const shareScroll = paymentSummary.querySelector(".split-shares")?.scrollTop || 0;
+    const oldShares = paymentSummary.querySelector(".split-shares");
+    const shareOffset = oldShares?.scrollLeft || 0;
+    const lastActive = oldShares?.querySelector('[aria-pressed="true"]')?.dataset.billIndex;
     paymentSummary.innerHTML = summary ? "" : renderBillControls(balance, currentRequests, waiting, activeParty, activeSession);
     const shareList = paymentSummary.querySelector(".split-shares");
-    if (shareList) shareList.scrollTop = shareScroll;
+    if (shareList) {
+      shareList.scrollLeft = shareOffset;
+      const selected = shareList.querySelector('[aria-pressed="true"]');
+      if (selected && lastActive !== selected.dataset.billIndex) {
+        shareList.scrollLeft += selected.getBoundingClientRect().left - shareList.getBoundingClientRect().left
+          - (shareList.clientWidth - selected.offsetWidth) / 2;
+      }
+    }
     list.innerHTML = summary ? renderTableSummary(currentRequests, balance)
       : split && balance ? renderSplitItems(split, DiningBill.shares(split)[split.active], currentRequests)
       : renderTableDetails(currentRequests);
@@ -1783,11 +1813,14 @@ function renderTableOrderHistoryModal() {
       || Boolean(manualOrderPanel.dataset.saving) !== state.staffManualOrderSaving) {
     renderStaffManualOrderPanel();
   }
-  const corrections = state.tableView === "details" && !moving && !split && activeParty;
-  if (!corrections || !ledgerPanel.contains(document.activeElement) || state.adjustmentSavingIds.size) {
-    const expanded = !viewChanged && ledgerPanel.querySelector("details")?.open;
-    ledgerPanel.innerHTML = corrections ? renderTableCorrections(balance) : "";
-    if (expanded && ledgerPanel.querySelector("details")) ledgerPanel.querySelector("details").open = true;
+  if (view !== "void") ledgerPanel.replaceChildren();
+  else if (!ledgerPanel.querySelector("input:focus") || state.adjustmentSavingIds.size) {
+    const inputKey = input => input.type + (input.dataset.adjustReasonInput || input.dataset.adjustQuantityInput);
+    const drafts = new Map(Array.from(ledgerPanel.querySelectorAll("input"), input => [inputKey(input), input.value]));
+    ledgerPanel.innerHTML = renderTableCorrections(balance);
+    ledgerPanel.querySelectorAll("input").forEach(input => {
+      if (drafts.has(inputKey(input))) input.value = drafts.get(inputKey(input));
+    });
   }
   auditPanel.innerHTML = audit ? renderDiningPartyAuditPanel(state.tableOrderAudit) : "";
 }
@@ -2005,11 +2038,7 @@ async function refreshBusinessDay() {
   if (refreshId !== businessDayRefreshId) return;
   const previous = state.businessDate;
   state.businessDate = day.business_date;
-  const remaining = Math.max(Number(day.total || 0) - Number(day.paid || 0), 0);
-  status.textContent = `Business Day ${day.business_date} · ${formatRequestMoney(remaining)} remaining`;
-  if (day.prior_remaining > 0) {
-    status.textContent += ` · ${formatRequestMoney(day.prior_remaining)} from earlier days`;
-  }
+  status.textContent = `Business Day ${day.business_date}`;
 
   // Follow the rollover unless staff are browsing an older date.
   if (previous !== state.businessDate) {
@@ -2187,10 +2216,11 @@ function confirmPaymentItems(items, label) {
 }
 
 function renderTableCorrections(balance) {
-  if (!balance?.ledger_enabled) return "";
+  if (!balance) return state.tableOrderBalanceBusy ? "<p>Loading items…</p>"
+    : '<button type="button" class="pill-btn" data-bill-retry>Reload bill</button>';
+  if (!balance.ledger_enabled) return "<p>Voids are unavailable for this bill.</p>";
   const items = Array.isArray(balance.items) ? balance.items : [];
   const payableItems = items.filter(item => Number(item.remaining) > 0);
-  if (!payableItems.length) return "";
   const servedById = new Map();
   for (const request of state.diningRequests) {
     if (request.party_id !== state.tableOrderHistoryPartyId) continue;
@@ -2200,11 +2230,12 @@ function renderTableCorrections(balance) {
   }
   const adjustable = payableItems.filter(item => !item.locked && !Number(item.paid)
     && item.status !== "completed" && (servedById.get(Number(item.order_item_id)) || 0) < Number(item.quantity));
-  if (!adjustable.length) return "";
+  if (!adjustable.length) return items.length
+    ? "<p>No items available to void. Paid or served items are locked.</p>"
+    : "<p>No items to void yet.</p>";
   return `
     <section class="party-ledger-panel">
-      <details class="table-corrections">
-        <summary>Void / adjust items</summary>
+      <p>Enter a reason to void an item or reduce its quantity. Served and paid items are locked.</p>
       <div class="party-ledger-items">
         ${adjustable.map((item) => {
           const itemId = Number(item.order_item_id);
@@ -2233,7 +2264,6 @@ function renderTableCorrections(balance) {
           `;
         }).join("")}
       </div>
-      </details>
     </section>
   `;
 }
@@ -2627,6 +2657,7 @@ async function adjustDiningOrderItem(orderItemId, newQuantity, reason = "") {
     ++balanceLoadId;
     state.tableOrderBalanceBusy = false;
     state.tableOrderBalance = result?.balance || state.tableOrderBalance;
+    state.tableView = "details";
     state.tableOrderAudit = null;
     state.tableOrderAuditPartyId = null;
     await refreshDiningRequests({ manual: true });
@@ -2664,7 +2695,7 @@ async function recordSelectedPartyPayment() {
   if (bill.paid || !bill.total || bill.total > due || (plan.mode === "single" && bill.total !== due)) return;
   const allocations = DiningBill.payment(bill);
   if (allocations.length > 100) {
-    window.alert("This payment has over 100 items. Use Split → Items for smaller groups.");
+    window.alert("This payment has over 100 items. Use Split Bill → Items for smaller groups.");
     return;
   }
   const party = getDiningParty(partyId);
@@ -5007,26 +5038,20 @@ function bootstrapAdmin() {
 }
 
 const reservationStatus = document.getElementById("reservationSyncStatus");
-const reservationTime = document.getElementById("reservationSyncTime");
-const reservationClock = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/Toronto", hourCycle: "h23",
-  month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit"
-});
 let reservationReading = false;
 let reservationStaleTimer;
 
 function showReservationStatus(message, kind = "warning") {
   clearTimeout(reservationStaleTimer);
-  if (reservationStatus.textContent !== message) reservationStatus.textContent = message;
+  reservationStatus.hidden = kind === "ok";
+  const label = `예약 · ${message}`;
+  if (reservationStatus.textContent !== label) reservationStatus.textContent = label;
   reservationStatus.dataset.state = kind;
   document.getElementById("reservationSyncWarning").hidden = kind !== "warning";
 }
 
 function markReservationsSynced() {
   // A successful revision check also confirms that the displayed list is current.
-  const checked = new Date();
-  reservationTime.dateTime = checked.toISOString();
-  reservationTime.textContent = reservationClock.format(checked).replace(",", "");
   showReservationStatus("연결됨", "ok");
   const staleAfter = (queenReservations.live() ? ReservationAPI.safetyCheckMs : RESERVATION_REFRESH_MS)
     + 2 * RESERVATION_REFRESH_MS;
@@ -5310,14 +5335,24 @@ document.getElementById("openStaffOrder").addEventListener("click", () => {
   renderTableOrderHistoryModal();
 });
 document.getElementById("toggleTableOrderHistoryDetails").addEventListener("click", () => {
+  state.tableView = "details";
+  renderTableOrderHistoryModal();
+});
+document.getElementById("tableBack").addEventListener("click", () => {
   if (state.staffManualOrderOpen || state.tableMove) return exitTableTool();
-  state.tableView = state.tableView === "summary" ? "details" : "summary";
+  if (state.tableSplit) state.tableSplit = null;
+  else state.tableView = state.tableView === "details" ? "summary" : "details";
+  state.partyActionError = "";
+  renderTableOrderHistoryModal();
+});
+document.getElementById("openTableVoid").addEventListener("click", () => {
+  state.tableView = "void";
   renderTableOrderHistoryModal();
 });
 document.getElementById("toggleTableAudit").addEventListener("click", () => {
-  state.tableView = state.tableView === "details" ? "audit" : "details";
+  state.tableView = "audit";
   renderTableOrderHistoryModal();
-  if (state.tableView === "audit") loadDiningPartyAudit(state.tableOrderHistoryPartyId, { force: true });
+  loadDiningPartyAudit(state.tableOrderHistoryPartyId, { force: true });
 });
 document.getElementById("openTableMove").addEventListener("click", () => {
   const links = getDiningPartyTables(state.tableOrderHistoryPartyId, { activeOnly: true });
@@ -5432,7 +5467,7 @@ document.getElementById("tableOrderHistoryModal").addEventListener("click", (eve
   if (!balance?.ledger_enabled) return;
   if (data.splitMode) {
     if (plan?.mode === data.splitMode) return;
-    state.tableSplit = data.splitMode === "single" ? null : DiningBill.create(balance, data.splitMode, plan?.count);
+    state.tableSplit = DiningBill.create(balance, data.splitMode, plan?.count);
     document.getElementById("tableOrderHistoryList").scrollTop = 0;
   } else if (plan && data.billIndex) {
     plan.active = Number(data.billIndex);
@@ -5546,7 +5581,7 @@ calendarNext.addEventListener("click", () => {
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     if (document.getElementById("tableOrderHistoryModal")?.classList.contains("is-open")) {
-      if (state.tableMove || state.staffManualOrderOpen) exitTableTool();
+      if (state.staffManualOrderOpen || state.tableView !== "summary") document.getElementById("tableBack").click();
       else closeTableOrderHistoryModal();
     } else if (document.getElementById("guestLookupModal")?.classList.contains("is-open")) {
       closeGuestLookupModal();
