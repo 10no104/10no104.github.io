@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261221-4" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261222-1" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261219-1" />
   <link rel="stylesheet" href="../css/downtown-map.css?v=20261219-1" />
 </head>
@@ -27,15 +27,12 @@
     <strong>START SHIFT</strong>
     <span id="shiftStartMessage">Tap anywhere to enable order and reservation alerts</span>
   </button>
-  <button class="fullscreen-order-alert" id="fullscreenOrderAlert" type="button" aria-label="Open new alerts" hidden>
-    <strong id="fullscreenOrderAlertLabel">NEW ORDER ×1</strong>
-    <span id="fullscreenOrderAlertMessage">Tap anywhere to view and confirm</span>
-  </button>
+  <div class="fullscreen-order-alert" id="fullscreenOrderAlert" role="group" aria-label="New alerts" hidden></div>
   <div class="shell">
     <section class="order-alert-bar" id="orderAlertBar" role="alert" aria-live="assertive" hidden>
       <div class="order-alert-icon" aria-hidden="true">!</div>
       <div class="order-alert-copy">
-        <strong id="orderAlertTitle">New request waiting</strong>
+        <div id="orderAlertTitle"></div>
         <span id="orderAlertMessage">Confirm the request to stop the alarm.</span>
       </div>
       <div class="order-alert-actions">
@@ -149,9 +146,11 @@
           </div>
           <div class="party-selection-actions">
             <button id="cancelPartyTableSelection" type="button">Cancel</button>
-            <button class="is-primary" id="openPartyQrAssignment" type="button">Choose QR</button>
+            <button id="openPartyQrAssignment" type="button">Choose QR</button>
+            <button class="take-order" id="takeDirectOrder" type="button" aria-label="Take order without a QR">Take order</button>
           </div>
         </div>
+        <p id="tableSetupError" role="alert" hidden></p>
         <div class="seat-key" aria-label="Table colors">
           <span class="is-no-orders">No orders</span><span class="is-single">Single</span><span class="is-group">Group</span>
         </div>
@@ -340,15 +339,22 @@
     <div class="table-modal" role="dialog" aria-modal="true" aria-labelledby="qrAssignmentTitle">
       <div class="table-modal-top">
         <div>
-          <h3 id="qrAssignmentTitle">Assign one QR</h3>
+          <h3 id="qrAssignmentTitle">Open table</h3>
           <p id="qrAssignmentMeta">Choose one available QR for the selected tables.</p>
         </div>
         <button class="modal-close" id="closeQrAssignmentModal" type="button">×</button>
       </div>
-      <div class="qr-assignment-selection" id="qrAssignmentSelectionSummary">No QR selected</div>
+      <button class="take-order" id="takeOrderFromQr" type="button">
+        <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 4h12a2 2 0 0 1 2 2v15l-4-2-4 2-4-2-4 2V6a2 2 0 0 1 2-2ZM8 9h8M8 13h5"/>
+        </svg>
+        <span>Take order<small id="takeOrderHint">Open without a QR</small></span>
+        <span aria-hidden="true">›</span>
+      </button>
+      <p id="qrSetupError" role="alert" hidden></p>
+      <div class="qr-assignment-selection" id="qrAssignmentSelectionSummary">Choose a QR</div>
       <div class="qr-assignment-options" id="qrAssignmentOptions"></div>
       <p class="table-option-empty" id="qrAssignmentEmpty" hidden>Every QR is currently assigned.</p>
-      <div class="qr-assignment-preview" id="qrAssignmentPreview" hidden></div>
       <div class="table-modal-actions">
         <button class="pill-btn" id="cancelQrAssignment" type="button">Cancel</button>
         <button class="pill-btn primary" id="confirmQrAssignment" type="button" disabled>Activate QR</button>
@@ -476,6 +482,6 @@
   <script src="../js/queen-reservations.js?v=20261218-10"></script>
   <script src="../js/dining-bill.js?v=20261221-4"></script>
   <script src="../js/dining-menu-search.js?v=20261221-1"></script>
-  <script src="../js/dining-queen.js?v=20261221-4"></script>
+  <script src="../js/dining-queen.js?v=20261222-1"></script>
 </body>
 </html>

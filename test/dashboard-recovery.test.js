@@ -17,8 +17,8 @@ function setup(replies, replacement = "new") {
     location: { reload: () => calls.push("reload") }
   };
   const context = vm.createContext({
-    window, document, QR_STORE_LABEL: "Uptown", state: { reservationRefreshHandle: 7 },
-    stopDiningRealtime() {}, stopOrderAlarm() {},
+    window, document, QR_STORE: "uptown", QR_STORE_LABEL: "Uptown", state: { reservationRefreshHandle: 7 },
+    stopDiningRealtime() {}, stopOrderAlarm() {}, setOrderEditMode() {},
     ReservationAPI: {
       watch: () => () => calls.push("unsubscribe"),
       dashboard: () => ({

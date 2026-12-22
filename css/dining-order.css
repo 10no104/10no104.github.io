@@ -2752,3 +2752,56 @@ body:not(.ordering-enabled) .menu-detail-add,
 body:not(.ordering-enabled) .menu-detail-sheet:has(.menu-detail-gallery.is-menu-set) > .menu-detail-footer {
   display: none;
 }
+
+/* Keep the call target stationary when Top appears and disappears. */
+html[data-menu-mode="service"] body.menu-page { padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px)); }
+.menu-quick-actions {
+  position: fixed;
+  z-index: 40;
+  right: max(14px, env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+.menu-quick-actions .to-top {
+  position: static;
+  color: #572331;
+  background: #fffcf6;
+  border: 1px solid #d9c5ae;
+  box-shadow: 0 4px 14px #23151124;
+}
+.menu-quick-actions .to-top:not(.show) { visibility: hidden; }
+.menu-quick-actions #serverCallBtn:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  border: 1px solid #fff9;
+  border-radius: 999px;
+  padding: 0 18px;
+  font: inherit;
+  font-weight: 800;
+  color: white;
+  background: #762035;
+  box-shadow: 0 5px 18px #39131d47;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+#serverCallDialog {
+  width: min(calc(100% - 28px), 410px);
+  max-height: calc(100dvh - 20px);
+  border: 0;
+  padding: 0;
+  border-radius: 26px;
+  background: transparent;
+}
+#serverCallDialog::backdrop { background: #1b110e99; backdrop-filter: blur(4px); }
+body:has(#serverCallDialog[open]) { overflow: hidden; }
+#serverCallDialog .server-modal { padding: 24px 18px 18px; }
+#serverCallDialog .server-modal-actions { display: grid; grid-template-columns: 1fr 1.4fr; }
+#serverCallDialog .server-modal-btn { padding: 0 8px; }
+#serverCallDialog .server-modal-btn-primary { background: #762035; }
+#serverCallDialog + .request-toast { bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }

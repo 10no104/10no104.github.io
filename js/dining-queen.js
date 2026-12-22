@@ -937,7 +937,15 @@ function getActiveTableSession(tableCode) {
   )) || null;
 }
 
+function isUnassignedCall(request) {
+  return request?.kind === "service" && request.request_type === "server"
+    && request.source === "qr-server-call" && !request.party_id && !request.qr_session_id;
+}
+
 function isRequestInCurrentDiningSession(request) {
+  // An unassigned call stays in the branch queue until Done. Never infer its
+  // table from a later assignment of the same physical QR.
+  if (isUnassignedCall(request)) return true;
   const partyId = Number(request?.party_id) || null;
   if (partyId) {
     const party = getDiningParty(partyId);
@@ -1284,6 +1292,10 @@ function renderPartySelectionBar() {
   title.textContent = `${tableCodes.length} table${tableCodes.length === 1 ? "" : "s"} selected`;
   summary.textContent = getSelectedPartyTableLabel(tableCodes);
   assignButton.disabled = tableCodes.length === 0 || state.partySetupSaving;
+  const order = document.getElementById("takeDirectOrder");
+  order.disabled = assignButton.disabled;
+  order.textContent = state.partySetupSaving ? "Opening…" : "Take order";
+  document.getElementById("cancelPartyTableSelection").disabled = state.partySetupSaving;
 }
 
 function renderActiveTableCount() {
@@ -2004,18 +2016,21 @@ function renderQrAssignmentOptions() {
   const empty = document.getElementById("qrAssignmentEmpty");
   const meta = document.getElementById("qrAssignmentMeta");
   const summary = document.getElementById("qrAssignmentSelectionSummary");
-  const preview = document.getElementById("qrAssignmentPreview");
+  const direct = document.getElementById("takeOrderFromQr");
   const confirmButton = document.getElementById("confirmQrAssignment");
-  if (!options || !empty || !meta || !summary || !preview || !confirmButton) return;
+  if (!options || !empty || !meta || !summary || !direct || !confirmButton) return;
   const tableCodes = state.qrAssignmentTableCodes;
   const selectedQrNumbers = [...state.qrAssignmentSelectedNumbers];
   const availableQrNumbers = Array.from({ length: DINING_QR_COUNT }, (_, index) => index + 1)
     .filter((qrNumber) => !getActiveDiningPartyQr(qrNumber));
   const tableLabel = getSelectedPartyTableLabel(tableCodes);
-  meta.textContent = `${tableCodes.length} table${tableCodes.length === 1 ? "" : "s"}: ${tableLabel} · Choose one available QR.`;
-  summary.textContent = selectedQrNumbers.length
-    ? `QR ${String(selectedQrNumbers[0]).padStart(2, "0")} selected for ${tableLabel}`
-    : "No QR selected";
+  meta.textContent = `${tableCodes.length > 1 ? "Tables" : "Table"} ${tableLabel}`;
+  direct.disabled = !tableCodes.length || state.partySetupSaving;
+  const qr = selectedQrNumbers.length ? `QR ${String(selectedQrNumbers[0]).padStart(2, "0")}` : "";
+  document.getElementById("takeOrderHint").textContent = state.partySetupSaving ? "Opening…"
+    : qr ? `Activate ${qr} and open menu` : "Open without a QR";
+  summary.textContent = qr ? `${qr} → ${tableLabel}` : "Or choose a QR";
+  summary.hidden = !availableQrNumbers.length;
   empty.hidden = availableQrNumbers.length > 0;
   options.innerHTML = availableQrNumbers.map((qrNumber) => `
     <button
@@ -2027,19 +2042,8 @@ function renderQrAssignmentOptions() {
     >QR ${String(qrNumber).padStart(2, "0")}</button>
   `).join("");
 
-  preview.hidden = selectedQrNumbers.length === 0;
-  preview.innerHTML = selectedQrNumbers.map((qrNumber) => (
-    `<span>QR ${String(qrNumber).padStart(2, "0")} → ${escapeHtml(tableLabel)}</span>`
-  )).join("");
   confirmButton.disabled = selectedQrNumbers.length !== 1 || tableCodes.length < 1 || state.partySetupSaving;
-  const selectedQrLabel = selectedQrNumbers.length
-    ? `QR ${String(selectedQrNumbers[0]).padStart(2, "0")}`
-    : "Choose QR";
-  confirmButton.textContent = state.partySetupSaving
-    ? "Assigning…"
-    : selectedQrNumbers.length
-      ? `Activate ${selectedQrLabel}`
-      : "Choose a QR";
+  confirmButton.textContent = state.partySetupSaving ? "Opening…" : qr ? `Activate ${qr}` : "Choose a QR";
 }
 
 function openQrAssignmentModal() {
@@ -2050,13 +2054,15 @@ function openQrAssignmentModal() {
     renderDiningRequests();
     return;
   }
+  document.getElementById("qrSetupError").hidden = true;
   state.qrAssignmentTableCodes = tableCodes;
   state.qrAssignmentSelectedNumbers = new Set();
   renderQrAssignmentOptions();
   const modal = document.getElementById("qrAssignmentModal");
   modal?.classList.add("is-open");
   modal?.setAttribute("aria-hidden", "false");
-  window.setTimeout(() => document.querySelector("#qrAssignmentOptions button")?.focus(), 0);
+  modal.querySelector(".table-modal").scrollTop = 0;
+  document.getElementById("takeOrderFromQr").focus({ preventScroll: true });
 }
 
 function toggleQrAssignmentNumber(qrNumber) {
@@ -2872,6 +2878,7 @@ function selectTableForQrAssignment(tableCode) {
   } else {
     selectedTableCodes.add(normalizedTableCode);
   }
+  document.getElementById("tableSetupError").hidden = true;
   state.selectedPartyTableCodes = selectedTableCodes;
   state.selectedMapTableCode = normalizedTableCode;
   state.partyActionError = "";
@@ -2890,17 +2897,21 @@ async function refreshPartyOperationData() {
   state.qrSessionLoadError = false;
 }
 
-async function savePartySetup(tableCodes, qrNumbers) {
+async function savePartySetup(tableCodes, qrNumbers, takeOrder = false) {
   if (
     tableCodes.length < 1
-    || qrNumbers.length !== 1
+    || (qrNumbers.length !== 1 && !(takeOrder && qrNumbers.length === 0))
     || state.partyArchitectureAvailable !== true
     || !state.partyQrPoolAvailable
     || state.partySetupSaving
   ) {
     return;
   }
+  const inPicker = document.getElementById("qrAssignmentModal").classList.contains("is-open");
+  const errorLabel = document.getElementById(inPicker ? "qrSetupError" : "tableSetupError");
+  errorLabel.hidden = true;
   state.partySetupSaving = true;
+  renderPartySelectionBar();
   state.partyActionError = "";
   renderQrAssignmentOptions();
   try {
@@ -2911,20 +2922,24 @@ async function savePartySetup(tableCodes, qrNumbers) {
       p_party_id: null
     });
     await refreshPartyOperationData();
+    const code = assigned?.table_codes?.[0] || tableCodes[0];
+    if (!assigned?.party_id || getDiningTableRecord(code)?.current_party_id !== Number(assigned.party_id)) {
+      throw new Error("Table assignment changed");
+    }
     state.partySetupSaving = false;
     closeQrAssignmentModal();
     state.selectedPartyTableCodes = new Set();
-    const code = assigned?.table_codes?.[0] || tableCodes[0];
-    if (getDiningTableRecord(code)?.current_party_id === Number(assigned?.party_id)) {
-      openTableOrderHistoryModal(code);
-    }
+    openTableOrderHistoryModal(code);
+    if (takeOrder) openStaffOrder();
   } catch (error) {
     console.error("Party setup failed", error);
     state.partyActionError = /BUSINESS_DAY_NOT_OPEN/i.test(String(error?.message || ""))
       ? "Business Day unavailable. Refresh and try again."
       : /PGRST202|schema cache/i.test(String(error?.message || ""))
         ? "Table assignment is unavailable. Refresh or contact your manager."
-        : "The session was not started. Check that the table and QR are still available.";
+        : "Check the table map before retrying. The table or QR may already be in use.";
+    errorLabel.textContent = state.partyActionError;
+    errorLabel.hidden = false;
   } finally {
     state.partySetupSaving = false;
   }
@@ -3266,15 +3281,11 @@ function syncUnconfirmedRequestAlert() {
   const pendingRequestCount = pendingRequests.length;
   const pendingReservationCount = pendingReservations.length;
   const pendingCount = pendingRequestCount + pendingReservationCount;
-  const pendingOrders = pendingRequests.filter((request) => request.kind === "order").length;
-  const pendingCalls = pendingRequests.filter((request) => request.kind === "service").length;
   const alertBar = document.getElementById("orderAlertBar");
   const alertTitle = document.getElementById("orderAlertTitle");
   const alertMessage = document.getElementById("orderAlertMessage");
   const alertReviewButton = document.getElementById("orderAlertReviewBtn");
   const fullscreenAlert = document.getElementById("fullscreenOrderAlert");
-  const fullscreenAlertLabel = document.getElementById("fullscreenOrderAlertLabel");
-  const fullscreenAlertMessage = document.getElementById("fullscreenOrderAlertMessage");
   const ordersTab = document.querySelector('[data-queen-tab="online"]');
   const reservationsTab = document.querySelector('[data-queen-tab="reservation"]');
   const pendingRequestIds = new Set(pendingRequests.map((request) => request.id));
@@ -3285,58 +3296,54 @@ function syncUnconfirmedRequestAlert() {
   state.dismissedFullscreenReservationKeys = new Set(
     [...state.dismissedFullscreenReservationKeys].filter((reservationKey) => pendingReservationKeys.has(reservationKey))
   );
-  const fullscreenShouldShow = pendingRequests.some(
-    (request) => !state.dismissedFullscreenRequestIds.has(request.id)
-  ) || pendingReservations.some(
-    (reservation) => !state.dismissedFullscreenReservationKeys.has(getAlertQueueKey(reservation))
-  );
-  const fullscreenLabelParts = [];
-  if (pendingOrders) fullscreenLabelParts.push(`NEW ORDER ×${pendingOrders}`);
-  if (pendingCalls) fullscreenLabelParts.push(`NEW CALL ×${pendingCalls}`);
-  if (pendingReservationCount) fullscreenLabelParts.push(`RESERVATION ALERT ×${pendingReservationCount}`);
-  const hasReservationAlert = pendingReservationCount > 0;
-
+  const groups = [
+    { kind: "call", label: "Call server", rows: pendingRequests.filter(r => r.kind === "service") },
+    { kind: "order", label: "New order", rows: pendingRequests.filter(r => r.kind === "order") },
+    { kind: "reservation", label: "New reservation", rows: pendingReservations }
+  ].filter(group => group.rows.length);
+  function describe(kind, rows) {
+    const unknown = rows.find(isUnassignedCall);
+    const labels = rows.map(item => kind === "reservation" ? item.name || "Guest" : getRequestLocationLabel(item));
+    if (unknown) labels.unshift(getRequestLocationLabel(unknown));
+    const locations = [...new Set(labels)];
+    return (unknown ? "Someone needs help! · " : "") + locations.slice(0, 3).join(", ")
+      + (locations.length > 3 ? ` +${locations.length - 3}` : "");
+  }
+  function title(group, rows) {
+    if (group.kind !== "reservation" || rows.every(row => row.alertType === "new")) return group.label;
+    return rows.length === 1 ? getAlertTitle(rows[0]) : "Reservations";
+  }
+  const panels = groups.map(group => {
+    const rows = group.rows.filter(row => group.kind === "reservation"
+      ? !state.dismissedFullscreenReservationKeys.has(getAlertQueueKey(row))
+      : !state.dismissedFullscreenRequestIds.has(row.id));
+    if (!rows.length) return "";
+    return `<button class="alert-panel" type="button" data-alert="${group.kind}">
+        <strong>${escapeHtml(title(group, rows))} ×${rows.length}</strong>
+        <span>${escapeHtml(describe(group.kind, rows))}</span>
+        <small>Tap to review →</small>
+      </button>`;
+  }).join("");
   document.body.classList.toggle("has-unconfirmed-requests", pendingCount > 0);
-  if (fullscreenAlert) fullscreenAlert.hidden = !fullscreenShouldShow;
-  if (fullscreenAlert && pendingCount > 0) {
-    fullscreenAlert.setAttribute(
-      "aria-label",
-      hasReservationAlert ? "Open new reservations" : "Open new orders"
-    );
-  }
-  if (fullscreenAlertLabel && pendingCount > 0) {
-    fullscreenAlertLabel.textContent = fullscreenLabelParts.join(" · ");
-  }
-  if (fullscreenAlertMessage && pendingCount > 0) {
-    fullscreenAlertMessage.textContent = hasReservationAlert
-      ? "Tap anywhere to open reservations"
-      : "Tap anywhere to view and confirm";
-  }
-  if (alertBar) alertBar.hidden = pendingCount === 0;
-  if (ordersTab) ordersTab.classList.toggle("has-pending", pendingRequestCount > 0);
-  if (reservationsTab) reservationsTab.classList.toggle("has-pending", pendingReservationCount > 0);
-  if (alertReviewButton) {
-    alertReviewButton.textContent = hasReservationAlert ? "Review reservations" : "Review & confirm";
-  }
+  fullscreenAlert.hidden = !panels;
+  if (fullscreenAlert.innerHTML !== panels) fullscreenAlert.innerHTML = panels;
+  alertBar.hidden = !pendingCount;
+  ordersTab?.classList.toggle("has-pending", pendingRequestCount > 0);
+  reservationsTab?.classList.toggle("has-pending", pendingReservationCount > 0);
+  if (ordersTab) ordersTab.dataset.alert = groups[0]?.kind === "call" ? "call" : "order";
+  if (reservationsTab) reservationsTab.dataset.alert = "reservation";
   document.title = pendingCount > 0
     ? `🔔 ${pendingCount} NEW · ${DEFAULT_DOCUMENT_TITLE}`
     : DEFAULT_DOCUMENT_TITLE;
-
-  if (pendingCount > 0 && alertTitle && alertMessage) {
-    const requestParts = [];
-    if (pendingOrders) requestParts.push(`${pendingOrders} order${pendingOrders === 1 ? "" : "s"}`);
-    if (pendingCalls) requestParts.push(`${pendingCalls} call${pendingCalls === 1 ? "" : "s"}`);
-    if (pendingReservationCount) {
-      requestParts.push(`${pendingReservationCount} reservation${pendingReservationCount === 1 ? "" : "s"}`);
-    }
-    const tableList = [...new Set(pendingRequests.map(getRequestLocationLabel))].slice(0, 3).join(", ");
-    const reservationNames = pendingReservations
-      .slice(0, 2)
-      .map((reservation) => reservation.name || "Guest")
-      .join(", ");
-    const locationParts = [tableList, reservationNames].filter(Boolean);
-    alertTitle.textContent = requestParts.join(" · ");
-    alertMessage.textContent = locationParts.join(" · ");
+  if (groups.length) {
+    const first = groups[0];
+    alertBar.dataset.alert = first.kind;
+    alertReviewButton.textContent = first.kind === "reservation" ? "Review reservations"
+      : first.kind === "call" ? "View calls" : "Review orders";
+    const badges = groups.map(group => `<button type="button" data-alert="${group.kind}">${escapeHtml(title(group, group.rows))} ×${group.rows.length}</button>`).join("");
+    if (alertTitle.innerHTML !== badges) alertTitle.innerHTML = badges;
+    const label = describe(first.kind, first.rows);
+    if (alertMessage.textContent !== label) alertMessage.textContent = label;
   }
 
   if (pendingCount > 0 && state.orderAlarmUnlocked) {
@@ -3354,6 +3361,7 @@ function getActiveDiningRequests() {
 }
 
 function getRequestLocationLabel(request) {
+  if (isUnassignedCall(request)) return `QR ${String(request.qr_number).padStart(2, "0")} · Table unknown`;
   const partyTableCodes = request.party_id
     ? getDiningPartyTables(request.party_id, { activeOnly: true })
         .map((partyTable) => partyTable.table_code)
@@ -3467,7 +3475,7 @@ function renderOrderTicket(request) {
 }
 
 function renderServiceCall(request) {
-  const label = REQUEST_TYPE_LABELS[request.request_type] || request.request_type;
+  const label = isUnassignedCall(request) ? "Someone needs help!" : REQUEST_TYPE_LABELS[request.request_type] || request.request_type;
   const busy = state.requestUpdatingIds.has(request.id);
   return `<div class="live-call">
     <strong>${escapeHtml(getRequestLocationLabel(request))}</strong>
@@ -5358,10 +5366,17 @@ document.getElementById("guestLookupModal").addEventListener("click", (event) =>
 document.getElementById("cancelPartyTableSelection").addEventListener("click", () => {
   state.selectedPartyTableCodes = new Set();
   state.selectedMapTableCode = null;
+  document.getElementById("tableSetupError").hidden = true;
   state.partyActionError = "";
   renderTableMap();
 });
 document.getElementById("openPartyQrAssignment").addEventListener("click", openQrAssignmentModal);
+document.getElementById("takeDirectOrder").addEventListener("click", () => {
+  savePartySetup([...state.selectedPartyTableCodes], [], true);
+});
+document.getElementById("takeOrderFromQr").addEventListener("click", () => {
+  savePartySetup([...state.qrAssignmentTableCodes], [...state.qrAssignmentSelectedNumbers], true);
+});
 
 document.getElementById("qrAssignmentOptions").addEventListener("click", (event) => {
   const button = event.target.closest("[data-select-party-qr]");
@@ -5391,11 +5406,13 @@ function exitTableTool() {
   renderTableOrderHistoryModal();
 }
 
-document.getElementById("openStaffOrder").addEventListener("click", () => {
+function openStaffOrder() {
+  if (!state.tableOrderHistoryPartyId) return;
   state.staffManualOrderOpen = true;
   loadDiningStaffMenu();
   renderTableOrderHistoryModal();
-});
+}
+document.getElementById("openStaffOrder").addEventListener("click", openStaffOrder);
 document.getElementById("toggleTableOrderHistoryDetails").addEventListener("click", () => {
   state.tableView = "details";
   renderTableOrderHistoryModal();
@@ -5732,27 +5749,26 @@ const openReservationQueue = () => {
     document.getElementById("reservationList")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, 80);
 };
-const openCurrentAlertDestination = () => {
-  if (getPendingReservations().length) {
-    openReservationQueue();
-    return;
-  }
-  openRequestQueue();
-};
-document.getElementById("orderAlertReviewBtn").addEventListener("click", openCurrentAlertDestination);
-document.getElementById("fullscreenOrderAlert").addEventListener("click", () => {
+function openAlertDestination(kind) {
+  if (kind === "reservation") openReservationQueue();
+  else openRequestQueue();
+}
+document.getElementById("orderAlertReviewBtn").addEventListener("click", () => {
+  openAlertDestination(document.getElementById("orderAlertBar").dataset.alert);
+});
+document.getElementById("orderAlertTitle").addEventListener("click", event => {
+  const button = event.target.closest("[data-alert]");
+  if (button) openAlertDestination(button.dataset.alert);
+});
+document.getElementById("fullscreenOrderAlert").addEventListener("click", event => {
+  const kind = event.target.closest("[data-alert]")?.dataset.alert;
+  if (!kind) return;
   const alarmReady = enableOrderAlarm();
-  getUnconfirmedDiningRequests().forEach((request) => {
-    state.dismissedFullscreenRequestIds.add(request.id);
-  });
-  getPendingReservations().forEach((reservation) => {
-    state.dismissedFullscreenReservationKeys.add(getAlertQueueKey(reservation));
-  });
+  getUnconfirmedDiningRequests().forEach(request => state.dismissedFullscreenRequestIds.add(request.id));
+  getPendingReservations().forEach(reservation => state.dismissedFullscreenReservationKeys.add(getAlertQueueKey(reservation)));
   syncUnconfirmedRequestAlert();
-  openCurrentAlertDestination();
-  alarmReady.then((enabled) => {
-    if (enabled) startOrderAlarm();
-  });
+  openAlertDestination(kind);
+  alarmReady.then(enabled => { if (enabled) startOrderAlarm(); });
 });
 
 window.addEventListener("beforeunload", stopOrderAlarm);

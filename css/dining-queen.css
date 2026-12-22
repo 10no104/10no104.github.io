@@ -60,49 +60,80 @@ body.has-unconfirmed-requests::after {
   }
 }
 
+/* Consistent colors across the full-screen panels, badges and navigation. */
+[data-alert="order"] { --alert-bg: #8b2039; --alert-end: #571427; }
+[data-alert="call"] { --alert-bg: #a44608; --alert-end: #753006; }
+[data-alert="reservation"] { --alert-bg: #2459a0; --alert-end: #153468; }
 .fullscreen-order-alert {
   position: fixed;
   inset: 0;
   z-index: 300;
   display: grid;
-  place-content: center;
-  gap: 20px;
-  width: 100%;
-  min-height: 100dvh;
-  padding: 32px;
+  grid-auto-rows: minmax(min-content, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  overflow-y: auto;
+  background: #fff8e9;
+}
+.fullscreen-order-alert[hidden] { display: none; }
+.alert-panel {
   border: 0;
-  background:
-    radial-gradient(circle at top left, rgba(242, 199, 92, 0.34), transparent 34%),
-    linear-gradient(135deg, #4b1321 0%, #7b1f2f 54%, #a2741e 100%);
-  color: #fffdf4;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: clamp(7px, 2vh, 22px);
+  padding: 16px;
+  min-width: 0;
+  color: white;
+  background: linear-gradient(135deg, var(--alert-bg), var(--alert-end));
   text-align: center;
+  font: inherit;
   cursor: pointer;
-  appearance: none;
+  touch-action: manipulation;
+  overflow-wrap: anywhere;
 }
-
-.fullscreen-order-alert[hidden] {
-  display: none;
+.alert-panel strong {
+  font-size: clamp(1.6rem, min(9vw, 8vh), 6rem);
+  line-height: 1.05;
+  letter-spacing: -.035em;
+  text-transform: uppercase;
 }
-
-.fullscreen-order-alert strong,
-.fullscreen-order-alert span {
-  display: block;
+.alert-panel:only-child strong { font-size: clamp(2rem, 11.5vw, 9rem); }
+.alert-panel span { font-size: clamp(1.05rem, 4vw, 2rem); font-weight: 750; line-height: 1.2; }
+.alert-panel small { font-size: 1rem; color: #ffffffe0; }
+@media (max-height: 510px) {
+  .alert-panel { padding: 8px; gap: 4px; }
+  .alert-panel:not(:only-child) small { display: none; }
+  .alert-panel:not(:only-child) span { font-size: 1rem; }
 }
-
-.fullscreen-order-alert strong {
-  font-size: clamp(3.4rem, 14vw, 11rem);
-  font-weight: 900;
-  line-height: 0.9;
-  letter-spacing: -0.07em;
-  text-shadow: 0 16px 40px rgba(48, 10, 18, 0.5);
+.order-alert-bar[data-alert] {
+  background: var(--alert-end);
+  border-color: #ffffff47;
+  animation: none;
 }
-
-.fullscreen-order-alert span {
-  color: rgba(255, 255, 255, 0.86);
-  font-size: clamp(1rem, 3vw, 1.35rem);
+.nav-tab.has-pending[data-alert]:not(.is-active) { background: var(--alert-bg); }
+#orderAlertTitle { display: flex; flex-wrap: wrap; gap: 5px; }
+#orderAlertTitle button {
+  color: #fff;
+  border: 1px solid #ffffff5c;
+  border-radius: 10px;
+  min-height: 40px;
+  background: var(--alert-bg);
+  font: inherit;
   font-weight: 800;
-  letter-spacing: 0.04em;
+  font-size: .88rem;
+  padding: 5px 9px;
+  cursor: pointer;
 }
+#orderAlertMessage { overflow-wrap: anywhere; }
+@media (max-width: 670px) {
+  .order-alert-bar[data-alert] { position: static; padding: 8px; }
+  .order-alert-bar[data-alert] .order-alert-icon, .order-alert-bar[data-alert] .order-alert-actions { display: none; }
+  .order-alert-bar[data-alert] .order-alert-copy { grid-column: 1 / -1; }
+  #orderAlertTitle button { min-height: 44px; flex: auto; font-size: .81rem; padding-inline: 6px; }
+  .order-alert-bar[data-alert] #orderAlertMessage { margin-top: 5px; font-size: .84rem; }
+}
+
 
 .shift-start-gate {
   position: fixed;
@@ -5370,4 +5401,64 @@ body:has(.order-dialog[open]) { overflow: hidden; }
   .request-toolbar h2 { font-size: 1.15rem; }
   .correction-actions button, .completed-note [data-correction] { font-size: .8rem; padding-inline: 7px; }
   .order-dialog form { padding: 14px; gap: 9px; }
+}
+
+.party-selection-actions { align-items: center; }
+.party-selection-actions .take-order, #takeOrderFromQr {
+  border: 0;
+  border-radius: 13px;
+  background: #16675e;
+  color: white;
+  box-shadow: 0 4px 10px #113e3426;
+  font: inherit;
+  font-size: 1.03rem;
+  font-weight: 850;
+  min-height: 52px;
+  cursor: pointer;
+  touch-action: manipulation;
+  padding-inline: 18px;
+}
+.party-selection-actions button { min-height: 44px; font-size: .86rem; }
+.take-order:disabled { opacity: .6; }
+#takeOrderFromQr {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  min-height: 68px;
+  font-size: 1.16rem;
+  line-height: 1.2;
+}
+#takeOrderFromQr span:last-child { margin-left: auto; font-size: 1.6rem; }
+#takeOrderHint { display: block; font-size: .82rem; font-weight: 500; margin-top: 4px; }
+#qrSetupError, #tableSetupError { color: var(--wine); font-size: .9rem; font-weight: 750; }
+#qrAssignmentModal .table-modal { display: flex; flex-direction: column; max-height: 94dvh; gap: 10px; }
+#qrAssignmentModal .table-modal > :not(.qr-assignment-options) { flex: none; margin: 0; }
+#qrAssignmentModal .qr-assignment-options { margin: 0; min-height: 52px; }
+#qrAssignmentModal .qr-assignment-options:empty { display: none; }
+#qrAssignmentSelectionSummary { background: none; padding: 0; font-size: .9rem; }
+#qrAssignmentSelectionSummary[hidden] { display: none; }
+#qrAssignmentModal .table-modal-actions button { min-height: 46px; }
+.live-call { border-left: 5px solid #a44608; }
+.live-call > strong { max-width: 40%; overflow-wrap: anywhere; }
+@media (max-width: 670px) {
+  .party-selection-bar { flex-direction: column; align-items: stretch; }
+  .party-selection-copy { display: flex; gap: 8px; align-items: center; }
+  .party-selection-copy strong { flex: none; }
+  .party-selection-copy span { margin: 0; font-size: .82rem; }
+  .party-selection-actions { display: grid; grid-template-columns: auto 1fr 1.35fr; gap: 5px; }
+  .party-selection-actions .take-order { font-size: .94rem; padding-inline: 5px; min-height: 50px; }
+  .live-call { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 8px; }
+  .live-call strong { max-width: none; }
+  .live-call button { grid-column: 2; grid-row: 1 / 3; }
+}
+@media (max-height: 480px) {
+  #qrAssignmentModal { padding: 4px; }
+  #qrAssignmentModal .table-modal { max-height: 98dvh; padding: 10px; gap: 6px; }
+  #qrAssignmentModal .table-modal-top > div { display: flex; align-items: center; gap: 10px; }
+  #qrAssignmentModal .table-modal-top h3 { font-size: 1rem; }
+  #takeOrderFromQr { min-height: 54px; font-size: 1rem; }
+  #qrAssignmentSelectionSummary { display: none; }
 }

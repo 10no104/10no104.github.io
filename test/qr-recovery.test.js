@@ -87,3 +87,56 @@ test("a render failure after confirmation keeps the order sent and clears the ca
   assert.equal(elements.orderStatus.textContent, "Order #9 sent.");
   assert.deepEqual(reports, ["order-ui"]);
 });
+
+test("both guest QR menus expose only a confirmed server call", () => {
+  for (const branch of ["downtown", "uptown"]) {
+    const html = fs.readFileSync(require.resolve("../" + branch + "/order/index.html"), "utf8");
+    assert.match(html, /data-menu-mode="service"/);
+    assert.match(html, /id="serverCallBtn"[^>]*hidden/);
+    assert.match(html, /<dialog[^>]*id="serverCallDialog"/);
+    assert.doesNotMatch(html, /id="(?:orderForm|orderSection|cartSection|addToCartBtn)"/);
+  }
+});
+
+function setupService(search) {
+  const { context, elements } = setup();
+  Object.assign(context, { URLSearchParams, location: { search } });
+  for (const id of ["serverCallBtn", "serverCallDialog", "serverModalCancelBtn", "serverModalConfirmBtn"]) {
+    const target = context.document.getElementById(id);
+    target.addEventListener = (name, handler) => { target[name] = handler; };
+  }
+  elements.serverCallBtn.hidden = true;
+  Object.assign(elements.serverCallDialog, {
+    showModal() { this.open = true; },
+    close() { this.open = false; }
+  });
+  context.setupServerCall();
+  return { context, elements };
+}
+
+test("server call stays hidden for invalid, ambiguous or cross-branch codes", () => {
+  for (const search of ["", "?qr=0", "?q=41", "?qr=1.5", "?qr=1&q=1", "?qr=2&branch=uptown"]) {
+    assert.equal(setupService(search).elements.serverCallBtn.hidden, true, search);
+  }
+});
+
+test("only confirmation sends one branch-bound server call, with no guest bill", async () => {
+  const { context, elements } = setupService("?qr=07");
+  const { serverCallBtn, serverCallDialog, serverModalCancelBtn, serverModalConfirmBtn } = elements;
+  const calls = [];
+  context.callDiningRpc = async (name, data) => {
+    calls.push([name, { ...data }]);
+    return { accepted: true };
+  };
+  context.showRequestToast = () => {};
+  assert.equal(serverCallBtn.hidden, false);
+  serverCallBtn.click();
+  assert.equal(serverCallDialog.open, true);
+  serverModalCancelBtn.click();
+  await serverModalConfirmBtn.click();
+  assert.equal(calls.length, 0);
+  serverCallBtn.click();
+  await Promise.all([serverModalConfirmBtn.click(), serverModalConfirmBtn.click()]);
+  assert.equal(serverCallDialog.open, false);
+  assert.deepEqual(calls, [["call_dining_server", { p_branch: "downtown", p_qr_number: 7 }]]);
+});

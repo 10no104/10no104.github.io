@@ -1,5 +1,6 @@
 const MENU_BRANCH = QR_STORE;
 const IS_ORDER_PAGE = document.documentElement.dataset.menuMode === "order";
+const IS_SERVICE_PAGE = document.documentElement.dataset.menuMode === "service";
 document.title = `Menu | EHWA ${QR_STORE_LABEL}`;
 document.getElementById("menuStore").textContent = QR_STORE_LABEL;
 const SUPABASE_CONFIG = {
@@ -3203,6 +3204,49 @@ function setupSectionNavigation() {
   setActiveSection("menuSection");
 }
 
+// The service-only menu does not open a guest bill or track a table while
+// browsing. The server resolves the current assignment at confirmation time.
+function setupServerCall() {
+  const params = new URLSearchParams(location.search);
+  const codes = [...params.getAll("qr"), ...params.getAll("q")];
+  const qr = codes.length === 1 && /^\d{1,2}$/.test(codes[0]) ? normalizeQrNumber(codes[0]) : null;
+  if (!matchesDiningLocation(params) || !qr) return;
+  const trigger = document.getElementById("serverCallBtn");
+  const dialog = document.getElementById("serverCallDialog");
+  const cancel = document.getElementById("serverModalCancelBtn");
+  const confirm = document.getElementById("serverModalConfirmBtn");
+  const message = document.getElementById("serverModalMessage");
+  const prompt = message.textContent;
+  let sending = false;
+  trigger.hidden = false;
+  document.getElementById("serverCallLocation").textContent = `${QR_STORE_LABEL} · QR ${String(qr).padStart(2, "0")}`;
+  trigger.addEventListener("click", () => {
+    message.textContent = prompt;
+    dialog.showModal();
+  });
+  cancel.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("cancel", event => { if (sending) event.preventDefault(); });
+  dialog.addEventListener("click", event => {
+    if (event.target === dialog && !sending) dialog.close();
+  });
+  confirm.addEventListener("click", async () => {
+    if (sending || !dialog.open) return;
+    sending = cancel.disabled = confirm.disabled = true;
+    message.textContent = "Calling a server…";
+    try {
+      const result = await callDiningRpc("call_dining_server", { p_branch: MENU_BRANCH, p_qr_number: qr });
+      if (!result?.accepted) throw new Error("Server call not confirmed");
+      dialog.close();
+      showRequestToast("Server called. A staff member will be with you shortly.");
+    } catch (error) {
+      window.ehwaReportError?.("server-call", error);
+      message.textContent = "Could not confirm the call. Try again or ask a staff member.";
+    } finally {
+      sending = cancel.disabled = confirm.disabled = false;
+    }
+  });
+}
+
 function setupDiningOrders() {
   setInitialOrderFields();
   document.body.dataset.qrState = currentQrNumber ? "checking" : "missing";
@@ -3235,11 +3279,12 @@ function setupDiningOrders() {
 async function bootstrap() {
   setupToTopButton();
   setupMenuDetail();
+  if (IS_SERVICE_PAGE) setupServerCall();
   if (IS_ORDER_PAGE) setupDiningOrders();
 
   await MenuLoader.start({
     read: fetchMenusFromSupabase,
-    backup: IS_ORDER_PAGE ? undefined : fetchMenusFromGoogleSheet,
+    backup: IS_ORDER_PAGE || IS_SERVICE_PAGE ? undefined : fetchMenusFromGoogleSheet,
     render(items) {
       menuRows = items;
       menuStatus = items.length ? "" : "No items are available at this location right now.";
