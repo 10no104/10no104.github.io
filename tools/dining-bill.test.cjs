@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { cents, create, shares, payment, afterPayment } = require("../js/dining-bill.js");
+const { cents, create, shares, payment, afterPayment, assign, resize, unassigned } = require("../js/dining-bill.js");
 
 function balance(...lines) {
   return {
@@ -64,11 +64,17 @@ test("equal shares distribute tax cents across lines and keep unpaid totals in a
   }
 });
 
-test("mixed bills reserve personal items and divide only shared food", () => {
+test("mixed bills start at zero and split explicitly assigned units only", () => {
   const ledger = balance([2260, 2], [1130], [1130]);
   let plan = create(ledger, "mixed", 3);
-  plan.owners.set("1-0", 0);
-  plan.owners.set("2-0", 1);
+  assert.deepEqual(shares(plan).map(b => b.total), [0, 0, 0]);
+  assert.equal(unassigned(plan), 4520);
+  assign(plan, "1-0", [0]);
+  assign(plan, "2-0", [1]);
+  assert.equal(unassigned(plan), 2260);
+  assign(plan, "1-1", "all");
+  assign(plan, "3-0", "all");
+  assert.equal(unassigned(plan), 0);
   assert.deepEqual(shares(plan).map(b => b.total), [1884, 1883, 753]);
   plan.active = 1;
   plan = collect(ledger, plan);
@@ -86,4 +92,37 @@ test("an unrelated ledger change invalidates the unpaid shares", () => {
   ledger.items[0].remaining -= 1;
   ledger.remaining -= 1;
   assert.equal(collect(ledger, plan), null);
+});
+
+test("mixed subsets are independent of menu type and other units on the same line", () => {
+  const ledger = balance([2002, 2], [1001], [303]);
+  let plan = create(ledger, "mixed", 4);
+  assign(plan, "1-0", [1, 3]);
+  assign(plan, "1-1", [0]);
+  assign(plan, "2-0", [3, 1, 3]);
+  assign(plan, "3-0", [0, 1, 2]);
+  assert.deepEqual(shares(plan).map(b => b.total), [1102, 1102, 101, 1001]);
+  for (const index of [3, 1, 0, 2]) {
+    plan.active = index;
+    plan = collect(ledger, plan);
+  }
+  assert.equal(plan, null);
+  assert.equal(ledger.remaining, 0);
+});
+
+test("mixed resize, reassignment and removal never lose or duplicate cents", () => {
+  const ledger = balance([1001], [101], [999]);
+  const plan = create(ledger, "mixed", 3);
+  assign(plan, "1-0", "all");
+  assign(plan, "2-0", [0, 2]);
+  assign(plan, "3-0", [2]);
+  resize(plan, 2);
+  assert.deepEqual(shares(plan).map(b => b.total), [602, 500]);
+  assert.equal(unassigned(plan), 999);
+  resize(plan, 4);
+  assert.deepEqual(shares(plan).map(b => b.total), [352, 250, 250, 250]);
+  assign(plan, "1-0", []);
+  assign(plan, "2-0", [3]);
+  assert.deepEqual(shares(plan).map(b => b.total), [0, 0, 0, 101]);
+  assert.equal(unassigned(plan), 2000);
 });

@@ -39,6 +39,42 @@ const DiningBill = (() => {
     };
   }
 
+  // Mixed assignments belong to a single unit. "all" follows changes in party size.
+  function recipients(plan, key) {
+    const assignment = plan.owners.get(key);
+    if (plan.mode === "equal" || assignment === "all") {
+      return Array.from({ length: plan.count }, (_, index) => index);
+    }
+    if (assignment === undefined) return [];
+    return Array.isArray(assignment) ? assignment : [assignment];
+  }
+
+  function assign(plan, key, selection) {
+    if (plan.mode !== "mixed" || plan.locked) return;
+    if (selection === "all") return plan.owners.set(key, "all");
+    const bills = [...new Set(selection)].sort((a, b) => a - b);
+    if (bills.some(index => !Number.isInteger(index) || index < 0 || index >= plan.count)) {
+      throw new RangeError("Unknown bill");
+    }
+    if (bills.length) plan.owners.set(key, bills);
+    else plan.owners.delete(key);
+  }
+
+  function resize(plan, count) {
+    if (plan.locked || !Number.isInteger(count) || count < 2 || count > 100) return;
+    plan.count = count;
+    plan.active = Math.min(plan.active, count - 1);
+    if (plan.mode !== "mixed") return;
+    for (const [key, selection] of plan.owners) {
+      if (selection !== "all") assign(plan, key, recipients(plan, key).filter(index => index < count));
+    }
+  }
+
+  function unassigned(plan) {
+    if (plan.mode !== "mixed" || plan.locked) return 0;
+    return plan.units.reduce((sum, unit) => sum + (plan.owners.has(unit.key) ? 0 : unit.amount), 0);
+  }
+
   function shares(plan) {
     if (plan.locked) return plan.locked;
     const divided = plan.mode === "equal" || plan.mode === "mixed";
@@ -53,23 +89,24 @@ const DiningBill = (() => {
       bill.parts.push({ unit, amount });
     }
 
-    let nextCent = 0;
+    const nextCent = new Map();
     for (const unit of plan.units) {
-      const owner = plan.owners.get(unit.key);
       if (!divided) {
-        if (plan.mode === "single" || owner === 0) add(bills[0], unit, unit.amount);
-      } else if (owner !== undefined) {
-        add(bills[owner], unit, unit.amount);
-      } else {
-        // Rotate indivisible cents across items so equal bills differ by at most one cent.
-        const portion = Math.floor(unit.amount / count);
-        const extra = unit.amount % count;
-        bills.forEach((bill, index) => {
-          const offset = (index - nextCent + count) % count;
-          add(bill, unit, portion + Number(offset < extra));
-        });
-        nextCent = (nextCent + extra) % count;
+        if (plan.mode === "single" || plan.owners.get(unit.key) === 0) add(bills[0], unit, unit.amount);
+        continue;
       }
+      const selected = recipients(plan, unit.key);
+      if (!selected.length) continue;
+      // Rotate odd cents within each set of recipients, without charging other bills.
+      const group = selected.join(",");
+      const offset = nextCent.get(group) || 0;
+      const portion = Math.floor(unit.amount / selected.length);
+      const extra = unit.amount % selected.length;
+      selected.forEach((index, position) => {
+        const rank = (position - offset + selected.length) % selected.length;
+        add(bills[index], unit, portion + Number(rank < extra));
+      });
+      nextCent.set(group, (offset + extra) % selected.length);
     }
     return bills;
   }
@@ -102,7 +139,7 @@ const DiningBill = (() => {
     return { ...plan, active, locked: bills, fingerprint: fingerprint(balance) };
   }
 
-  return { cents, fingerprint, create, shares, payment, afterPayment };
+  return { cents, fingerprint, create, recipients, assign, resize, unassigned, shares, payment, afterPayment };
 })();
 
 if (typeof module !== "undefined") module.exports = DiningBill;

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261221-2" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261221-3" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261219-1" />
   <link rel="stylesheet" href="../css/downtown-map.css?v=20261219-1" />
 </head>
@@ -199,8 +199,12 @@
             <span data-menu-type="food">Food</span>
             <span data-menu-type="drink">Drink</span>
           </div>
-          <button class="request-refresh-btn" id="refreshRequestsBtn" type="button">Refresh</button>
+          <div class="order-tools">
+            <button class="request-refresh-btn" id="editOrders" type="button" aria-pressed="false" aria-controls="requestQueue servedOrderHistoryList">Edit orders</button>
+            <button class="request-refresh-btn" id="refreshRequestsBtn" type="button">Refresh</button>
+          </div>
         </div>
+        <p id="orderEditHint" hidden>Editing orders · Delete unserved items, undo a serve or reopen a ticket.</p>
         <p id="requestActionError" role="alert" hidden></p>
         <div class="order-board">
           <div class="request-queue" id="requestQueue" aria-live="polite">
@@ -352,6 +356,45 @@
     </div>
   </div>
 
+  <dialog id="correctionDialog" class="order-dialog" aria-labelledby="correctionTitle">
+    <form>
+      <h3 id="correctionTitle"></h3>
+      <strong id="correctionTarget"></strong>
+      <p id="correctionInfo"></p>
+      <div id="correctionUnits" hidden>
+        <label for="correctionCount">Quantity</label>
+        <div class="correction-counter">
+          <button type="button" data-step="-1" aria-label="Decrease quantity">−</button>
+          <input id="correctionCount" name="units" type="number" inputmode="numeric" value="1" min="1" step="1" required />
+          <button type="button" data-step="1" aria-label="Increase quantity">+</button>
+        </div>
+      </div>
+      <label id="correctionReason" hidden>Reason
+        <input name="reason" type="text" maxlength="240" autocomplete="off" />
+      </label>
+      <p id="correctionError" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" data-dismiss autofocus>Cancel</button>
+        <button class="is-primary" type="submit">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="mixedItemDialog" class="order-dialog" aria-labelledby="shareItemTitle">
+    <form>
+      <h3 id="shareItemTitle">Split item</h3>
+      <strong id="shareItemName"></strong>
+      <div class="share-shortcuts">
+        <button type="button" data-share-all>All bills</button>
+        <button type="button" data-share-none>Clear</button>
+      </div>
+      <div id="shareRecipients" aria-label="Choose bills"></div>
+      <div class="dialog-actions">
+        <button type="button" data-dismiss>Cancel</button>
+        <button type="submit" class="is-primary">Apply</button>
+      </div>
+    </form>
+  </dialog>
+
   <div class="table-backdrop" id="tableOrderHistoryModal" aria-hidden="true">
     <div class="table-modal" role="dialog" aria-modal="true" aria-labelledby="tableOrderHistoryTitle">
       <div class="table-modal-top">
@@ -429,8 +472,8 @@
   <script src="../js/reservation-api.js?v=20261218-6"></script>
   <script src="../js/reservation-ui.js?v=20261219-1"></script>
   <script src="../js/queen-reservations.js?v=20261218-10"></script>
-  <script src="../js/dining-bill.js?v=20261219-2"></script>
+  <script src="../js/dining-bill.js?v=20261221-3"></script>
   <script src="../js/dining-menu-search.js?v=20261221-1"></script>
-  <script src="../js/dining-queen.js?v=20261221-2"></script>
+  <script src="../js/dining-queen.js?v=20261221-3"></script>
 </body>
 </html>
