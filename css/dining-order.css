@@ -2753,12 +2753,13 @@ body:not(.ordering-enabled) .menu-detail-sheet:has(.menu-detail-gallery.is-menu-
   display: none;
 }
 
-/* Keep the call target stationary when Top appears and disappears. */
+/* Each action stays on its own side of the menu, even when Top is hidden. */
 html[data-menu-mode="service"] body.menu-page { padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px)); }
 .menu-quick-actions {
   position: fixed;
   z-index: 40;
-  right: max(14px, env(safe-area-inset-right, 0px));
+  left: max(16px, env(safe-area-inset-left, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
   bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   display: flex;
   align-items: center;
@@ -2767,6 +2768,8 @@ html[data-menu-mode="service"] body.menu-page { padding-bottom: calc(90px + env(
 }
 .menu-quick-actions .to-top {
   position: static;
+  margin-left: auto;
+  min-height: 46px;
   color: #572331;
   background: #fffcf6;
   border: 1px solid #d9c5ae;
@@ -2777,19 +2780,22 @@ html[data-menu-mode="service"] body.menu-page { padding-bottom: calc(90px + env(
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 52px;
-  border: 1px solid #fff9;
+  min-height: 48px;
+  border: 1px solid #cead73;
   border-radius: 999px;
-  padding: 0 18px;
+  padding: 0 15px;
   font: inherit;
   font-weight: 800;
-  color: white;
-  background: #762035;
-  box-shadow: 0 5px 18px #39131d47;
+  color: #fffaf0;
+  background: #164940;
+  box-shadow: 0 4px 14px #182b2638;
   cursor: pointer;
   pointer-events: auto;
   touch-action: manipulation;
 }
+.menu-quick-actions #serverCallBtn svg { color: #ffda8e; }
+.menu-quick-actions #serverCallBtn:not([hidden]):active { background: #0e362e; }
+body.is-detail-view .menu-quick-actions { display: none; }
 #serverCallDialog {
   width: min(calc(100% - 28px), 410px);
   max-height: calc(100dvh - 20px);
@@ -2803,5 +2809,5 @@ body:has(#serverCallDialog[open]) { overflow: hidden; }
 #serverCallDialog .server-modal { padding: 24px 18px 18px; }
 #serverCallDialog .server-modal-actions { display: grid; grid-template-columns: 1fr 1.4fr; }
 #serverCallDialog .server-modal-btn { padding: 0 8px; }
-#serverCallDialog .server-modal-btn-primary { background: #762035; }
+#serverCallDialog .server-modal-btn-primary { background: #164940; color: #fffaf0; }
 #serverCallDialog + .request-toast { bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }

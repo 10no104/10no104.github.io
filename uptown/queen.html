@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261222-1" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261222-2" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261219-1" />
   <link rel="stylesheet" href="../css/uptown-map.css?v=20261219-1" />
 </head>
@@ -138,6 +138,7 @@
             <strong id="partySelectionTitle">Select tables</strong>
             <span id="partySelectionSummary"></span>
           </div>
+          <div class="guest-count" id="selectionGuests"></div>
           <div class="party-selection-actions">
             <button id="cancelPartyTableSelection" type="button">Cancel</button>
             <button id="openPartyQrAssignment" type="button">Choose QR</button>
@@ -338,6 +339,7 @@
         </div>
         <button class="modal-close" id="closeQrAssignmentModal" type="button">×</button>
       </div>
+      <div class="guest-count" id="qrGuests"></div>
       <button class="take-order" id="takeOrderFromQr" type="button">
         <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <path d="M6 4h12a2 2 0 0 1 2 2v15l-4-2-4 2-4-2-4 2V6a2 2 0 0 1 2-2ZM8 9h8M8 13h5"/>
@@ -411,12 +413,14 @@
         <div class="table-tools" id="tableTools">
           <button class="pill-btn" id="openStaffOrder" data-open-staff-order type="button">+ Add order</button>
           <button class="pill-btn" id="toggleTableOrderHistoryDetails" type="button">Details</button>
+          <button class="pill-btn" id="openPayBill" type="button" hidden>Pay</button>
           <button class="pill-btn" id="openTableMove" type="button" hidden>Move Table</button>
           <button class="pill-btn" id="openTableVoid" type="button" hidden>Void</button>
           <button class="pill-btn" id="toggleTableAudit" type="button" hidden>Full Details</button>
         </div>
         <button class="modal-close" id="closeTableOrderHistoryModal" type="button" aria-label="Dismiss table">×</button>
       </div>
+      <div class="guest-count" id="detailGuests" hidden></div>
       <div id="tableOrderLedgerPanel"></div>
       <div class="table-bill-layout" id="tableBillLayout">
         <div class="table-order-history-list" id="tableOrderHistoryList"></div>
@@ -476,6 +480,6 @@
   <script src="../js/queen-reservations.js?v=20261218-10"></script>
   <script src="../js/dining-bill.js?v=20261221-4"></script>
   <script src="../js/dining-menu-search.js?v=20261221-1"></script>
-  <script src="../js/dining-queen.js?v=20261222-1"></script>
+  <script src="../js/dining-queen.js?v=20261222-2"></script>
 </body>
 </html>
