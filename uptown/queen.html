@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <script src="../js/error-monitor.js?v=20261218-8"></script>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
   <title>Floor Operations | EHWA · Uptown</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261219-3" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261221-1" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261219-1" />
   <link rel="stylesheet" href="../css/uptown-map.css?v=20261219-1" />
 </head>
@@ -142,6 +142,9 @@
             <button class="is-primary" id="openPartyQrAssignment" type="button">Choose QR</button>
           </div>
         </div>
+        <div class="seat-key" aria-label="Table colors">
+          <span class="is-no-orders">No orders</span><span class="is-single">Single</span><span class="is-group">Group</span>
+        </div>
         <div class="table-map-grid" id="tableMapGrid" aria-live="polite">
           <div class="table-map-empty">Loading tables…</div>
         </div>
@@ -231,7 +234,7 @@
           <article class="note-card">
             <span>Checkout</span>
             <strong>Release the QR</strong>
-            <small>After the balance reaches zero, end the table session before giving its QR to another party.</small>
+            <small>Open a table and tap Details to split, record payment or close. Release the QR only after the balance reaches zero.</small>
           </article>
         </div>
       </section>
@@ -348,18 +351,22 @@
       <div class="table-modal-top">
         <div>
           <h3 id="tableOrderHistoryTitle">Table</h3>
-          <p id="tableOrderHistoryMeta"></p>
+          <p><span id="tableElapsed"></span><span id="tableOrderHistoryMeta"></span></p>
+          <p id="tableActionError" role="alert" class="is-error" hidden></p>
         </div>
         <button class="pill-btn" id="openStaffOrder" data-open-staff-order type="button">+ Add order</button>
+        <button class="pill-btn" id="openTableMove" type="button">Move</button>
+        <button class="pill-btn" id="toggleTableAudit" type="button" hidden>Full details</button>
         <button class="pill-btn" id="toggleTableOrderHistoryDetails" type="button">Details</button>
         <button class="modal-close" id="closeTableOrderHistoryModal" type="button" aria-label="Dismiss table">×</button>
       </div>
+      <div id="tableOrderLedgerPanel"></div>
       <div class="table-bill-layout" id="tableBillLayout">
         <div class="table-order-history-list" id="tableOrderHistoryList"></div>
         <aside id="tableOrderPaymentSummary" aria-label="Bill"></aside>
       </div>
+      <div id="tableMovePanel" hidden></div>
       <div id="tableManualOrderPanel"></div>
-      <div id="tableOrderLedgerPanel"></div>
       <div id="tableOrderAuditPanel"></div>
     </div>
   </div>
@@ -411,6 +418,7 @@
   <script src="../js/reservation-ui.js?v=20261219-1"></script>
   <script src="../js/queen-reservations.js?v=20261218-10"></script>
   <script src="../js/dining-bill.js?v=20261219-2"></script>
-  <script src="../js/dining-queen.js?v=20261219-uptown1"></script>
+  <script src="../js/dining-menu-search.js?v=20261221-1"></script>
+  <script src="../js/dining-queen.js?v=20261221-1"></script>
 </body>
 </html>

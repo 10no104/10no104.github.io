@@ -347,7 +347,10 @@ const state = {
   tableOrderAuditPartyId: null,
   tableOrderAuditBusy: false,
   tableOrderAuditError: "",
-  tableOrderHistoryDetailMode: false,
+  tableView: "summary",
+  tableMove: null,
+  tableMoveSaving: false,
+  staffCartOpen: false,
   tableSessionEnding: false,
   orderAlarmUnlocked: false,
   orderAlarmUnsupported: false,
@@ -571,17 +574,16 @@ function getActiveDiningPartyQr(qrNumber) {
   ) || null;
 }
 
-function getDiningPartyToneClass(partyId) {
-  // The same QR keeps its accent across the board, map and combined tables.
-  const key = getDiningPartyQrs(partyId)[0]?.qr_number || Number(partyId) || 0;
-  return `is-party-tone-${key % 6}`;
+function getDiningPartyToneClass(partyId, requests) {
+  const group = getDiningPartyTables(partyId, { activeOnly: true }).length > 1;
+  const noOrders = requests && !requests.some(request => request.kind === "order"
+    && request.status !== "canceled" && (getServiceItems(request).length || request.item_count > 0));
+  return [group ? "is-group" : "is-single", noOrders ? "is-no-orders" : ""].filter(Boolean).join(" ");
 }
 
+const requestCurrency = new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" });
 function formatRequestMoney(value) {
-  return new Intl.NumberFormat("en-CA", {
-    style: "currency",
-    currency: "CAD"
-  }).format(Number(value || 0));
+  return requestCurrency.format(Number(value || 0));
 }
 
 function stripOrderEmoji(value = "") {
@@ -1025,12 +1027,12 @@ function renderFallbackTableCards(tableOptions) {
     const classes = [
       occupied ? "is-assigned" : "is-empty",
       qrs.length ? "is-qr-active" : "",
-      activeParty ? getDiningPartyToneClass(activeParty.id) : "",
+      occupied ? getDiningPartyToneClass(activeParty?.id, requests) : "",
       selected ? "is-party-selected" : ""
     ].filter(Boolean).join(" ");
     const qr = activeSession ? `QR ${String(activeSession.qr_number).padStart(2, "0")}` : formatDiningQrList(qrs);
-    const progress = waiting ? `${waiting} pending`
-      : requests.some(r => r.kind === "order" && r.status === "completed") ? "Served" : "No orders";
+    const progress = classes.includes("is-no-orders") ? "No orders"
+      : waiting ? `${waiting} pending` : "Served";
     return `
       <button type="button" class="floor-table-card ${classes}" data-map-table-code="${escapeHtml(tableCode)}"
         aria-pressed="${selected}" ${state.partySetupSaving ? "disabled" : ""}>
@@ -1048,13 +1050,14 @@ function renderFloorTable(item, preview = false) {
   const tableRecord = getDiningTableRecord(item.tableCode);
   const { activeParty, activeSession, occupied } = getTableMapPreviewStatus(item.tableCode);
   const partyQrs = activeParty ? getDiningPartyQrs(activeParty.id) : getDiningTableQrs(tableRecord || item.tableCode);
-  const waiting = countOutstanding(getCurrentTableSessionRequests(item.tableCode, activeParty, activeSession));
+  const requests = getCurrentTableSessionRequests(item.tableCode, activeParty, activeSession);
+  const waiting = countOutstanding(requests);
   const x = Math.min(item.x, 100 - item.w);
   const height = preview ? item.h * 0.8 : item.h;
   const y = Math.min(preview ? 17 + item.y * 0.8 : item.y, 100 - height);
   const selected = state.selectedMapTableCode?.toLowerCase() === item.tableCode.toLowerCase();
   const partySelected = state.selectedPartyTableCodes.has(tableRecord?.table_code || item.tableCode);
-  const partyToneClass = activeParty ? getDiningPartyToneClass(activeParty.id) : "";
+  const partyToneClass = occupied ? getDiningPartyToneClass(activeParty?.id, requests) : "";
   const mappedQr = partyQrs[0]?.qr_number || activeSession?.qr_number || null;
   const qrStateLabel = partyQrs.length > 1
     ? `${partyQrs.length} QRs`
@@ -1277,7 +1280,7 @@ function renderPartySelectionBar() {
   const tableCodes = [...state.selectedPartyTableCodes];
   bar.hidden = tableCodes.length === 0;
   title.textContent = `${tableCodes.length} table${tableCodes.length === 1 ? "" : "s"} selected`;
-  summary.textContent = `${getSelectedPartyTableLabel(tableCodes)} · one shared QR and one combined session`;
+  summary.textContent = getSelectedPartyTableLabel(tableCodes);
   assignButton.disabled = tableCodes.length === 0 || state.partySetupSaving;
 }
 
@@ -1459,13 +1462,148 @@ function renderSimpleBill(requests, {
   `;
 }
 
-function renderTableService(requests) {
-  const calls = requests.filter(request => request.kind === "service" && isOpenRequest(request));
-  const orders = requests.filter(request => request.kind === "order" && request.status !== "canceled")
-    .sort((a, b) => Number(isOpenRequest(b)) - Number(isOpenRequest(a)));
-  return calls.map(request => renderServiceCall(request, true)).join("")
-    + (orders.map(request => renderOrderTicket(request, true)).join("")
-      || '<p class="request-empty">No orders yet</p>');
+let tableMinuteTimer;
+function showTableMinutes(openedAt) {
+  clearTimeout(tableMinuteTimer);
+  const label = document.getElementById("tableElapsed");
+  const start = Date.parse(openedAt);
+  label.textContent = "";
+  if (!Number.isFinite(start)) return;
+  const elapsed = Math.max(0, Date.now() - start);
+  label.textContent = `Open ${Math.floor(elapsed / 60000)} min`;
+  // Refresh just the clock, even if no new orders arrive.
+  tableMinuteTimer = setTimeout(() => showTableMinutes(openedAt), 60000 - elapsed % 60000);
+}
+
+function renderTableSummary(requests, balance) {
+  const ledger = balance?.ledger_enabled;
+  const bill = ledger ? null : buildSimpleBillData(requests);
+  const total = ledger ? balance.total : bill.total;
+  const items = new Map(requests.flatMap(getServiceItems).map(item => [Number(item.orderItemId), item]));
+  const rows = new Map();
+  // Use the ledger so older tickets outside the request feed and partial
+  // payments don't make the receipt show only the remaining items.
+  if (ledger) {
+    for (const item of balance.items) {
+      if (item.status === "canceled" || !Number(item.quantity)) continue;
+      const customizations = items.get(Number(item.order_item_id))?.customizations || [];
+      const name = item.name_en || item.name_ko || "Menu item";
+      const key = JSON.stringify([item.menu_id, name, item.unit_price, customizations]);
+      const row = rows.get(key) || { name, customizations, quantity: 0, total: 0 };
+      row.quantity += Number(item.quantity);
+      row.total += Number(item.quantity) * Number(item.unit_price);
+      rows.set(key, row);
+    }
+  }
+  const lines = ledger ? [...rows.values()] : bill.rows;
+  return `<div class="table-current-order-items">${lines.map(item => `
+    <div class="table-current-order-item">
+      <strong>${item.quantity}×</strong>
+      <div class="table-current-order-item-copy"><span>${escapeHtml(item.name)}</span>
+        ${renderOrderItemCustomizations(item.customizations)}</div>
+      <b>${formatRequestMoney(item.total)}</b>
+    </div>`).join("") || '<p class="table-option-empty">No orders yet</p>'}</div>
+    <div class="table-current-order-total"><span>Total · incl. tax</span>
+      <strong>${formatRequestMoney(total)}</strong></div>`;
+}
+
+function renderTableDetails(requests) {
+  return requests.filter(r => r.kind === "order" && r.status !== "canceled").map(r => {
+    const guest = state.partySnapshot.guests.find(g => g.id === r.guest_id);
+    const source = r.added_by === "staff" ? "Staff" : guest?.display_code || "Guest";
+    const pending = countOutstanding([r]);
+    return `<article class="table-detail-order">
+      <header><b>#${r.id} · ${escapeHtml(source)}</b><time>${escapeHtml(formatRequestClock(r.created_at))}</time>
+        <span>${pending ? `${pending} pending` : "Served"}</span></header>
+      ${getServiceItems(r).map(item => `<div class="table-current-order-item">
+        <strong>${Number(item.quantity)}×</strong>
+        <div class="table-current-order-item-copy"><span>${escapeHtml(item.nameEn || item.nameKo || "Menu item")}</span>
+          ${renderOrderItemCustomizations(item.customizations)}
+          <small>${servedCount(item)}/${Number(item.quantity)} served</small></div>
+        <b>${formatRequestMoney(item.lineTotal ?? item.quantity * item.unitPrice)}</b>
+      </div>`).join("")}
+      ${r.note ? `<p class="request-note">${escapeHtml(r.note)}</p>` : ""}
+    </article>`;
+  }).join("") || '<p class="table-option-empty">No orders yet</p>';
+}
+
+function renderTableMove() {
+  const panel = document.getElementById("tableMovePanel");
+  const move = state.tableMove;
+  panel.hidden = !move;
+  if (!move) return;
+  const previousTop = panel.querySelector(".move-floors")?.scrollTop || 0;
+  const chosen = [...move.selected];
+  const busy = state.tableMoveSaving;
+  const unchanged = chosen.length === move.from.length && chosen.every(code => move.from.includes(code));
+  const available = code => move.from.includes(code)
+    ? getDiningTableRecord(code)?.current_party_id === state.tableOrderHistoryPartyId
+    : isTableAvailableForPartySelection(code);
+  panel.innerHTML = `
+    <p>Select every table for this party, including seats to keep. QR and bill stay open.</p>
+    <div class="move-floors">${TABLE_MAP_ZONE_ORDER.map(zone => {
+      const codes = (state.tableLayouts.get(zone)?.items || [])
+        .filter(item => item.type === "table" && item.tableCode).map(item => item.tableCode.toUpperCase())
+        .sort((a,b) => a.localeCompare(b,"en",{numeric:true}));
+      if (!codes.length) return "";
+      return `<h4>${QR_STORE === "uptown" ? "Uptown" : TABLE_MAP_ZONE_META[zone].label}</h4>
+        <div class="move-seats">${codes.map(code => `
+          <button type="button" data-move-seat="${escapeHtml(code)}" aria-pressed="${move.selected.has(code)}"
+            ${busy || !available(code) ? "disabled" : ""}>${escapeHtml(code)}
+            ${move.from.includes(code) ? "<small>Current</small>" : !available(code) ? "<small>In use</small>" : ""}
+          </button>`).join("")}</div>`;
+    }).join("") || "<p>Floor plan unavailable. Refresh to try again.</p>"}</div>
+    <div class="move-confirm">
+      <span>${escapeHtml(move.from.join(" + "))} → <b>${escapeHtml(chosen.join(" + ") || "Select seats")}</b></span>
+      <button type="button" data-confirm-move ${busy || !chosen.length || unchanged || !chosen.every(available) ? "disabled" : ""}>
+        ${busy ? "Moving…" : "Confirm move"}</button>
+    </div>`;
+  panel.querySelector(".move-floors").scrollTop = previousTop;
+}
+
+async function moveDiningParty() {
+  const move = state.tableMove;
+  if (!move || !move.selected.size || state.tableMoveSaving) return;
+  const partyId = state.tableOrderHistoryPartyId;
+  state.tableMoveSaving = true;
+  state.partyActionError = "";
+  renderTableOrderHistoryModal();
+  let moved = false;
+  let reload = false;
+  try {
+    const result = await callQueenDiningRpc("move_dining_party", {
+      p_branch: QR_STORE, p_party_id: partyId, p_expected_links: move.links,
+      p_table_codes: [...move.selected]
+    });
+    moved = true;
+    await refreshPartyOperationData();
+    const code = result.table_codes[0];
+    if (getDiningTableRecord(code)?.current_party_id !== partyId) throw new Error("PARTY_CHANGED");
+    state.tableOrderHistoryTableCode = state.selectedMapTableCode = code;
+    const nextZone = TABLE_MAP_ZONE_ORDER.find(zone => state.tableLayouts.get(zone)?.items
+      .some(item => item.tableCode.toLowerCase() === code.toLowerCase()));
+    if (nextZone && state.activeTableMapZone !== "list") state.activeTableMapZone = nextZone;
+    state.selectedPartyTableCodes = new Set();
+    state.tableOrderAudit = null;
+    state.tableView = "summary";
+    state.tableMove = null;
+  } catch (error) {
+    console.error("Table move", error);
+    state.partyActionError = moved ? "Move saved. Refresh the floor plan."
+      : /TABLE_OCCUPIED/.test(error.message) ? "That table is in use. Choose another seat."
+      : "Check the latest seating before trying again.";
+    if (!moved) await refreshPartyOperationData().catch(() => {});
+    if (moved || /PARTY_CHANGED/.test(error.message)) state.tableMove = null;
+    reload = moved;
+  } finally {
+    state.tableMoveSaving = false;
+    renderDiningRequests();
+    if (reload) {
+      window.alert("Move saved. Refreshing the floor plan.");
+      closeTableOrderHistoryModal();
+      refreshDiningRequests({ manual: true });
+    }
+  }
 }
 
 function displayCents(amount) {
@@ -1502,7 +1640,7 @@ function renderSplitItems(plan, bill, requests) {
 }
 
 function renderBillControls(balance, requests, waiting, hasParty, hasSession) {
-  const busy = state.tableOrderBalanceBusy || state.partyPaymentSaving || state.tableSessionEnding;
+  const busy = state.tableOrderBalanceBusy || state.partyPaymentSaving || state.tableSessionEnding || state.adjustmentSavingIds.size;
   const disabled = busy ? "disabled" : "";
   if (hasParty && !balance) {
     return state.tableOrderBalanceBusy ? "<p>Loading bill…</p>"
@@ -1586,9 +1724,12 @@ function renderTableOrderHistoryModal() {
   const partyQrs = activeParty ? getDiningPartyQrs(activeParty.id) : [];
   const activeSession = state.partyQrPoolAvailable ? null : getActiveTableSession(tableCode);
   const currentRequests = getCurrentTableSessionRequests(tableCode, activeParty, activeSession);
-  const details = state.tableOrderHistoryDetailMode;
+  const audit = state.tableView === "audit";
+  const summary = state.tableView === "summary";
   const ordering = state.staffManualOrderOpen;
+  const moving = Boolean(state.tableMove);
   const balance = state.tableOrderBalance;
+  state.tableOrderHistoryPartyTableCodes = partyTableCodes;
   if (state.tableSplit && balance && !state.partyPaymentSaving
     && state.tableSplit.fingerprint !== DiningBill.fingerprint(balance)) {
     state.tableSplit = null;
@@ -1600,38 +1741,58 @@ function renderTableOrderHistoryModal() {
   title.textContent = tableLabel;
   const qrLabel = activeParty ? formatDiningQrList(partyQrs)
     : activeSession ? `QR ${String(activeSession.qr_number).padStart(2, "0")}` : "";
-  const error = state.partyActionError || state.requestActionError;
-  meta.textContent = error || [qrLabel, waiting ? `${waiting} pending` : ""].filter(Boolean).join(" · ");
-  meta.classList.toggle("is-error", Boolean(error));
+  showTableMinutes(activeParty?.created_at || activeSession?.started_at);
+  meta.textContent = [qrLabel, !summary && waiting ? `${waiting} pending` : ""].filter(Boolean).join(" · ");
+  const error = document.getElementById("tableActionError");
+  error.textContent = state.partyActionError || state.requestActionError;
+  error.hidden = !error.textContent;
   const modal = document.querySelector("#tableOrderHistoryModal .table-modal");
-  modal.className = `table-modal ${getDiningPartyToneClass(partyId)} ${details ? "is-audit" : ""}`;
-  layout.hidden = details || ordering;
-  addButton.hidden = !activeParty || details || ordering || Boolean(split);
-  detailButton.hidden = !partyId || ordering || Boolean(split);
-  detailButton.textContent = details ? "Back to table" : "Details";
-  addButton.disabled = detailButton.disabled = state.partyPaymentSaving || state.tableSessionEnding;
+  const view = ordering ? "ordering" : moving ? "moving" : state.tableView;
+  const viewChanged = modal.dataset.view !== view;
+  modal.dataset.view = view;
+  modal.className = `table-modal ${getDiningPartyToneClass(partyId, currentRequests)} is-${view}`;
+  if (viewChanged) {
+    modal.scrollTop = list.scrollTop = 0;
+  }
+  const moveButton = document.getElementById("openTableMove");
+  const auditButton = document.getElementById("toggleTableAudit");
+  const busy = state.partyPaymentSaving || state.tableSessionEnding || state.tableMoveSaving
+    || state.staffManualOrderSaving || state.adjustmentSavingIds.size > 0;
+  layout.hidden = audit || ordering || moving;
+  addButton.hidden = !activeParty || !summary || ordering;
+  moveButton.hidden = !partyId || summary || audit || moving || Boolean(split);
+  auditButton.hidden = !partyId || summary || moving || Boolean(split);
+  auditButton.textContent = audit ? "Back to bill" : "Full details";
+  detailButton.hidden = Boolean(split);
+  detailButton.textContent = ordering || moving ? "Back" : summary ? "Details" : "Summary";
+  for (const button of [addButton, detailButton, moveButton, auditButton]) button.disabled = busy;
   if (!layout.hidden) {
+    paymentSummary.hidden = summary;
     const shareScroll = paymentSummary.querySelector(".split-shares")?.scrollTop || 0;
-    paymentSummary.innerHTML = renderBillControls(balance, currentRequests, waiting, activeParty, activeSession);
+    paymentSummary.innerHTML = summary ? "" : renderBillControls(balance, currentRequests, waiting, activeParty, activeSession);
     const shareList = paymentSummary.querySelector(".split-shares");
     if (shareList) shareList.scrollTop = shareScroll;
-    list.innerHTML = split && balance
-      ? renderSplitItems(split, DiningBill.shares(split)[split.active], currentRequests)
-      : renderTableService(currentRequests);
+    list.innerHTML = summary ? renderTableSummary(currentRequests, balance)
+      : split && balance ? renderSplitItems(split, DiningBill.shares(split)[split.active], currentRequests)
+      : renderTableDetails(currentRequests);
   }
-  // An unrelated realtime update must not dismiss the tablet keyboard.
-  if (!ordering || !manualOrderPanel.contains(document.activeElement) || state.staffManualOrderSaving
-      || !document.activeElement.matches("input")) {
-    manualOrderPanel.innerHTML = activeParty && ordering
-      ? renderStaffManualOrderPanel(activeParty, tableCode) : "";
+  renderTableMove();
+  // Preserve text composition, keyboard and scroll during unrelated realtime refreshes.
+  if (!ordering) manualOrderPanel.replaceChildren();
+  else if (viewChanged || !manualOrderPanel.querySelector(".staff-order-panel")
+      || Boolean(manualOrderPanel.dataset.saving) !== state.staffManualOrderSaving) {
+    renderStaffManualOrderPanel();
   }
-  if (!details || !ledgerPanel.contains(document.activeElement) || state.adjustmentSavingIds.size) {
-    ledgerPanel.innerHTML = details && activeParty ? renderTableCorrections(balance) : "";
+  const corrections = state.tableView === "details" && !moving && !split && activeParty;
+  if (!corrections || !ledgerPanel.contains(document.activeElement) || state.adjustmentSavingIds.size) {
+    const expanded = !viewChanged && ledgerPanel.querySelector("details")?.open;
+    ledgerPanel.innerHTML = corrections ? renderTableCorrections(balance) : "";
+    if (expanded && ledgerPanel.querySelector("details")) ledgerPanel.querySelector("details").open = true;
   }
-  auditPanel.innerHTML = details ? renderDiningPartyAuditPanel(state.tableOrderAudit) : "";
+  auditPanel.innerHTML = audit ? renderDiningPartyAuditPanel(state.tableOrderAudit) : "";
 }
 
-function openTableOrderHistoryModal(tableCode, { detailMode = false } = {}) {
+function openTableOrderHistoryModal(tableCode) {
   const normalizedTableCode = String(tableCode || "").trim();
   if (!normalizedTableCode) return;
   state.partyActionError = "";
@@ -1649,9 +1810,10 @@ function openTableOrderHistoryModal(tableCode, { detailMode = false } = {}) {
   state.tableOrderAudit = null;
   state.tableOrderAuditPartyId = null;
   state.tableOrderAuditError = "";
-  state.tableOrderHistoryDetailMode = detailMode;
+  state.tableView = "summary";
   state.tableSplit = null;
   document.getElementById("tableOrderHistoryList").scrollTop = 0;
+  document.querySelector("#tableOrderHistoryModal .table-modal").scrollTop = 0;
   renderTableOrderHistoryModal();
   const modal = document.getElementById("tableOrderHistoryModal");
   modal?.classList.add("is-open");
@@ -1659,12 +1821,11 @@ function openTableOrderHistoryModal(tableCode, { detailMode = false } = {}) {
   document.getElementById("closeTableOrderHistoryModal").focus({ preventScroll: true });
   if (activeParty?.id) {
     loadTableOrderBalance(activeParty.id);
-    if (detailMode) loadDiningPartyAudit(activeParty.id);
   }
 }
 
 function closeTableOrderHistoryModal() {
-  if (state.tableSessionEnding || state.partyPaymentSaving || state.staffManualOrderSaving || state.adjustmentSavingIds.size) return;
+  if (state.tableMoveSaving || state.tableSessionEnding || state.partyPaymentSaving || state.staffManualOrderSaving || state.adjustmentSavingIds.size) return;
   state.tableOrderHistoryTableCode = null;
   state.tableSplit = null;
   state.tableOrderBalanceBusy = false;
@@ -1680,7 +1841,11 @@ function closeTableOrderHistoryModal() {
   state.tableOrderAuditPartyId = null;
   state.tableOrderAuditBusy = false;
   state.tableOrderAuditError = "";
-  state.tableOrderHistoryDetailMode = false;
+  clearTimeout(tableMinuteTimer);
+  state.tableView = "summary";
+  state.tableMove = null;
+  state.staffCartOpen = false;
+  document.getElementById("tableManualOrderPanel").replaceChildren();
   const modal = document.getElementById("tableOrderHistoryModal");
   modal?.classList.remove("is-open");
   modal?.setAttribute("aria-hidden", "true");
@@ -1727,7 +1892,7 @@ function renderQrAssignmentOptions() {
 
   preview.hidden = selectedQrNumbers.length === 0;
   preview.innerHTML = selectedQrNumbers.map((qrNumber) => (
-    `<span>QR ${String(qrNumber).padStart(2, "0")} → ${escapeHtml(tableLabel)} · combined session</span>`
+    `<span>QR ${String(qrNumber).padStart(2, "0")} → ${escapeHtml(tableLabel)}</span>`
   )).join("");
   confirmButton.disabled = selectedQrNumbers.length !== 1 || tableCodes.length < 1 || state.partySetupSaving;
   const selectedQrLabel = selectedQrNumbers.length
@@ -1875,128 +2040,124 @@ function renderLedgerSummary(balance) {
   `;
 }
 
-function normalizeStaffMenuSearch(value = "") {
-  return String(value || "")
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]+/g, " ")
-    .trim();
+function previousStaffMenuItems() {
+  const available = new Map(state.staffMenuItems.map(item => [String(item.id), item]));
+  const previous = new Map();
+  const add = (id, quantity, status) => {
+    const item = available.get(String(id).replace(/^menu-/, ""));
+    if (item && Number(quantity) > 0 && status !== "canceled") previous.set(item.id, item);
+  };
+  const ledger = state.tableOrderBalance;
+  if (ledger?.ledger_enabled) {
+    for (const row of ledger.items) add(row.menu_id, row.quantity, row.status);
+  } else {
+    for (const r of state.diningRequests) {
+      if (r.party_id !== state.tableOrderHistoryPartyId || r.kind !== "order" || r.status === "canceled") continue;
+      for (const row of getServiceItems(r)) add(row.menuId ?? row.menu_id, row.quantity, row.status);
+    }
+  }
+  return [...previous.values()].reverse().sort((a, b) => Number(orderItemType(b) === "drink") - Number(orderItemType(a) === "drink"));
 }
 
-function getFilteredStaffMenuItems() {
-  const queryParts = normalizeStaffMenuSearch(state.staffMenuQuery).split(/\s+/).filter(Boolean);
-  const category = String(state.staffMenuCategory || "All");
-  return state.staffMenuItems.filter((item) => {
-    if (category !== "All" && String(item.category || "Uncategorized") !== category) return false;
-    if (!queryParts.length) return true;
-    const haystack = normalizeStaffMenuSearch([
-      item.name_ko,
-      item.name_en,
-      item.romanized_name,
-      item.label,
-      item.category,
-      item.tags
-    ].filter(Boolean).join(" "));
-    return queryParts.every((part) => haystack.includes(part));
-  });
-}
-
-function renderStaffMenuResultRows() {
-  const items = getFilteredStaffMenuItems();
-  const visibleItems = items.slice(0, 60);
-  const rows = visibleItems.length ? visibleItems.map((item) => {
-    const quantity = Math.max(0, Number(state.staffManualCart[String(item.id)] || 0));
-    const primaryName = item.name_ko || item.name_en || `Menu ${item.id}`;
-    const secondaryNames = [item.name_en, item.romanized_name]
-      .filter((name, index, values) => name && name !== primaryName && values.indexOf(name) === index);
+function staffMenuRows(items) {
+  return items.map(item => {
+    const quantity = Number(state.staffManualCart[item.id] || 0);
+    const name = item.name_ko || item.name_en || `Menu ${item.id}`;
+    const secondary = [item.name_en, item.romanized_name].find(text => text && text !== name);
     return `
-      <div class="staff-order-result" data-menu-type="${orderItemType(item)}" data-staff-menu-row="${escapeHtml(item.id)}">
+      <div class="staff-order-result" data-menu-type="${orderItemType(item)}" data-staff-menu-row="${item.id}">
         <div class="staff-order-result-copy">
-          <strong>${escapeHtml(primaryName)} · ${escapeHtml(formatRequestMoney(item.price))}</strong>
-          <small>${escapeHtml(secondaryNames.join(" · ") || item.category || "Menu")}</small>
+          <strong>${escapeHtml(name)} <b>${formatRequestMoney(item.price)}</b></strong>
+          <small>${escapeHtml(secondary || item.category || "")}</small>
         </div>
-        <div class="staff-order-stepper" aria-label="Quantity for ${escapeHtml(primaryName)}">
-          <button type="button" data-staff-menu-decrement="${escapeHtml(item.id)}"
-            ${quantity <= 0 || state.staffManualOrderSaving ? "disabled" : ""}>−</button>
-          <span>${escapeHtml(quantity)}</span>
-          <button type="button" data-staff-menu-increment="${escapeHtml(item.id)}"
+        <div class="staff-order-stepper">
+          <button type="button" data-staff-menu-decrement="${item.id}" aria-label="Remove one ${escapeHtml(name)}"
+            ${!quantity || state.staffManualOrderSaving ? "disabled" : ""}>−</button>
+          <span>${quantity}</span>
+          <button type="button" data-staff-menu-increment="${item.id}" aria-label="Add one ${escapeHtml(name)}"
             ${quantity >= 50 || state.staffManualOrderSaving ? "disabled" : ""}>+</button>
         </div>
-      </div>
-    `;
-  }).join("") : '<p class="table-option-empty">No menu matches this search.</p>';
-  return {
-    rows,
-    count: `${items.length} match${items.length === 1 ? "" : "es"}${items.length > visibleItems.length ? " · refine search" : ""}`
-  };
+      </div>`;
+  }).join("");
 }
 
 function refreshStaffMenuSearchResults() {
-  const result = renderStaffMenuResultRows();
   const rows = document.getElementById("staffManualMenuResults");
-  const count = document.getElementById("staffManualMenuResultCount");
-  if (rows) rows.innerHTML = result.rows;
-  if (count) count.textContent = result.count;
+  if (!rows) return;
+  const category = state.staffMenuCategory;
+  const previous = previousStaffMenuItems();
+  const repeat = category === "Ordered here";
+  const items = DiningMenuSearch.filter(repeat ? previous : state.staffMenuItems, state.staffMenuQuery, repeat ? "All" : category);
+  const quick = !repeat && !state.staffMenuQuery.trim()
+    ? previous.filter(item => items.includes(item) && orderItemType(item) === "drink") : [];
+  const rest = quick.length ? items.filter(item => !quick.includes(item)) : items;
+  rows.innerHTML = (quick.length ? `<h4>Drinks ordered here</h4>${staffMenuRows(quick)}` : "")
+    + (rest.length ? `<h4>${escapeHtml(repeat ? "Ordered here" : category === "All" ? "Menu" : category)} · ${rest.length}</h4>${staffMenuRows(rest)}` : "")
+    + (!items.length ? '<p class="table-option-empty">No matches. Try All or a shorter search.</p>' : "");
+  rows.scrollTop = 0;
 }
 
-function renderStaffManualOrderPanel(activeParty, tableCode) {
-  if (!activeParty?.id) return "";
-  if (state.staffMenuBusy && !state.staffMenuLoaded) {
-    return '<div class="staff-order-panel"><div class="staff-order-panel-head"><h4>Add Order</h4><button type="button" data-close-staff-order="true">Done</button></div><p class="table-option-empty">Loading staff menu…</p></div>';
+function staffCartItems() {
+  return state.staffMenuItems.filter(item => state.staffManualCart[item.id] > 0);
+}
+
+function refreshStaffCart() {
+  const items = staffCartItems();
+  const count = items.reduce((sum, item) => sum + state.staffManualCart[item.id], 0);
+  const subtotal = items.reduce((sum, item) => sum + DiningBill.cents(item.price) * state.staffManualCart[item.id], 0);
+  const cart = document.getElementById("staffCartBar");
+  const limit = count > 100 || items.length > 60;
+  cart.innerHTML = `
+    <button type="button" data-toggle-cart aria-expanded="${state.staffCartOpen}">
+      ${state.staffCartOpen ? "Back to menu" : state.staffManualNote ? "Cart · Note ✓" : "Cart / Note"}</button>
+    <button type="button" class="party-pay-btn" data-submit-staff-order
+      ${!count || limit || state.staffManualOrderSaving ? "disabled" : ""}>
+      ${state.staffManualOrderSaving ? "Adding…" : limit ? "Max 60 lines / 100 items" : count ? `Add ${count} · ${displayCents(subtotal)}` : "Add items"}</button>`;
+  const review = document.getElementById("staffCartRows");
+  review.innerHTML = staffMenuRows(items) || '<p class="table-option-empty">Your cart is empty.</p>';
+  document.querySelector("[data-clear-staff-order]").hidden = !count;
+}
+
+function renderStaffManualOrderPanel() {
+  const panel = document.getElementById("tableManualOrderPanel");
+  panel.dataset.saving = state.staffManualOrderSaving ? "yes" : "";
+  if (!state.staffMenuItems.length) {
+    panel.innerHTML = `<p class="table-option-empty">${escapeHtml(state.staffMenuError
+      || (state.staffMenuLoaded ? "No available menu items." : "Loading staff menu…"))}</p>`;
+    return;
   }
-  if (state.staffMenuError) {
-    return `<div class="staff-order-panel"><div class="staff-order-panel-head"><h4>Add Order</h4><button type="button" data-close-staff-order="true">Done</button></div><p class="table-option-empty">${escapeHtml(state.staffMenuError)}</p></div>`;
-  }
-  const menuItems = state.staffMenuItems;
-  if (!menuItems.length) {
-    return '<div class="staff-order-panel"><div class="staff-order-panel-head"><h4>Add Order</h4><button type="button" data-close-staff-order="true">Done</button></div><p class="table-option-empty">No available menu items.</p></div>';
-  }
-  const categories = ["All", ...new Set(menuItems.map((item) => String(item.category || "Uncategorized")))];
-  const result = renderStaffMenuResultRows();
-  const cartItems = Object.entries(state.staffManualCart)
-    .map(([menuId, quantity]) => ({
-      item: menuItems.find((entry) => String(entry.id) === menuId),
-      quantity: Math.max(0, Number(quantity || 0))
-    }))
-    .filter((entry) => entry.item && entry.quantity > 0);
-  const cartQuantity = cartItems.reduce((sum, entry) => sum + entry.quantity, 0);
-  const cartSubtotal = cartItems.reduce((sum, entry) => sum + (Number(entry.item.price || 0) * entry.quantity), 0);
-  return `
-    <section class="staff-order-panel" aria-label="Staff manual order">
-      <div class="staff-order-panel-head">
-        <h4>+ Add Order · Table ${escapeHtml(tableCode)}</h4>
-        <button type="button" data-close-staff-order="true">Done</button>
-      </div>
-      <input class="staff-order-search" id="staffManualMenuSearch" type="search"
-        value="${escapeHtml(state.staffMenuQuery)}" placeholder="Search Korean, English, or pronunciation"
-        autocomplete="off" aria-label="Search staff menu" />
-      <div class="staff-order-categories" aria-label="Menu categories">
-        ${categories.map((category) => `
-          <button class="staff-order-category ${category === state.staffMenuCategory ? "is-active" : ""}"
-            type="button" data-staff-menu-category="${escapeHtml(category)}">${escapeHtml(category)}</button>
-        `).join("")}
-      </div>
-      <p class="staff-order-result-count" id="staffManualMenuResultCount">${escapeHtml(result.count)}</p>
-      <div class="staff-order-results" id="staffManualMenuResults">${result.rows}</div>
-      <div class="staff-order-cart">
-        <div class="staff-order-cart-head">
-          <h4>${escapeHtml(cartQuantity)} queued · ${escapeHtml(formatRequestMoney(cartSubtotal))} menu subtotal</h4>
-          ${cartQuantity ? '<button type="button" data-clear-staff-order="true">Clear</button>' : ""}
+  const categories = ["All", ...(previousStaffMenuItems().length ? ["Ordered here"] : []),
+    ...new Set(state.staffMenuItems.map(item => item.category || "Uncategorized"))];
+  panel.innerHTML = `
+    <section class="staff-order-panel" aria-label="Add order">
+      <div id="staffMenuBrowse">
+        <input class="staff-order-search" id="staffManualMenuSearch" type="search"
+          value="${escapeHtml(state.staffMenuQuery)}" placeholder="Search menu · 한글 / English / ㅊㅋ"
+          autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search staff menu">
+        <div class="staff-order-categories" aria-label="Menu categories">
+          ${categories.map(category => `<button class="staff-order-category" type="button"
+            aria-pressed="${category === state.staffMenuCategory}" data-staff-menu-category="${escapeHtml(category)}">${escapeHtml(category)}</button>`).join("")}
         </div>
-        ${cartItems.length ? `<div class="staff-order-cart-items">${cartItems.map(({ item, quantity }) => `
-          <span>${escapeHtml(quantity)}× ${escapeHtml(item.name_ko || item.name_en || `Menu ${item.id}`)}</span>
-        `).join("")}</div>` : ""}
-        <input class="staff-order-note" id="staffManualNote" type="text" maxlength="1000"
-          value="${escapeHtml(state.staffManualNote)}" placeholder="Optional order note"
-          aria-label="Manual order note" ${state.staffManualOrderSaving ? "disabled" : ""} />
-        <button class="party-pay-btn" type="button" data-submit-staff-order="true"
-          ${state.staffManualOrderSaving || !cartQuantity ? "disabled" : ""}>
-          ${state.staffManualOrderSaving ? "Adding…" : `Add ${cartQuantity || ""} item${cartQuantity === 1 ? "" : "s"}`}
-        </button>
+        <div class="staff-order-results" id="staffManualMenuResults"></div>
       </div>
-    </section>
-  `;
+      <div id="staffCartReview" hidden>
+        <div class="staff-order-cart-head"><h4>Review order</h4><button type="button" data-clear-staff-order>Clear cart</button></div>
+        <div class="staff-order-results" id="staffCartRows"></div>
+        <input class="staff-order-note" id="staffManualNote" type="text" maxlength="1000"
+          value="${escapeHtml(state.staffManualNote)}" placeholder="Optional order note" aria-label="Manual order note">
+      </div>
+      <div class="staff-order-cart" id="staffCartBar"></div>
+    </section>`;
+  refreshStaffMenuSearchResults();
+  setStaffCartView(state.staffCartOpen);
+  panel.inert = state.staffManualOrderSaving;
+}
+
+function setStaffCartView(review) {
+  state.staffCartOpen = review;
+  document.getElementById("staffMenuBrowse").hidden = review;
+  document.getElementById("staffCartReview").hidden = !review;
+  refreshStaffCart();
 }
 
 function renderPaymentItems(items, saving) {
@@ -2043,13 +2204,13 @@ function renderTableCorrections(balance) {
   return `
     <section class="party-ledger-panel">
       <details class="table-corrections">
-        <summary>Correct unserved items</summary>
+        <summary>Void / adjust items</summary>
       <div class="party-ledger-items">
         ${adjustable.map((item) => {
           const itemId = Number(item.order_item_id);
           const quantity = Math.max(0, Number(item.quantity || 0));
           const served = servedById.get(itemId) || 0;
-          const isSaving = state.adjustmentSavingIds.has(itemId);
+          const isSaving = state.adjustmentSavingIds.size > 0 || state.partyPaymentSaving || state.tableSessionEnding;
           return `
             <div class="party-ledger-item" data-ledger-order-item="${escapeHtml(itemId)}">
               <div class="party-ledger-item-copy">
@@ -2057,15 +2218,16 @@ function renderTableCorrections(balance) {
                 <small>Order #${escapeHtml(item.request_id)} · ${served} served</small>
               </div>
                 <div class="party-ledger-item-actions">
-                  <input type="number" inputmode="numeric" min="${served}" max="${quantity - 1}"
+                  <input type="number" inputmode="numeric" min="${Math.max(1, served)}" max="${quantity - 1}"
+                    ${quantity <= 1 ? "hidden disabled" : ""}
                     value="${escapeHtml(Math.max(quantity - 1, 0))}" data-adjust-quantity-input="${escapeHtml(itemId)}"
                     aria-label="New quantity for ${escapeHtml(item.name_en || item.name_ko || `Item ${itemId}`)}"
                     ${isSaving ? "disabled" : ""} />
                   <input type="text" maxlength="240" data-adjust-reason-input="${escapeHtml(itemId)}"
                     aria-label="Adjustment reason for ${escapeHtml(item.name_en || item.name_ko || `Item ${itemId}`)}"
                     placeholder="Reason required" ${isSaving ? "disabled" : ""} />
-                  <button type="button" data-adjust-order-item="${escapeHtml(itemId)}" ${isSaving ? "disabled" : ""}>Adjust</button>
-                  ${served ? "" : `<button class="is-danger" type="button" data-cancel-order-item="${itemId}" ${isSaving ? "disabled" : ""}>Cancel</button>`}
+                  <button type="button" data-adjust-order-item="${escapeHtml(itemId)}" ${quantity <= 1 ? "hidden" : ""} ${isSaving ? "disabled" : ""}>Adjust</button>
+                  ${served ? "" : `<button class="is-danger" type="button" data-cancel-order-item="${itemId}" ${isSaving ? "disabled" : ""}>Void</button>`}
                 </div>
             </div>
           `;
@@ -2395,7 +2557,8 @@ async function submitDiningStaffOrder() {
       quantity: Math.max(1, Math.min(50, Number.parseInt(quantity, 10) || 1))
     }))
     .filter((item) => /^menu-\d+$/.test(item.menuId));
-  if (!Number.isFinite(partyId) || !tableCode || !items.length || state.staffManualOrderSaving) return;
+  if (!partyId || !tableCode || !items.length || state.staffManualOrderSaving
+      || getDiningTableRecord(tableCode)?.current_party_id !== partyId) return;
   state.staffManualOrderSaving = true;
   state.partyActionError = "";
   renderTableOrderHistoryModal();
@@ -2412,8 +2575,14 @@ async function submitDiningStaffOrder() {
       const normalized = normalizeDiningRequest(result.request);
       state.diningRequests = [normalized, ...state.diningRequests.filter((request) => request.id !== normalized.id)];
     }
+    // A slower balance read from before this submission must not replace the new receipt.
+    ++balanceLoadId;
+    state.tableOrderBalanceBusy = false;
     state.tableOrderBalance = result?.balance || await loadTableOrderBalance(partyId);
     state.staffManualOrderOpen = false;
+    state.staffCartOpen = false;
+    state.staffMenuQuery = "";
+    state.staffMenuCategory = "All";
     state.staffManualCart = {};
     state.staffManualNote = "";
     state.tableOrderAudit = null;
@@ -2433,7 +2602,7 @@ async function submitDiningStaffOrder() {
 async function adjustDiningOrderItem(orderItemId, newQuantity, reason = "") {
   const itemId = Number(orderItemId);
   const quantity = Number.parseInt(newQuantity, 10);
-  if (!Number.isFinite(itemId) || !Number.isInteger(quantity) || quantity < 0 || state.adjustmentSavingIds.has(itemId)) return;
+  if (!Number.isFinite(itemId) || !Number.isInteger(quantity) || quantity < 0 || state.adjustmentSavingIds.size || state.partyPaymentSaving || state.tableSessionEnding) return;
   const normalizedReason = String(reason || "").trim().slice(0, 240);
   if (!normalizedReason) {
     window.alert("Enter a reason for this correction.");
@@ -2441,7 +2610,9 @@ async function adjustDiningOrderItem(orderItemId, newQuantity, reason = "") {
   }
   const item = state.tableOrderBalance?.items?.find(row => Number(row.order_item_id) === itemId);
   if (!item || quantity >= Number(item.quantity)) return;
-  if (!window.confirm(`Change ${item.name_en || item.name_ko} from ${item.quantity} to ${quantity}? This changes the bill.`)) return;
+  const name = item.name_en || item.name_ko;
+  const action = quantity ? `Change ${name} from ${item.quantity} to ${quantity}` : `Void all ${item.quantity} × ${name}`;
+  if (!window.confirm(`${action}? This changes the bill.`)) return;
   state.adjustmentSavingIds.add(itemId);
   state.partyActionError = "";
   renderTableOrderHistoryModal();
@@ -2453,6 +2624,8 @@ async function adjustDiningOrderItem(orderItemId, newQuantity, reason = "") {
       p_reason: normalizedReason,
       p_idempotency_key: createPaymentIdempotencyKey()
     });
+    ++balanceLoadId;
+    state.tableOrderBalanceBusy = false;
     state.tableOrderBalance = result?.balance || state.tableOrderBalance;
     state.tableOrderAudit = null;
     state.tableOrderAuditPartyId = null;
@@ -2655,7 +2828,7 @@ async function savePartySetup(tableCodes, qrNumbers) {
   state.partyActionError = "";
   renderQrAssignmentOptions();
   try {
-    await callQueenDiningRpc("configure_dining_party_qrs", {
+    const assigned = await callQueenDiningRpc("configure_dining_party_qrs", {
       p_branch: branchLabel.toLowerCase(),
       p_table_codes: tableCodes,
       p_qr_numbers: qrNumbers,
@@ -2665,6 +2838,10 @@ async function savePartySetup(tableCodes, qrNumbers) {
     state.partySetupSaving = false;
     closeQrAssignmentModal();
     state.selectedPartyTableCodes = new Set();
+    const code = assigned?.table_codes?.[0] || tableCodes[0];
+    if (getDiningTableRecord(code)?.current_party_id === Number(assigned?.party_id)) {
+      openTableOrderHistoryModal(code);
+    }
   } catch (error) {
     console.error("Party setup failed", error);
     state.partyActionError = /BUSINESS_DAY_NOT_OPEN/i.test(String(error?.message || ""))
@@ -3148,7 +3325,7 @@ function groupBoardItems(requests) {
   return tickets;
 }
 
-function renderOrderTicket(request, atTable = false) {
+function renderOrderTicket(request) {
   const items = getServiceItems(request);
   const preparing = isPreparingOrder(request);
   const itemService = preparing && items.length && items.every(item => Number(item.orderItemId) > 0);
@@ -3156,13 +3333,11 @@ function renderOrderTicket(request, atTable = false) {
   const disabled = busy || state.requestTransitionCooldownIds.has(request.id);
   const status = REQUEST_STATUS_LABELS[request.status] || request.status;
   const action = !itemService && isOpenRequest(request);
-  const showHeader = atTable || request.status === "new";
+  const showHeader = request.status === "new";
   return `
     <article class="request-card is-${escapeHtml(request.kind)} is-${escapeHtml(request.status)}">
       ${showHeader ? `<div class="request-card-top">
         <span class="ticket-meta">${escapeHtml(status)} · ${escapeHtml(formatRequestClock(request.created_at))}</span>
-        ${atTable && request.status === "completed" ? `<button class="ticket-reopen" type="button"
-          data-request-id="${request.id}" data-request-status="new" ${disabled ? "disabled" : ""}>Reopen</button>` : ""}
       </div>` : ""}
       <div class="request-items">
         ${items.map(item => {
@@ -3181,7 +3356,6 @@ function renderOrderTicket(request, atTable = false) {
                 ${renderOrderItemCustomizations(item.customizations)}
                 ${served && !done ? `<small>${served}/${quantity} served · ${quantity - served} left</small>` : ""}
               </div>
-              ${atTable ? `<b class="item-price">${formatRequestMoney(item.lineTotal ?? quantity * Number(item.unitPrice))}</b>` : ""}
               ${done ? '<button type="button" class="item-served" disabled>✓ Served</button>' : itemService ? `
                 <button type="button" class="serve-item-btn"
                   data-request-id="${target.requestId}" data-serve-item="${target.itemId}" data-served="${target.served}"
@@ -3200,11 +3374,11 @@ function renderOrderTicket(request, atTable = false) {
   `;
 }
 
-function renderServiceCall(request, atTable = false) {
+function renderServiceCall(request) {
   const label = REQUEST_TYPE_LABELS[request.request_type] || request.request_type;
   const busy = state.requestUpdatingIds.has(request.id);
   return `<div class="live-call">
-    ${atTable ? "" : `<strong>${escapeHtml(getRequestLocationLabel(request))}</strong>`}
+    <strong>${escapeHtml(getRequestLocationLabel(request))}</strong>
     <span>${escapeHtml(label)}${request.note ? ` · ${escapeHtml(request.note)}` : ""}</span>
     <button type="button" data-request-id="${request.id}" data-request-status="completed" ${busy ? "disabled" : ""}>Done</button>
   </div>`;
@@ -3297,7 +3471,11 @@ function renderCompletedNote(request) {
       }).join("") || `<li>${Number(request.item_count || 0)} items</li>`}
     </ul>
     ${request.note ? `<p>${escapeHtml(request.note)}</p>` : ""}
-    <footer><span>✓ Served</span><strong>${formatRequestMoney(request.total)}</strong></footer>
+    <footer><span>✓ Served</span>
+      ${request.status === "completed" && isRequestInCurrentDiningSession(request)
+        ? `<button class="ticket-reopen" type="button" data-request-id="${request.id}" data-request-status="new"
+            ${state.requestUpdatingIds.has(request.id) || state.requestTransitionCooldownIds.has(request.id) ? "disabled" : ""}>Reopen</button>` : ""}
+      <strong>${formatRequestMoney(request.total)}</strong></footer>
   </article>`;
 }
 
@@ -3575,7 +3753,7 @@ async function refreshDiningRequests({ manual = false } = {}) {
       loadTableOrderBalance(state.tableOrderHistoryPartyId);
     }
     renderDiningRequests();
-    if (state.tableOrderHistoryDetailMode && state.tableOrderHistoryPartyId) {
+    if (state.tableView === "audit" && state.tableOrderHistoryPartyId) {
       loadDiningPartyAudit(state.tableOrderHistoryPartyId, { force: true })
         .catch((error) => console.error("Party audit recovery refresh failed", error));
     }
@@ -3668,7 +3846,7 @@ async function flushDiningRealtimeRefresh() {
       console.error("Scoped dining refresh failed", result.reason);
     }
     renderDiningRequests();
-    if (state.tableOrderHistoryDetailMode && state.tableOrderHistoryPartyId) {
+    if (state.tableView === "audit" && state.tableOrderHistoryPartyId) {
       loadDiningPartyAudit(state.tableOrderHistoryPartyId, { force: true })
         .catch((error) => console.error("Party audit Realtime refresh failed", error));
     }
@@ -4998,7 +5176,7 @@ document.getElementById("servedOrderHistoryDate").addEventListener("change", (ev
 });
 
 document.getElementById("servedOrderHistoryList").addEventListener("click", event => {
-  if (!event.target.closest("[data-more-completed]")) return;
+  if (!event.target.closest("[data-more-completed]")) return handleServiceAction(event);
   state.completedLimit += 12;
   renderServedOrderHistory();
 });
@@ -5117,20 +5295,63 @@ document.getElementById("qrAssignmentModal").addEventListener("click", (event) =
 });
 
 document.getElementById("closeTableOrderHistoryModal").addEventListener("click", closeTableOrderHistoryModal);
+function exitTableTool() {
+  if (state.tableMoveSaving || state.staffManualOrderSaving) return;
+  state.tableMove = null;
+  state.staffManualOrderOpen = false;
+  state.staffCartOpen = false;
+  state.partyActionError = "";
+  renderTableOrderHistoryModal();
+}
+
 document.getElementById("openStaffOrder").addEventListener("click", () => {
   state.staffManualOrderOpen = true;
   loadDiningStaffMenu();
   renderTableOrderHistoryModal();
-  window.setTimeout(() => document.getElementById("staffManualMenuSearch")?.focus(), 0);
 });
 document.getElementById("toggleTableOrderHistoryDetails").addEventListener("click", () => {
-  state.tableOrderHistoryDetailMode = !state.tableOrderHistoryDetailMode;
+  if (state.staffManualOrderOpen || state.tableMove) return exitTableTool();
+  state.tableView = state.tableView === "summary" ? "details" : "summary";
   renderTableOrderHistoryModal();
-  if (state.tableOrderHistoryDetailMode && state.tableOrderHistoryPartyId) {
-    loadDiningPartyAudit(state.tableOrderHistoryPartyId);
-  }
 });
-document.getElementById("tableManualOrderPanel").addEventListener("input", (event) => {
+document.getElementById("toggleTableAudit").addEventListener("click", () => {
+  state.tableView = state.tableView === "details" ? "audit" : "details";
+  renderTableOrderHistoryModal();
+  if (state.tableView === "audit") loadDiningPartyAudit(state.tableOrderHistoryPartyId, { force: true });
+});
+document.getElementById("openTableMove").addEventListener("click", () => {
+  const links = getDiningPartyTables(state.tableOrderHistoryPartyId, { activeOnly: true });
+  state.tableMove = {
+    links: links.map(link => link.id),
+    from: links.map(link => link.table_code.toUpperCase()),
+    selected: new Set()
+  };
+  state.partyActionError = "";
+  renderTableOrderHistoryModal();
+});
+document.getElementById("tableMovePanel").addEventListener("click", event => {
+  const button = event.target.closest("button");
+  if (!button || button.disabled || state.tableMoveSaving || !state.tableMove) return;
+  if ("confirmMove" in button.dataset) return moveDiningParty();
+  const code = button.dataset.moveSeat;
+  const {selected} = state.tableMove;
+  if (selected.has(code)) selected.delete(code);
+  else if (selected.size < 30) selected.add(code);
+  renderTableMove();
+});
+
+function updateMenuViewport() {
+  const viewport = window.visualViewport;
+  const modal = document.getElementById("tableOrderHistoryModal");
+  if (!viewport || viewport.scale !== 1) return;
+  modal.style.setProperty("--menu-height", `${viewport.height}px`);
+  modal.style.setProperty("--menu-top", `${viewport.offsetTop}px`);
+}
+window.visualViewport?.addEventListener("resize", updateMenuViewport);
+window.visualViewport?.addEventListener("scroll", updateMenuViewport);
+updateMenuViewport();
+
+document.getElementById("tableManualOrderPanel").addEventListener("input", event => {
   if (event.target.id === "staffManualMenuSearch") {
     state.staffMenuQuery = event.target.value;
     refreshStaffMenuSearchResults();
@@ -5138,38 +5359,40 @@ document.getElementById("tableManualOrderPanel").addEventListener("input", (even
     state.staffManualNote = event.target.value;
   }
 });
-document.getElementById("tableManualOrderPanel").addEventListener("click", (event) => {
-  if (event.target.closest("[data-close-staff-order]")) {
-    state.staffManualOrderOpen = false;
-    renderTableOrderHistoryModal();
+document.getElementById("tableManualOrderPanel").addEventListener("keydown", event => {
+  if (!event.isComposing && event.key === "Enter" && event.target.matches("input")) event.target.blur();
+});
+document.getElementById("tableManualOrderPanel").addEventListener("click", event => {
+  const button = event.target.closest("button");
+  if (!button || button.disabled || state.staffManualOrderSaving) return;
+  const data = button.dataset;
+  if ("toggleCart" in data) return setStaffCartView(!state.staffCartOpen);
+  if ("submitStaffOrder" in data) return submitDiningStaffOrder();
+  if (data.staffMenuCategory) {
+    state.staffMenuCategory = data.staffMenuCategory;
+    for (const tab of button.parentElement.children) tab.setAttribute("aria-pressed", String(tab === button));
+    refreshStaffMenuSearchResults();
     return;
   }
-  const categoryButton = event.target.closest("[data-staff-menu-category]");
-  if (categoryButton) {
-    state.staffMenuCategory = categoryButton.dataset.staffMenuCategory || "All";
-    renderTableOrderHistoryModal();
-    return;
-  }
-  const incrementButton = event.target.closest("[data-staff-menu-increment]");
-  const decrementButton = event.target.closest("[data-staff-menu-decrement]");
-  if (incrementButton || decrementButton) {
-    const menuId = String((incrementButton || decrementButton).dataset.staffMenuIncrement
-      || (incrementButton || decrementButton).dataset.staffMenuDecrement || "");
-    const currentQuantity = Math.max(0, Number(state.staffManualCart[menuId] || 0));
-    const nextQuantity = incrementButton
-      ? Math.min(50, currentQuantity + 1)
-      : Math.max(0, currentQuantity - 1);
-    if (nextQuantity) state.staffManualCart[menuId] = nextQuantity;
-    else delete state.staffManualCart[menuId];
-    renderTableOrderHistoryModal();
-    return;
-  }
-  if (event.target.closest("[data-clear-staff-order]")) {
+  const id = data.staffMenuIncrement || data.staffMenuDecrement;
+  if (id) {
+    const current = state.staffManualCart[id] || 0;
+    const quantity = Math.min(50, Math.max(0, current + (data.staffMenuIncrement ? 1 : -1)));
+    if (quantity) state.staffManualCart[id] = quantity;
+    else delete state.staffManualCart[id];
+    // Don't replace the menu on every tap. Keep the same row under the finger.
+    const row = document.querySelector(`#staffManualMenuResults [data-staff-menu-row="${CSS.escape(id)}"]`);
+    if (row) {
+      row.querySelector(".staff-order-stepper span").textContent = quantity;
+      row.querySelector("[data-staff-menu-decrement]").disabled = !quantity;
+      row.querySelector("[data-staff-menu-increment]").disabled = quantity >= 50;
+    }
+    refreshStaffCart();
+  } else if ("clearStaffOrder" in data) {
     state.staffManualCart = {};
-    renderTableOrderHistoryModal();
-    return;
+    refreshStaffMenuSearchResults();
+    refreshStaffCart();
   }
-  if (event.target.closest("[data-submit-staff-order]")) submitDiningStaffOrder();
 });
 document.addEventListener("change", (event) => {
   const input = event.target.closest("[data-payment-item]");
@@ -5245,7 +5468,6 @@ function handleServiceAction(event) {
 }
 
 document.getElementById("requestQueue").addEventListener("click", handleServiceAction);
-document.getElementById("tableOrderHistoryList").addEventListener("click", handleServiceAction);
 
 document.getElementById("shiftStartGate").addEventListener("click", async (event) => {
   const gate = event.currentTarget;
@@ -5324,7 +5546,8 @@ calendarNext.addEventListener("click", () => {
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     if (document.getElementById("tableOrderHistoryModal")?.classList.contains("is-open")) {
-      closeTableOrderHistoryModal();
+      if (state.tableMove || state.staffManualOrderOpen) exitTableTool();
+      else closeTableOrderHistoryModal();
     } else if (document.getElementById("guestLookupModal")?.classList.contains("is-open")) {
       closeGuestLookupModal();
     } else if (document.getElementById("qrAssignmentModal")?.classList.contains("is-open")) {
