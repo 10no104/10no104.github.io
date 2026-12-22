@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261222-2" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261222-3" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261219-1" />
   <link rel="stylesheet" href="../css/downtown-map.css?v=20261219-1" />
 </head>
@@ -144,14 +144,12 @@
             <strong id="partySelectionTitle">Select tables</strong>
             <span id="partySelectionSummary"></span>
           </div>
-          <div class="guest-count" id="selectionGuests"></div>
           <div class="party-selection-actions">
             <button id="cancelPartyTableSelection" type="button">Cancel</button>
             <button id="openPartyQrAssignment" type="button">Choose QR</button>
-            <button class="take-order" id="takeDirectOrder" type="button" aria-label="Take order without a QR">Take order</button>
+            <button class="no-qr" id="openWithoutQr" type="button" aria-haspopup="dialog">Open without QR</button>
           </div>
         </div>
-        <p id="tableSetupError" role="alert" hidden></p>
         <div class="seat-key" aria-label="Table colors">
           <span class="is-no-orders">No orders</span><span class="is-single">Single</span><span class="is-group">Group</span>
         </div>
@@ -340,29 +338,40 @@
     <div class="table-modal" role="dialog" aria-modal="true" aria-labelledby="qrAssignmentTitle">
       <div class="table-modal-top">
         <div>
-          <h3 id="qrAssignmentTitle">Open table</h3>
+          <h3 id="qrAssignmentTitle">Choose QR</h3>
           <p id="qrAssignmentMeta">Choose one available QR for the selected tables.</p>
         </div>
         <button class="modal-close" id="closeQrAssignmentModal" type="button">×</button>
       </div>
-      <div class="guest-count" id="qrGuests"></div>
-      <button class="take-order" id="takeOrderFromQr" type="button">
-        <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M6 4h12a2 2 0 0 1 2 2v15l-4-2-4 2-4-2-4 2V6a2 2 0 0 1 2-2ZM8 9h8M8 13h5"/>
-        </svg>
-        <span>Take order<small id="takeOrderHint">Open without a QR</small></span>
-        <span aria-hidden="true">›</span>
-      </button>
-      <p id="qrSetupError" role="alert" hidden></p>
-      <div class="qr-assignment-selection" id="qrAssignmentSelectionSummary">Choose a QR</div>
       <div class="qr-assignment-options" id="qrAssignmentOptions"></div>
       <p class="table-option-empty" id="qrAssignmentEmpty" hidden>Every QR is currently assigned.</p>
       <div class="table-modal-actions">
         <button class="pill-btn" id="cancelQrAssignment" type="button">Cancel</button>
-        <button class="pill-btn primary" id="confirmQrAssignment" type="button" disabled>Activate QR</button>
+        <button class="no-qr" id="skipQr" type="button" aria-haspopup="dialog">Open without QR</button>
       </div>
     </div>
   </div>
+
+  <dialog id="guestCountDialog" class="order-dialog" aria-labelledby="guestCountTitle" aria-describedby="guestCountLocation">
+    <form>
+      <header>
+        <p id="guestCountLocation"></p>
+        <h3 id="guestCountTitle" tabindex="-1" autofocus>How many guests?</h3>
+      </header>
+      <div class="guest-presets" aria-label="Guest count" role="group"></div>
+      <div class="guest-stepper">
+        <button type="button" data-guest-step="-1" aria-label="Fewer guests">−</button>
+        <input id="guestCountInput" type="number" inputmode="numeric" min="1" max="100" step="1"
+          aria-label="Number of guests" placeholder="Enter count" required>
+        <button type="button" data-guest-step="1" aria-label="More guests">+</button>
+      </div>
+      <p id="guestCountError" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" data-dismiss>Back</button>
+        <button type="submit" class="is-primary" disabled>Open table</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="correctionDialog" class="order-dialog" aria-labelledby="correctionTitle">
     <form>
@@ -419,22 +428,26 @@
         <div class="table-tools" id="tableTools">
           <button class="pill-btn" id="openStaffOrder" data-open-staff-order type="button">+ Add order</button>
           <button class="pill-btn" id="toggleTableOrderHistoryDetails" type="button">Details</button>
-          <button class="pill-btn" id="openPayBill" type="button" hidden>Pay</button>
           <button class="pill-btn" id="openTableMove" type="button" hidden>Move Table</button>
           <button class="pill-btn" id="openTableVoid" type="button" hidden>Void</button>
-          <button class="pill-btn" id="toggleTableAudit" type="button" hidden>Full Details</button>
+          <button class="pill-btn" id="editGuestCount" type="button" aria-haspopup="dialog" hidden>Guest count</button>
         </div>
         <button class="modal-close" id="closeTableOrderHistoryModal" type="button" aria-label="Dismiss table">×</button>
       </div>
-      <div class="guest-count" id="detailGuests" hidden></div>
       <div id="tableOrderLedgerPanel"></div>
       <div class="table-bill-layout" id="tableBillLayout">
         <div class="table-order-history-list" id="tableOrderHistoryList"></div>
+        <div class="table-current-order-total" id="tableSummaryFooter" hidden>
+          <div>
+            <span>Total · incl. tax</span>
+            <strong id="tableSummaryTotal"></strong>
+          </div>
+          <button type="button" id="openPayBill">Pay</button>
+        </div>
         <aside id="tableOrderPaymentSummary" aria-label="Bill"></aside>
       </div>
       <div id="tableMovePanel" hidden></div>
       <div id="tableManualOrderPanel"></div>
-      <div id="tableOrderAuditPanel"></div>
     </div>
   </div>
 
@@ -486,6 +499,6 @@
   <script src="../js/queen-reservations.js?v=20261218-10"></script>
   <script src="../js/dining-bill.js?v=20261221-4"></script>
   <script src="../js/dining-menu-search.js?v=20261221-1"></script>
-  <script src="../js/dining-queen.js?v=20261222-2"></script>
+  <script src="../js/dining-queen.js?v=20261222-3"></script>
 </body>
 </html>

@@ -21,7 +21,9 @@ function queen() {
     "getDiningTableRecord", "getDiningParty", "getDiningPartyQrs", "getDiningPartyToneClass",
     "getServiceItems", "getCurrentTableSessionRequests", "isOpenRequest", "countOutstanding",
     "servedCount", "renderFloorTable", "escapeHtml", "renderBillControls", "buildSimpleBillData",
-    "receivedRounding", "displayCents", "formatRequestMoney"
+    "receivedRounding", "displayCents", "formatRequestMoney",
+    "renderTableSummary", "renderVoidRows", "renderOrderItemCustomizations",
+    "startTableSeating", "openGuestStep", "renderGuestStep", "formatDiningQrList", "getSelectedPartyTableLabel"
   ]) {
     const start = source.indexOf("function " + name + "(");
     assert.notEqual(start, -1, name);
@@ -34,6 +36,57 @@ function queen() {
   });
   return context;
 }
+
+test("both seating routes require a new count, while editing starts at the saved count", () => {
+  const ctx = queen();
+  const input = {
+    value: "7",
+    get valueAsNumber() { return this.value === "" ? NaN : Number(this.value); },
+    get validity() { return { valid: this.value !== "" }; }
+  };
+  const location = {};
+  Object.assign(ctx, {
+    DINING_QR_COUNT: 40, getActiveDiningPartyQr: () => null,
+    guestDialog: { querySelectorAll: () => [], showModal() {} },
+    guestInput: input, guestError: {}, guestSubmit: {},
+    document: { getElementById: id => id === "guestCountLocation" ? location : {} }
+  });
+  ctx.state.selectedPartyTableCodes.add("C1");
+  for (const qr of [null, 7]) {
+    ctx.startTableSeating(qr);
+    assert.equal(location.textContent, qr ? "Table C1 · QR 07" : "Table C1 · No QR");
+    assert.equal(input.value, "");
+    assert.equal(ctx.guestSubmit.disabled, true);
+    input.value = "4";
+    ctx.renderGuestStep();
+    assert.equal(ctx.guestSubmit.disabled, false);
+  }
+  ctx.openGuestStep({ partyId: 1, tables: ["C1"], qrs: [], original: 6 });
+  assert.equal(input.valueAsNumber, 6);
+  assert.equal(ctx.guestSubmit.disabled, true);
+  input.value = "5";
+  ctx.renderGuestStep();
+  assert.equal(ctx.guestSubmit.disabled, false);
+});
+
+test("the extra Add order button only appears on an empty table summary", () => {
+  const { renderTableSummary } = queen();
+  const balance = { ledger_enabled: true, items: [], total: 0 };
+  assert.match(renderTableSummary([], balance, true).html, /data-open-staff-order/);
+  assert.doesNotMatch(renderTableSummary([], balance, false).html, /data-open-staff-order/);
+  const item = { order_item_id: 1, name_en: "Sprite", quantity: 1, unit_price: 3.99 };
+  balance.items.push(item);
+  balance.total = 4.51;
+  const receipt = renderTableSummary([], balance, true);
+  assert.equal(receipt.total, 4.51);
+  assert.match(receipt.html, /Sprite/);
+  assert.doesNotMatch(receipt.html, /data-open-staff-order/);
+  Object.assign(item, { quantity: 0, voided_quantity: 1 });
+  balance.total = 0;
+  const voided = renderTableSummary([], balance, true);
+  assert.match(voided.html, /Void[\s\S]*Sprite[\s\S]*\$0\.00/);
+  assert.doesNotMatch(voided.html, /No orders yet/);
+});
 
 test("staff and numbered QR tables use the same single/group rules, independent of headcount", () => {
   const { state, renderFloorTable } = queen();
