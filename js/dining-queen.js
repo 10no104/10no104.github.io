@@ -332,6 +332,7 @@ const state = {
   tableOrderHistoryPartyTableCodes: [],
   tableOrderBalance: null,
   tableOrderBalanceBusy: false,
+  deferredPaymentRefreshPartyId: null,
   staffMenuItems: [],
   menuCategories: new Map(),
   staffMenuLoaded: false,
@@ -2896,7 +2897,12 @@ async function endSelectedTableSession({ confirmedPartyId = null } = {}) {
       if (remaining > 0) {
         throw new Error(`PARTY_HAS_REMAINING_BALANCE:${remaining.toFixed(2)}`);
       }
-      succeeded = await closeDiningParty(activeParty.id);
+      // A new order or call may have arrived during the final balance read.
+      if (confirmedPartyId && countOutstanding(getCurrentTableSessionRequests(tableCode, activeParty, null))) {
+        state.partyActionError = "Payment recorded. Check pending items or calls before closing.";
+      } else if (!staffLocked && getDiningTableRecord(tableCode)?.current_party_id === activeParty.id) {
+        succeeded = await closeDiningParty(activeParty.id);
+      }
     } else {
       succeeded = await endQrSession(activeSession.qr_number);
     }
@@ -2904,16 +2910,25 @@ async function endSelectedTableSession({ confirmedPartyId = null } = {}) {
     window.ehwaReportError?.("payment", error);
     console.error("Checkout payment failed", error);
     const errorMessage = String(error?.message || "");
-    state.partyActionError = /PARTY_HAS_REMAINING_BALANCE/i.test(errorMessage)
-      ? "Close blocked · record the full remaining payment first."
-      : /EXCEEDS_REMAINING|IDEMPOTENCY|BALANCE/i.test(errorMessage)
-        ? "The balance changed. Review the current ledger and try again."
-      : "Could not close the table. Check the latest balance.";
+    if (confirmedPartyId) {
+      state.partyActionError = "Payment recorded. Check the latest balance before closing the table.";
+    } else if (/PARTY_HAS_REMAINING_BALANCE/i.test(errorMessage)) {
+      state.partyActionError = "Close blocked · record the full remaining payment first.";
+    } else if (/EXCEEDS_REMAINING|IDEMPOTENCY|BALANCE/i.test(errorMessage)) {
+      state.partyActionError = "The balance changed. Review the current ledger and try again.";
+    } else {
+      state.partyActionError = "Could not close the table. Check the latest balance.";
+    }
   }
+  const refreshPartyId = state.deferredPaymentRefreshPartyId;
+  state.deferredPaymentRefreshPartyId = null;
   state.tableSessionEnding = false;
   if (succeeded) {
     closeTableOrderHistoryModal();
   } else {
+    if (refreshPartyId && refreshPartyId === state.tableOrderHistoryPartyId && !staffLocked) {
+      await loadTableOrderBalance(refreshPartyId);
+    }
     renderTableOrderHistoryModal();
   }
 }
@@ -3887,7 +3902,13 @@ function handleDiningRealtimeChange(message = {}) {
     const partyId = Number(change.party_id);
     refreshBusinessDay().catch((error) => console.error("Ledger total refresh failed", error));
     if (Number.isFinite(partyId) && partyId === state.tableOrderHistoryPartyId) {
-      loadTableOrderBalance(partyId).catch((error) => console.error("Ledger Realtime refresh failed", error));
+      // A payment broadcast can race our own close check. Keep its read authoritative,
+      // then refresh once if the table stays open. Adjustments still invalidate stale reads.
+      if (entity === "dining_payments" && state.tableSessionEnding) {
+        state.deferredPaymentRefreshPartyId = partyId;
+      } else {
+        loadTableOrderBalance(partyId).catch((error) => console.error("Ledger Realtime refresh failed", error));
+      }
     }
     const openGuestCode = state.guestLookupBill?.guest?.display_code;
     if (

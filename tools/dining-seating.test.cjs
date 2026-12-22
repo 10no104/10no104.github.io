@@ -26,6 +26,8 @@ function queen() {
     "billColor", "renderSplitItems", "renderSplitControls",
     "normalizeDiningRequest", "mergeDiningRequestRows", "submitDiningStaffOrder", "reconcileDiningRequests",
     "refreshDiningPartySnapshot", "loadTableOrderBalance",
+    "recordSelectedPartyPayment", "recordDiningPayment", "endSelectedTableSession", "closeDiningParty",
+    "handleDiningRealtimeChange",
     "startTableSeating", "openGuestStep", "renderGuestStep", "formatDiningQrList", "getSelectedPartyTableLabel"
   ]) {
     const start = source.indexOf("function " + name + "(");
@@ -155,6 +157,91 @@ test("superseded, incomplete and unrelated balances cannot authorize checkout", 
     assert.equal(await ctx.loadTableOrderBalance(1), null);
     assert.equal(ctx.state.tableOrderBalance, null);
     assert.equal(ctx.state.tableOrderBalanceBusy, false);
+  }
+});
+
+// Hold the final balance read open so the payment broadcast arrives during close.
+function checkout() {
+  const ctx = queen();
+  const { state } = ctx;
+  const calls = [], errors = [];
+  const due = { party_id: 1, ledger_enabled: true, remaining: 8,
+    items: [{ order_item_id: 7, quantity: 1, total: 8, remaining: 8 }] };
+  const paid = { ...due, remaining: 0, items: [] };
+  let started, finish;
+  const checking = new Promise(resolve => { started = resolve; });
+  Object.assign(state, {
+    diningRequests: [], partyArchitectureAvailable: true, tableView: "payment",
+    tableOrderHistoryPartyId: 1, tableOrderHistoryTableCode: "C1", tableOrderHistoryPartyTableCodes: ["C1"],
+    tableOrderBalance: due, tableSplit: null
+  });
+  Object.assign(ctx, {
+    window: { ehwaReportError: (op, error) => errors.push([op, error.message]) },
+    branchLabel: "Uptown", staffLocked: false, balanceLoadId: 0,
+    DINING_REQUESTS_TABLE: "requests", DINING_QR_SESSIONS_TABLE: "sessions", DINING_TABLE_LAYOUTS_TABLE: "layouts",
+    renderTableOrderHistoryModal() {}, renderDiningRequests() {}, scheduleDiningRealtimeRefresh() {},
+    async refreshBusinessDay() {}, async refreshPartyOperationData() {},
+    closeTableOrderHistoryModal() { state.tableOrderHistoryPartyId = null; },
+    choosePayment: async () => "card", billPaymentKey: async () => "test",
+    async callQueenDiningRpc(name) {
+      calls.push(name);
+      if (name === "record_dining_payment") return { balance: paid };
+      if (name === "close_dining_party") return true;
+      assert.equal(name, "get_dining_party_balance");
+      if (!state.tableSessionEnding) return calls.length === 1 ? due : paid;
+      if (finish) return paid;
+      return new Promise(resolve => { finish = resolve; started(); });
+    }
+  });
+  const done = ctx.recordSelectedPartyPayment();
+  const broadcast = () => ctx.handleDiningRealtimeChange({
+    branch: "uptown", entity: "dining_payments", party_id: 1
+  });
+  return { ctx, calls, errors, checking, broadcast, done, finish: (balance = paid) => finish(balance) };
+}
+
+test("payment broadcasts during Pay & close cannot supersede the final balance check", async () => {
+  const flow = checkout();
+  await flow.checking;
+  flow.broadcast();
+  flow.broadcast();
+  await flow.ctx.recordSelectedPartyPayment();
+  flow.finish();
+  await flow.done;
+  assert.deepEqual(flow.errors, []);
+  assert.deepEqual(flow.calls, ["get_dining_party_balance", "record_dining_payment",
+    "get_dining_party_balance", "close_dining_party"]);
+  assert.equal(flow.ctx.state.tableOrderHistoryPartyId, null);
+  assert.equal(flow.ctx.state.tableSessionEnding, false);
+  assert.equal(flow.ctx.state.diningRealtimeNeedsPartyRefresh, true);
+});
+
+test("an unavailable balance still blocks close and deferred broadcasts refresh only once", async () => {
+  const flow = checkout();
+  await flow.checking;
+  flow.broadcast();
+  flow.broadcast();
+  flow.finish(null);
+  await flow.done;
+  assert.deepEqual(flow.errors, [["payment", "BALANCE_UNAVAILABLE"]]);
+  assert.deepEqual(flow.calls, ["get_dining_party_balance", "record_dining_payment",
+    "get_dining_party_balance", "get_dining_party_balance"]);
+  assert.equal(flow.ctx.state.tableOrderHistoryPartyId, 1);
+  assert.equal(flow.ctx.state.tableOrderBalance.remaining, 0);
+  assert.match(flow.ctx.state.partyActionError, /Payment recorded/);
+  assert.equal(flow.ctx.state.tableSessionEnding, false);
+});
+
+test("remaining charges or new pending requests during verification prevent automatic close", async () => {
+  for (const remaining of [2, 0]) {
+    const flow = checkout();
+    await flow.checking;
+    if (!remaining) flow.ctx.state.diningRequests.push({ party_id: 1, kind: "call", status: "new" });
+    flow.finish({ party_id: 1, remaining, items: [] });
+    await flow.done;
+    assert.equal(flow.calls.includes("close_dining_party"), false);
+    assert.equal(flow.ctx.state.tableOrderHistoryPartyId, 1);
+    assert.equal(flow.ctx.state.tableSessionEnding, false);
   }
 });
 
