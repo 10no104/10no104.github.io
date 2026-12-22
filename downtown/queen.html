@@ -9,13 +9,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261222-3" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261222-6" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261219-1" />
   <link rel="stylesheet" href="../css/downtown-map.css?v=20261219-1" />
 </head>
 <body>
   <section class="staff-auth-gate" id="staffAuthGate" aria-label="Staff sign in">
-    <form class="staff-auth-card" id="staffAuthForm">
+    <form class="staff-auth-card" id="staffAuthForm" novalidate>
       <h1>Downtown · Staff PIN</h1>
       <p>Enter your 4-digit EHWA staff PIN to open Queen.</p>
       <label>4-digit PIN<input id="staffAuthPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required /></label>
@@ -352,6 +352,46 @@
     </div>
   </div>
 
+  <dialog id="paymentDialog" class="order-dialog" aria-labelledby="paymentTitle" aria-describedby="paymentLocation paymentAmount">
+    <form novalidate>
+      <header class="payment-head">
+        <div>
+          <p id="paymentLocation"></p>
+          <h3 id="paymentTitle" tabindex="-1" autofocus>Payment</h3>
+        </div>
+        <strong id="paymentAmount"></strong>
+      </header>
+      <p id="paymentRounding" hidden></p>
+      <div class="payment-methods" role="group" aria-label="Payment method">
+        <button type="button" data-tender="cash" aria-pressed="false">
+          <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M5 11v2m14-2v2"/>
+          </svg>Cash
+        </button>
+        <button type="button" data-tender="card" aria-pressed="false">
+          <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 9h20M6 15h5"/>
+          </svg>Card
+        </button>
+      </div>
+      <p id="paymentTip">Select a payment method.</p>
+      <div id="cashPanel" hidden>
+        <label for="cashReceived">Cash received
+          <input id="cashReceived" type="text" inputmode="decimal" enterkeyhint="done"
+            autocomplete="off" placeholder="0.00" aria-describedby="cashFeedback" />
+        </label>
+        <div id="cashPresets" aria-label="Cash amounts" role="group"></div>
+        <div id="cashFeedback" aria-live="polite" aria-atomic="true">
+          <span>Change</span><strong>—</strong>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" data-dismiss>Cancel</button>
+        <button type="submit" class="is-primary" disabled>Record payment</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="guestCountDialog" class="order-dialog" aria-labelledby="guestCountTitle" aria-describedby="guestCountLocation">
     <form>
       <header>
@@ -496,9 +536,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
   <script src="../js/reservation-api.js?v=20261218-6"></script>
   <script src="../js/reservation-ui.js?v=20261219-1"></script>
-  <script src="../js/queen-reservations.js?v=20261218-10"></script>
-  <script src="../js/dining-bill.js?v=20261221-4"></script>
+  <script src="../js/queen-reservations.js?v=20261222-6"></script>
+  <script src="../js/dining-bill.js?v=20261222-6"></script>
   <script src="../js/dining-menu-search.js?v=20261221-1"></script>
-  <script src="../js/dining-queen.js?v=20261222-5"></script>
+  <script src="../js/dining-queen.js?v=20261222-6"></script>
 </body>
 </html>

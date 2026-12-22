@@ -1,6 +1,26 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { cents, create, shares, payment, assign, resize, divide, amounts, splitEvenly, resume, payload } = require("../js/dining-bill.js");
+const { cents, cashCents, cashPresets, create, shares, payment, assign, resize, divide, amounts, splitEvenly, resume, payload } = require("../js/dining-bill.js");
+
+test("cash tender accepts cents and rejects invalid or over-precise amounts", () => {
+  for (const [input, expected] of [["0", 0], ["20", 2000], ["20.1", 2010], ["12,05", 1205], [".07", 7], [" 10.00 ", 1000]]) {
+    assert.equal(cashCents(input), expected);
+  }
+  for (const invalid of ["", " ", "-1", "1.234", "1,00.00", "1e4", "NaN", "Infinity", ".", "1 0"]) {
+    assert.equal(cashCents(invalid), null);
+  }
+});
+
+test("cash change uses the rounded share, not its unrounded ledger credit", () => {
+  const plan = create(balance([2711]), true);
+  divide(plan.groups[0], 2);
+  assign(plan, 0, 1);
+  const [bill] = shares(plan);
+  assert.equal(bill.credit, 1355);
+  assert.equal(cashCents("20") - bill.total, 644);
+  assert.deepEqual(cashPresets(bill.total), [1356, 1500, 2000, 5000]);
+  assert.deepEqual(cashPresets(2000), [2000, 2500, 3000, 4000]);
+});
 
 function balance(...lines) {
   return {

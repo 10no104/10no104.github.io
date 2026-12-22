@@ -1,3 +1,34 @@
+// Shared by Queen reservations and the dining floor. Escape and backdrop taps
+// always cancel. Each message owns its result, even above another open dialog.
+function queenMessage(title, message, action = "") {
+  const dialog = document.createElement("dialog");
+  dialog.className = "order-dialog queen-message";
+  dialog.setAttribute("aria-label", title);
+  dialog.innerHTML = `<form method="dialog">
+    <h3 autofocus tabindex="-1"></h3>
+    <p></p>
+    <div class="dialog-actions">
+      <button type="button" data-dismiss>Cancel</button>
+      <button type="submit" value="accept" class="is-primary"></button>
+    </div>
+  </form>`;
+  dialog.querySelector("h3").textContent = title;
+  dialog.querySelector("p").textContent = message;
+  dialog.querySelector(".is-primary").textContent = action || "OK";
+  if (!action) dialog.querySelector("[data-dismiss]").remove();
+  dialog.addEventListener("click", event => {
+    if (event.target === dialog || event.target.closest("[data-dismiss]")) dialog.close();
+  });
+  return new Promise(resolve => {
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      resolve(dialog.returnValue === "accept");
+    }, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
 // Queen keeps its quick-add form, table picker, and branch-specific alerts.
 function bindQueenReservations({ state, branch, staffToken, renewToken, onDenied, sync, selectDate, editTable, remove, pending, refresh, reset }) {
   const list = document.getElementById("reservationList");
@@ -107,12 +138,12 @@ function bindQueenReservations({ state, branch, staffToken, renewToken, onDenied
       return true;
     } catch (error) {
       if (error.message === "changed") {
-        window.alert("예약이 변경되었습니다. 최신 내용을 확인해 주세요.");
+        queenMessage("예약 안내", "예약이 변경되었습니다. 최신 내용을 확인해 주세요.");
         try { sync(await fetchRows()); } catch { /* The next refresh will retry. */ }
       } else if (error.message === "duplicate") {
-        window.alert("이미 같은 예약이 있습니다.");
+        queenMessage("예약 안내", "이미 같은 예약이 있습니다.");
       } else {
-        window.alert("저장을 확인하지 못했습니다. 로그인과 입력 내용을 확인해 주세요.");
+        queenMessage("예약 안내", "저장을 확인하지 못했습니다. 로그인과 입력 내용을 확인해 주세요.");
       }
       return false;
     } finally {
@@ -126,7 +157,7 @@ function bindQueenReservations({ state, branch, staffToken, renewToken, onDenied
 
   function requireAccess() {
     if (token()) return true;
-    window.alert(staffToken ? "직원 로그인이 필요합니다." : "King에서 관리자 로그인 후 다시 시도해 주세요.");
+    queenMessage("예약 안내", staffToken ? "직원 로그인이 필요합니다." : "King에서 관리자 로그인 후 다시 시도해 주세요.");
     return false;
   }
 
@@ -157,7 +188,7 @@ function bindQueenReservations({ state, branch, staffToken, renewToken, onDenied
       const saved = result.rows.find((row) => row.key === item.key);
       if (result.applied && saved && edits && !state.trashMode && state.selectedDate) selectDate(saved);
       sync(result.rows);
-      if (!result.applied) window.alert("예약이 변경되었습니다. 최신 내용을 확인해 주세요.");
+      if (!result.applied) queenMessage("예약 안내", "예약이 변경되었습니다. 최신 내용을 확인해 주세요.");
     } catch (reason) {
       error.textContent = reason.message === "duplicate" ? "이미 같은 예약이 있습니다." : "저장을 확인하지 못했습니다. 로그인과 연결을 확인한 뒤 다시 시도해 주세요.";
     } finally {

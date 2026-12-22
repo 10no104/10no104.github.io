@@ -1364,7 +1364,7 @@ guestDialog.addEventListener("click", event => {
 
 guestDialog.querySelector("form").addEventListener("submit", async event => {
   event.preventDefault();
-  if (!guestDialog.open || !guestStep || guestSubmit.disabled || !guestInput.reportValidity()) return;
+  if (!guestDialog.open || !guestStep || guestSubmit.disabled || !guestInput.validity.valid) return;
   const step = guestStep;
   const count = guestInput.valueAsNumber;
   if (step.partyId) state.sizeSaving = true;
@@ -1774,7 +1774,7 @@ async function moveDiningParty() {
     state.tableMoveSaving = false;
     renderDiningRequests();
     if (reload) {
-      window.alert("Move saved. Refreshing the floor plan.");
+      queenMessage("Table moved", "Move saved. Refreshing the floor plan.");
       closeTableOrderHistoryModal();
       refreshDiningRequests({ manual: true });
     }
@@ -1784,6 +1784,84 @@ async function moveDiningParty() {
 function displayCents(amount) {
   return formatRequestMoney(amount / 100);
 }
+
+const paymentDialog = document.getElementById("paymentDialog");
+const cashInput = document.getElementById("cashReceived");
+let tender = null;
+
+function renderTender() {
+  const { method, total } = tender;
+  const cash = method === "cash";
+  paymentDialog.querySelectorAll("[data-tender]").forEach(button => {
+    button.setAttribute("aria-pressed", String(button.dataset.tender === method));
+  });
+  const tip = document.getElementById("paymentTip");
+  tip.hidden = cash;
+  tip.textContent = method === "card"
+    ? "Record only after the card terminal approves the payment."
+    : "Select a payment method.";
+  document.getElementById("cashPanel").hidden = !cash;
+  const received = DiningBill.cashCents(cashInput.value);
+  const short = received !== null && received < total;
+  const invalid = received === null && cashInput.value !== "";
+  const feedback = document.getElementById("cashFeedback");
+  feedback.classList.toggle("is-short", invalid || short);
+  feedback.querySelector("span").textContent = invalid ? "Enter a valid amount" : short ? "Short by" : "Change";
+  feedback.querySelector("strong").textContent = received === null ? "—" : displayCents(Math.abs(received - total));
+  cashInput.setAttribute("aria-invalid", String(invalid));
+  paymentDialog.querySelector("[type=submit]").disabled = method !== "card" && !(cash && received !== null && !short);
+}
+
+function choosePayment({ label, total, rounding = 0, close = false, revision = null }) {
+  if (tender || !Number.isSafeInteger(total) || total <= 0) return null;
+  tender = { total, revision, method: null };
+  paymentDialog.returnValue = "";
+  document.getElementById("paymentLocation").textContent = label;
+  document.getElementById("paymentAmount").textContent = displayCents(total);
+  const detail = document.getElementById("paymentRounding");
+  detail.hidden = !rounding;
+  detail.textContent = rounding ? `${displayCents(total - rounding)} + ${displayCents(rounding)} split rounding` : "";
+  paymentDialog.querySelector("[type=submit]").textContent = close ? "Record & close" : "Record payment";
+  cashInput.value = "";
+  document.getElementById("cashPresets").innerHTML = DiningBill.cashPresets(total)
+    .map(cents => `<button type="button" data-cash="${cents}">${cents === total ? "Exact" : "$" + cents / 100}</button>`).join("");
+  renderTender();
+  return new Promise(resolve => {
+    paymentDialog.addEventListener("close", () => {
+      const method = paymentDialog.returnValue;
+      tender = null;
+      cashInput.value = "";
+      resolve(!staffLocked && (method === "cash" || method === "card") ? method : null);
+    }, { once: true });
+    paymentDialog.showModal();
+    paymentDialog.scrollTop = 0;
+  });
+}
+
+paymentDialog.addEventListener("click", event => {
+  if (!tender) return;
+  const button = event.target.closest("button");
+  if (event.target === paymentDialog || button?.hasAttribute("data-dismiss")) return paymentDialog.close();
+  if (button?.dataset.tender) tender.method = button.dataset.tender;
+  else if (button?.dataset.cash) cashInput.value = (Number(button.dataset.cash) / 100).toFixed(2);
+  else return;
+  renderTender();
+});
+cashInput.addEventListener("focus", () => cashInput.select());
+cashInput.addEventListener("input", () => { if (tender) renderTender(); });
+cashInput.addEventListener("keydown", event => {
+  // Done on a phone keypad should reveal the change, not record a payment.
+  if (event.key === "Enter") {
+    event.preventDefault();
+    cashInput.blur();
+  }
+});
+paymentDialog.addEventListener("submit", event => {
+  event.preventDefault();
+  if (!tender || !paymentDialog.open) return;
+  renderTender();
+  if (!paymentDialog.querySelector("[type=submit]").disabled) paymentDialog.close(tender.method);
+});
 
 const shareDialog = document.getElementById("splitItemDialog");
 let sharing;
@@ -1823,12 +1901,14 @@ shareDialog.addEventListener("click", event => {
     renderSharePreview();
   }
 });
-shareDialog.addEventListener("submit", event => {
+shareDialog.addEventListener("submit", async event => {
   event.preventDefault();
   if (!sharing) return;
   const { plan, index, group, count } = sharing;
   if (plan !== state.tableSplit || state.partyPaymentSaving || count === group.owners.length) return;
-  if (group.owners.some(Boolean) && !window.confirm("Remove this item from its bills and put it back in the list?")) return;
+  if (group.owners.some(Boolean) && !await queenMessage("Change item split?",
+      "This item will be removed from its current bills. Assign its new shares again.", "Change split")) return;
+  if (!shareDialog.open || plan !== state.tableSplit || staffLocked) return;
   shareDialog.close();
   DiningBill.divide(group, count);
   renderTableOrderHistoryModal();
@@ -1836,11 +1916,16 @@ shareDialog.addEventListener("submit", event => {
 });
 shareDialog.addEventListener("close", () => { if (!shareDialog.open) sharing = null; });
 
+// Bill numbers stay visible even when the palette repeats.
+function billColor(number) {
+  return number < 0 ? "paid" : number ? 1 + (number - 1) % 6 : "none";
+}
+
 function renderSplitItems(plan, balance, requests) {
   const items = new Map(balance.items.map(item => [Number(item.order_item_id), item]));
   const sources = new Map(requests.flatMap(getServiceItems).map(item => [Number(item.orderItemId), item]));
   const active = plan.active + 1;
-  return `<div class="split-intro">Tap to add or move to Bill ${active}<small>Incl. tax</small></div>
+  return `<div class="split-intro" data-bill-color="${billColor(active)}"><span>Tap to add or move to <b>Bill ${active}</b></span><small>Incl. tax</small></div>
     ${plan.groups.map((group, index) => {
       if (group.owners.every(owner => owner < 0)) return "";
       const item = items.get(group.id);
@@ -1861,9 +1946,9 @@ function renderSplitItems(plan, balance, requests) {
         ${group.owners.map((owner, piece) => {
           const selected = owner === active;
           const text = owner < 0 ? `Paid · Bill ${-owner}` : owner ? `${selected ? "✓ " : ""}Bill ${owner}` : "＋ Add";
-          return `<button type="button" class="split-item" data-menu-type="${orderItemType(source || item || {})}"
+          return `<button type="button" class="split-item" data-bill-color="${billColor(owner)}"
               data-bill-unit="${index}" data-piece="${piece}" aria-pressed="${selected}" ${owner < 0 ? "disabled" : ""}>
-            <span>${count === 1 ? title : `Share ${piece + 1} / ${count}`}<small>${text}</small></span>
+            <span>${count === 1 ? title : `Share ${piece + 1} / ${count}`}<small class="bill-owner">${text}</small></span>
             <strong>${displayCents(amount)}</strong>
           </button>`;
         }).join("")}
@@ -1900,9 +1985,9 @@ function renderSplitControls(split, balance, disabled, waiting) {
           : `<button type="button" data-even ${evenLimit ? "disabled" : disabled}>Split evenly</button>`}
       </div>
       <div class="split-shares" aria-label="Select a bill">
-        ${bills.map((b, i) => `<button type="button" data-bill-index="${i}" aria-pressed="${split.active === i}"
+        ${bills.map((b, i) => `<button type="button" data-bill-index="${i}" data-bill-color="${billColor(b.paid ? -1 : i + 1)}" aria-pressed="${split.active === i}"
           ${b.paid ? "disabled" : disabled}>
-          <span>Bill ${i + 1}${b.paid ? " · Paid" : ""}</span><b>${displayCents(b.total)}</b></button>`).join("")}
+          <span>${split.active === i ? "✓ " : ""}Bill ${i + 1}${b.paid ? " · Paid" : ""}</span><b>${displayCents(b.total)}</b></button>`).join("")}
       </div>
     </div>
     <div class="bill-checkout split-checkout">
@@ -1997,6 +2082,11 @@ function renderTableOrderHistoryModal() {
   const moving = Boolean(state.tableMove);
   const balance = state.tableOrderBalance;
   state.tableOrderHistoryPartyTableCodes = partyTableCodes;
+  if (paymentDialog.open && tender?.revision && balance
+      && DiningBill.fingerprint(balance) !== tender.revision) {
+    paymentDialog.close();
+    state.partyActionError = "Bill changed. Check the balance before paying.";
+  }
   if (state.tableSplit && balance && !state.partyPaymentSaving
     && state.tableSplit.fingerprint !== DiningBill.fingerprint(balance)) {
     state.tableSplit = null;
@@ -2108,6 +2198,7 @@ function openTableOrderHistoryModal(tableCode) {
 
 function closeTableOrderHistoryModal() {
   if (state.sizeSaving || state.tableMoveSaving || state.tableSessionEnding || state.partyPaymentSaving || state.staffManualOrderSaving || state.adjustmentSavingIds.size) return;
+  if (paymentDialog.open) paymentDialog.close();
   if (guestDialog.open && guestStep?.partyId) guestDialog.close();
   if (shareDialog.open) shareDialog.close();
   if (correctionDialog.open && pendingCorrection?.action === "void") correctionDialog.close();
@@ -2405,16 +2496,11 @@ function renderPaymentItems(items, saving) {
   </div>`;
 }
 
-function confirmPaymentItems(items, label) {
+function selectedPaymentItems(items) {
   const allocations = items.filter(item => Number(item.remaining) > 0
     && !state.uncheckedPaymentItems.has(Number(item.order_item_id)))
     .map(item => ({ orderItemId: Number(item.order_item_id), amount: Number(item.remaining) }));
-  if (!allocations.length) {
-    window.alert("Select at least one item.");
-    return null;
-  }
-  const total = allocations.reduce((sum, item) => sum + item.amount, 0);
-  return window.confirm(`Record ${formatRequestMoney(total)} received for ${label}?`) ? allocations : null;
+  return allocations;
 }
 
 function renderTableCorrections(balance, requests) {
@@ -2533,7 +2619,8 @@ async function recordSelectedPartyPayment() {
   const partyId = state.tableOrderHistoryPartyId;
   const balance = state.tableOrderBalance;
   if (!partyId || !balance?.ledger_enabled || state.partyPaymentSaving || state.tableOrderBalanceBusy || state.tableSessionEnding) return;
-  const plan = state.tableSplit || DiningBill.resume(balance) || DiningBill.create(balance);
+  const split = state.tableSplit;
+  const plan = split || DiningBill.resume(balance) || DiningBill.create(balance);
   // Pay rest retains the saved per-share rounding, including after a reload.
   if (!state.tableSplit && plan.count > 1) {
     for (const group of plan.groups) group.owners = group.owners.map(o => o < 0 ? o : plan.active + 1);
@@ -2543,7 +2630,7 @@ async function recordSelectedPartyPayment() {
   if (bill.paid || !bill.credit || bill.credit > due || (!state.tableSplit && bill.credit !== due)) return;
   const allocations = DiningBill.payment(bill);
   if (allocations.length > 100) {
-    window.alert("This payment has over 100 items. Use Split Bill to collect smaller groups.");
+    queenMessage("Too many items", "This payment has over 100 items. Use Split bill to collect smaller groups.");
     return;
   }
   const party = getDiningParty(partyId);
@@ -2551,9 +2638,17 @@ async function recordSelectedPartyPayment() {
   const pending = countOutstanding(getCurrentTableSessionRequests(state.tableOrderHistoryTableCode, party, null));
   const close = bill.credit === due && !pending;
   const label = state.tableOrderHistoryPartyTableCodes.join(" + ") || state.tableOrderHistoryTableCode;
-  const share = state.tableSplit ? ` · Bill ${plan.active + 1}` : "";
-  const extra = bill.rounding ? `\n${displayCents(bill.credit)} + ${displayCents(bill.rounding)} rounding` : "";
-  if (!window.confirm(`Table ${label}${share}${extra}\nRecord ${displayCents(bill.total)} received${close ? " and close the table" : ""}?`)) return;
+  const share = split ? `Bill ${plan.active + 1}` : plan.count > 1 ? "Remaining" : "One bill";
+  const method = await choosePayment({
+    label: `Table ${label} · ${share}`, total: bill.total, rounding: bill.rounding, close, revision: plan.fingerprint
+  });
+  if (!method || partyId !== state.tableOrderHistoryPartyId || state.partyPaymentSaving || state.tableSessionEnding) return;
+  if (state.tableSplit !== split || state.tableView !== "payment" || !state.tableOrderBalance
+      || DiningBill.fingerprint(state.tableOrderBalance) !== plan.fingerprint) {
+    state.partyActionError = "Bill changed. Check the balance before paying.";
+    renderTableOrderHistoryModal();
+    return;
+  }
 
   state.partyPaymentSaving = true;
   state.partyActionError = "";
@@ -2568,9 +2663,9 @@ async function recordSelectedPartyPayment() {
     }
     const idempotencyKey = await billPaymentKey(partyId, plan.fingerprint);
     const result = plan.count > 1 ? await callQueenDiningRpc("record_dining_split", {
-      p_branch: branchLabel.toLowerCase(), p_party_id: partyId, p_plan: DiningBill.payload(plan),
+      p_branch: branchLabel.toLowerCase(), p_party_id: partyId, p_plan: { ...DiningBill.payload(plan), paymentMethod: method },
       p_received_cents: bill.total, p_idempotency_key: idempotencyKey
-    }) : await recordDiningPayment({ partyId, allocations, idempotencyKey });
+    }) : await recordDiningPayment({ partyId, allocations, idempotencyKey, method });
     ++balanceLoadId;
     state.tableOrderBalanceBusy = false;
     const updated = result.balance;
@@ -2623,7 +2718,8 @@ async function loadTableOrderBalance(partyId) {
   }
 }
 
-async function recordDiningPayment({ partyId, payerGuestId = null, allocations, idempotencyKey = createPaymentIdempotencyKey() }) {
+async function recordDiningPayment({ partyId, payerGuestId = null, method, allocations, idempotencyKey = createPaymentIdempotencyKey() }) {
+  if (method !== "cash" && method !== "card") throw new Error("Choose a payment method");
   const normalizedAllocations = (Array.isArray(allocations) ? allocations : [])
     .map((allocation) => ({
       orderItemId: Number(allocation.orderItemId),
@@ -2635,7 +2731,7 @@ async function recordDiningPayment({ partyId, payerGuestId = null, allocations, 
     p_branch: branchLabel.toLowerCase(),
     p_party_id: Number(partyId),
     p_payer_guest_id: payerGuestId || null,
-    p_payment_method: "cashier",
+    p_payment_method: method,
     p_idempotency_key: idempotencyKey,
     p_allocations: normalizedAllocations
   });
@@ -2764,8 +2860,11 @@ async function endSelectedTableSession({ confirmedPartyId = null } = {}) {
   const qr = activeParty ? formatDiningQrList(partyQrs) : `QR ${activeSession.qr_number}`;
   const warning = pending ? `There are ${pending} pending items or calls.\n` : "";
   if (confirmedPartyId && (confirmedPartyId !== activeParty?.id || pending)) return;
-  const shouldEnd = confirmedPartyId || window.confirm(`${warning}Close Table ${partyTableCodes.join(" + ")} and deactivate ${qr}?`);
-  if (!shouldEnd) return;
+  const message = qr === "No QR" ? "This will release the table." : `This will release the table and deactivate ${qr}.`;
+  if (!confirmedPartyId && !await queenMessage(`Close Table ${partyTableCodes.join(" + ")}?`,
+      warning + message, "Close table")) return;
+  if (staffLocked || state.tableSessionEnding || state.partyPaymentSaving || tableCode !== state.tableOrderHistoryTableCode
+      || (activeParty?.id || null) !== state.tableOrderHistoryPartyId) return;
 
   state.tableSessionEnding = true;
   renderTableOrderHistoryModal();
@@ -2878,15 +2977,19 @@ async function recordSelectedGuestPayment() {
   const bill = state.guestLookupBill;
   const guest = bill?.guest;
   if (!guest || state.paymentSaving || bill?.ledger_enabled !== true) return;
-  const allocations = confirmPaymentItems(bill.items || [], `Guest ${guest.display_code}`);
-  if (!allocations) return;
+  const allocations = selectedPaymentItems(bill.items || []);
+  if (!allocations.length) return queenMessage("No items selected", "Select at least one item.");
+  const total = allocations.reduce((sum, item) => sum + DiningBill.cents(item.amount), 0);
+  const method = await choosePayment({ label: `Guest ${guest.display_code}`, total });
+  if (!method || state.paymentSaving || !document.getElementById("guestLookupModal").classList.contains("is-open")) return;
+  if (bill !== state.guestLookupBill) return queenMessage("Bill changed", "Review the current guest bill and try again.");
   state.paymentSaving = true;
   renderGuestLookupBill(bill);
   try {
     await recordDiningPayment({
       partyId: bill.party_id,
       payerGuestId: guest.id,
-      allocations
+      method, allocations
     });
     await lookupDiningGuestBill(guest.display_code);
     if (state.tableOrderHistoryPartyId === Number(bill.party_id)) {
@@ -4850,7 +4953,7 @@ function bootstrapAdmin() {
       ).trim().toUpperCase();
       if (/^[A-Z2-9]{4,6}$/.test(requestedGuestCode)) {
         if (!matchesDiningLocation(new URLSearchParams(window.location.search))) {
-          window.alert(`This bill is for another location. Check the QR and open the correct register.`);
+          queenMessage("Different location", "Check the QR and open the correct register.");
           return;
         }
         const searchInput = document.getElementById("guestCodeSearch");
@@ -5102,7 +5205,7 @@ document.getElementById("guestCodeSearch")?.addEventListener("keydown", (event) 
   runGuestCodeSearch();
 });
 
-document.getElementById("guestLookupResult").addEventListener("click", (event) => {
+document.getElementById("guestLookupResult").addEventListener("click", async (event) => {
   const paymentButton = event.target.closest("[data-record-selected-payment]");
   if (paymentButton) {
     recordSelectedGuestPayment();
@@ -5111,7 +5214,8 @@ document.getElementById("guestLookupResult").addEventListener("click", (event) =
   const paidButton = event.target.closest("[data-mark-guest-paid]");
   if (!paidButton) return;
   const guestCode = paidButton.dataset.markGuestPaid;
-  if (window.confirm(`Complete checkout for Guest ${guestCode}? The payment ledger must already be fully allocated.`)) {
+  if (await queenMessage(`Check out Guest ${guestCode}?`, "All items must already be paid.", "Check out")
+      && !staffLocked && guestCode === state.guestLookupBill?.guest?.display_code) {
     markDiningGuestPaid(guestCode);
   }
 });
@@ -5272,7 +5376,7 @@ document.addEventListener("change", (event) => {
   else state.uncheckedPaymentItems.add(id);
 });
 document.getElementById("tableOrderLedgerPanel").addEventListener("click", handleServiceAction);
-document.getElementById("tableOrderHistoryModal").addEventListener("click", (event) => {
+document.getElementById("tableOrderHistoryModal").addEventListener("click", async (event) => {
   if (event.target === event.currentTarget) return closeTableOrderHistoryModal();
   const button = event.target.closest("button");
   if (!button || button.disabled || state.partyPaymentSaving || state.tableSessionEnding) return;
@@ -5292,7 +5396,8 @@ document.getElementById("tableOrderHistoryModal").addEventListener("click", (eve
     plan.active = Number(data.billIndex);
   } else if (plan?.count === 2 && data.billCount === "-1") {
     const changed = plan.groups.some(group => group.owners.length > 1 || group.owners.some(Boolean));
-    if (changed && !window.confirm("Return all items to one bill?")) return;
+    if (changed && !await queenMessage("Return to one bill?", "All shares and bill assignments will be removed.", "One bill")) return;
+    if (plan !== state.tableSplit || staffLocked) return;
     state.tableSplit = null;
   } else if (plan && data.billCount) {
     const even = plan.groups.length === 1 && !plan.groups[0].id &&
@@ -5301,7 +5406,9 @@ document.getElementById("tableOrderHistoryModal").addEventListener("click", (eve
     if (even) DiningBill.splitEvenly(plan, balance);
   } else if (plan && ("even" in data || "resetSplit" in data)) {
     if (plan.groups.some(g => g.owners.length > 1 || g.owners.some(Boolean))
-        && !window.confirm("Replace the current shares and bill assignments?")) return;
+        && !await queenMessage("Replace bill assignments?", "Current shares and bill assignments will be removed.",
+          "even" in data ? "Split evenly" : "Reset bills")) return;
+    if (plan !== state.tableSplit || staffLocked) return;
     if ("even" in data) DiningBill.splitEvenly(plan, balance);
     else {
       state.tableSplit = DiningBill.create(balance, true);
@@ -5556,6 +5663,18 @@ calendarNext.addEventListener("click", () => {
   state.calendarCursor = new Date(state.calendarCursor.getFullYear(), state.calendarCursor.getMonth() + 1, 1);
   renderCalendar();
 });
+
+// Show a single field error in the same dialog style as the rest of Queen.
+document.addEventListener("invalid", event => {
+  const input = event.target;
+  if (!input.form) return;
+  event.preventDefault();
+  if (document.querySelector(".queen-message[open]")) return;
+  const name = input.labels?.[0]?.firstChild?.textContent?.trim() || input.getAttribute("aria-label");
+  queenMessage(name || "Check this field", input.validationMessage).then(() => {
+    if (!staffLocked && input.isConnected) input.focus();
+  });
+}, true);
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {

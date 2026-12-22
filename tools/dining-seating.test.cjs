@@ -23,6 +23,7 @@ function queen() {
     "servedCount", "renderFloorTable", "escapeHtml", "renderBillControls", "buildSimpleBillData",
     "receivedRounding", "displayCents", "formatRequestMoney",
     "renderTableSummary", "renderVoidRows", "renderOrderItemCustomizations",
+    "billColor", "renderSplitItems", "renderSplitControls",
     "normalizeDiningRequest", "mergeDiningRequestRows", "submitDiningStaffOrder", "reconcileDiningRequests",
     "startTableSeating", "openGuestStep", "renderGuestStep", "formatDiningQrList", "getSelectedPartyTableLabel"
   ]) {
@@ -129,6 +130,26 @@ test("the extra Add order button only appears on an empty table summary", () => 
   const voided = renderTableSummary([], balance, true);
   assert.match(voided.html, /Void[\s\S]*Sprite[\s\S]*\$0\.00/);
   assert.doesNotMatch(voided.html, /No orders yet/);
+});
+
+test("split pieces keep the bill number and color when the active bill changes", () => {
+  const { renderSplitItems, renderSplitControls } = queen();
+  const balance = { remaining: 12, items: [
+    { order_item_id: 7, name_en: "Soup", quantity: 1, total: 12, remaining: 12 }
+  ] };
+  const plan = DiningBill.create(balance, true);
+  DiningBill.divide(plan.groups[0], 3);
+  DiningBill.assign(plan, 0, 0);
+  plan.active = 1;
+  DiningBill.assign(plan, 0, 1);
+  const items = renderSplitItems(plan, balance, []);
+  const tabs = renderSplitControls(plan, balance, "", 0);
+  assert.match(items, /data-bill-color="1"[^>]*aria-pressed="false"[^>]*>[\s\S]*?>Bill 1</);
+  assert.match(items, /data-bill-color="2"[^>]*aria-pressed="true"[^>]*>[\s\S]*?>✓ Bill 2</);
+  assert.match(items, /data-bill-color="none"/);
+  assert.match(tabs, /data-bill-index="1" data-bill-color="2" aria-pressed="true"/);
+  plan.groups[0].owners[0] = -1;
+  assert.match(renderSplitItems(plan, balance, []), /data-bill-color="paid"[^>]*disabled>[\s\S]*?Paid · Bill 1/);
 });
 
 test("staff and numbered QR tables use the same single/group rules, independent of headcount", () => {

@@ -7,6 +7,23 @@ const DiningBill = (() => {
     outstanding(balance).map(item => [item.order_item_id, item.quantity, cents(item.remaining)])
   ]);
 
+  // Parse the two decimal places directly, including a decimal comma on mobile.
+  function cashCents(input) {
+    const text = String(input).trim().replace(",", ".");
+    if (!/^(?:\d{1,8}(?:\.\d{0,2})?|\.\d{1,2})$/.test(text)) return null;
+    const [dollars, fraction = ""] = text.split(".");
+    return Number(dollars) * 100 + Number(fraction.padEnd(2, "0"));
+  }
+
+  function cashPresets(total) {
+    const choices = new Set([total]);
+    for (const step of [500, 1000, 2000, 5000, 10000]) {
+      choices.add((Math.floor(total / step) + 1) * step);
+      if (choices.size === 4) break;
+    }
+    return [...choices].sort((a, b) => a - b);
+  }
+
   function itemGroups(balance) {
     return outstanding(balance).flatMap(item => {
       const id = Number(item.order_item_id);
@@ -175,7 +192,7 @@ const DiningBill = (() => {
     return plan;
   }
 
-  return { cents, fingerprint, create, resize, divide, assign, splitEvenly, shares, amounts, payment, payload, resume };
+  return { cents, cashCents, cashPresets, fingerprint, create, resize, divide, assign, splitEvenly, shares, amounts, payment, payload, resume };
 })();
 
 if (typeof module !== "undefined") module.exports = DiningBill;

@@ -55,6 +55,7 @@ begin
     snapshot := private.apply_dining_split(b,pid,plan,1507,gen_random_uuid())->'balance';
     if (snapshot->>'remaining')::numeric is distinct from 30.14
       or (snapshot#>>'{payments,0,received}')::numeric is distinct from 15.07
+      or snapshot#>>'{payments,0,payment_method}' is distinct from 'cashier'
       or snapshot#>>'{payments,0,rounding_cents}' is distinct from '1'
       then raise exception 'Wrong even split %',snapshot; end if;
     raise exception 'Rollback even';
@@ -71,7 +72,17 @@ begin
     perform private.apply_dining_split(b,pid,plan,1128,gen_random_uuid());
     raise exception 'Wrong receipt accepted';
   exception when others then if sqlerrm <> 'SPLIT_RECEIPT_MISMATCH' then raise; end if; end;
+  begin
+    perform private.apply_dining_split(b,pid,plan || '{"paymentMethod":"bad"}',1131,token);
+    raise exception 'Invalid method accepted';
+  exception when others then if sqlerrm <> 'INVALID_PAYMENT_METHOD' then raise; end if; end;
+  plan := plan || '{"paymentMethod":"cash"}';
   snapshot := private.apply_dining_split(b,pid,plan,1131,token)->'balance';
+  if snapshot#>>'{payments,0,payment_method}' is distinct from 'cash' then raise exception 'Missing cash'; end if;
+  begin
+    perform private.apply_dining_split(b,pid,plan || '{"paymentMethod":"card"}',1131,token);
+    raise exception 'Replay changed payment method';
+  exception when others then if sqlerrm <> 'PAYMENT_IDEMPOTENCY_CONFLICT' then raise; end if; end;
   if (snapshot->>'remaining')::numeric is distinct from 33.92
     or (snapshot#>>'{payments,0,received}')::numeric is distinct from 11.31
     or snapshot#>>'{payments,0,rounding_cents}' is distinct from '3'
@@ -82,10 +93,12 @@ begin
     perform private.apply_dining_split(b,pid,plan,1131,gen_random_uuid());
     raise exception 'Stale split accepted';
   exception when others then if sqlerrm <> 'SPLIT_BALANCE_CHANGED' then raise; end if; end;
-  plan := replace(plan::text,'[1, 2, 3]','[1, 2, -3]')::jsonb || '{"active":1}';
+  plan := replace(plan::text,'[1, 2, 3]','[1, 2, -3]')::jsonb || '{"active":1,"paymentMethod":"card"}';
   perform private.apply_dining_split(b,pid,plan,1131,gen_random_uuid());
   plan := replace(plan::text,'[1, 2, -3]','[1, -2, -3]')::jsonb || '{"active":0}';
   snapshot := private.apply_dining_split(b,pid,plan,2261,gen_random_uuid())->'balance';
+  if (select count(*) from public.dining_payments where party_id=pid and payment_method='card') <> 2
+    then raise exception 'Missing card payments'; end if;
   if (snapshot->>'remaining')::numeric is distinct from 0 or (snapshot->>'paid')::numeric is distinct from 45.20
     or (select sum((p->>'received')::numeric) from jsonb_array_elements(snapshot->'payments') p) is distinct from 45.23
     then raise exception 'Wrong total %',snapshot; end if;
