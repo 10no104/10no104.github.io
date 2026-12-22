@@ -7,7 +7,7 @@ const DiningBill = (() => {
     outstanding(balance).map(item => [item.order_item_id, item.quantity, cents(item.remaining)])
   ]);
 
-  function units(balance) {
+  function itemGroups(balance) {
     return outstanding(balance).flatMap(item => {
       const id = Number(item.order_item_id);
       const quantity = Number(item.quantity);
@@ -27,119 +27,155 @@ const DiningBill = (() => {
         const price = exact && settled ? 0 : base + Number(index < extra);
         const amount = Math.max(0, price - paid);
         paid = Math.max(0, paid - price);
-        return { id, key: `${id}-${index}`, item, index, amount };
-      }).filter(unit => unit.amount > 0);
+        return { id, index, cents: amount, owners: [0] };
+      }).filter(unit => unit.cents > 0);
     });
   }
 
-  function create(balance, mode = "single", count = 2) {
-    return {
-      mode, count, active: 0, owners: new Map(), units: units(balance),
-      fingerprint: fingerprint(balance), locked: null
-    };
-  }
-
-  // Mixed assignments belong to a single unit. "all" follows changes in party size.
-  function recipients(plan, key) {
-    const assignment = plan.owners.get(key);
-    if (plan.mode === "equal" || assignment === "all") {
-      return Array.from({ length: plan.count }, (_, index) => index);
-    }
-    if (assignment === undefined) return [];
-    return Array.isArray(assignment) ? assignment : [assignment];
-  }
-
-  function assign(plan, key, selection) {
-    if (plan.mode !== "mixed" || plan.locked) return;
-    if (selection === "all") return plan.owners.set(key, "all");
-    const bills = [...new Set(selection)].sort((a, b) => a - b);
-    if (bills.some(index => !Number.isInteger(index) || index < 0 || index >= plan.count)) {
-      throw new RangeError("Unknown bill");
-    }
-    if (bills.length) plan.owners.set(key, bills);
-    else plan.owners.delete(key);
+  // One group per menu unit. Owners are bill numbers, 0 = unassigned,
+  // negative = settled. The ledger always receives the original number of cents.
+  function create(balance, split = false) {
+    const groups = itemGroups(balance);
+    if (!split) groups.forEach(group => { group.owners[0] = 1; });
+    return { count: split ? 2 : 1, active: 0, groups, fingerprint: fingerprint(balance) };
   }
 
   function resize(plan, count) {
-    if (plan.locked || !Number.isInteger(count) || count < 2 || count > 100) return;
+    if (!Number.isInteger(count) || count < 2 || count > 100) return;
+    const paid = new Set(plan.groups.flatMap(g => g.owners.filter(o => o < 0).map(o => -o)));
+    if (paid.size >= count || [...paid].some(bill => bill > count)) return;
     plan.count = count;
     plan.active = Math.min(plan.active, count - 1);
-    if (plan.mode !== "mixed") return;
-    for (const [key, selection] of plan.owners) {
-      if (selection !== "all") assign(plan, key, recipients(plan, key).filter(index => index < count));
+    if (paid.has(plan.active + 1)) {
+      plan.active = 0;
+      while (paid.has(plan.active + 1)) plan.active++;
+    }
+    for (const group of plan.groups) {
+      group.owners = group.owners.map(owner => owner > count ? 0 : owner);
     }
   }
 
-  function unassigned(plan) {
-    if (plan.mode !== "mixed" || plan.locked) return 0;
-    return plan.units.reduce((sum, unit) => sum + (plan.owners.has(unit.key) ? 0 : unit.amount), 0);
+  function divide(group, count) {
+    if (!Number.isInteger(count) || count < 1 || count > Math.min(100, group.cents)
+        || group.owners.some(owner => owner < 0)) return;
+    group.owners = Array(count).fill(0);
   }
 
+  function splitEvenly(plan, balance) {
+    const total = cents(balance.remaining);
+    if (plan.count > total || plan.groups.some(group => group.owners.some(owner => owner < 0))) return;
+    const lines = outstanding(balance).map(item => ({ id: Number(item.order_item_id), cents: cents(item.remaining) }));
+    if (lines.length > 100) return;
+    plan.groups = [{ id: 0, index: 0, cents: total, lines, owners: Array.from({length: plan.count}, (_, i) => i + 1) }];
+    plan.active = 0;
+  }
+
+  function assign(plan, groupIndex, piece) {
+    const group = plan.groups[groupIndex];
+    if (!group || !Number.isInteger(group.owners[piece]) || group.owners[piece] < 0) return;
+    const bill = plan.active + 1;
+    if (plan.groups.some(g => g.owners.includes(-bill))) return;
+    group.owners[piece] = group.owners[piece] === bill ? 0 : bill;
+  }
+
+  // For an equal split of the entire check, carry the remainder across lines.
+  // Rounding is applied once to the chosen group, never to internal allocations.
   function shares(plan) {
-    if (plan.locked) return plan.locked;
-    const divided = plan.mode === "equal" || plan.mode === "mixed";
-    const count = divided ? plan.count : 1;
-    const bills = Array.from({ length: count }, () => ({
-      total: 0, allocations: new Map(), parts: [], paid: false
+    const bills = Array.from({ length: plan.count }, () => ({
+      total: 0, credit: 0, rounding: 0, allocations: new Map(), paid: false
     }));
-    function add(bill, unit, amount) {
-      if (amount <= 0) return;
-      bill.total += amount;
-      bill.allocations.set(unit.id, (bill.allocations.get(unit.id) || 0) + amount);
-      bill.parts.push({ unit, amount });
-    }
-
-    const nextCent = new Map();
-    for (const unit of plan.units) {
-      if (!divided) {
-        if (plan.mode === "single" || plan.owners.get(unit.key) === 0) add(bills[0], unit, unit.amount);
-        continue;
-      }
-      const selected = recipients(plan, unit.key);
-      if (!selected.length) continue;
-      // Rotate odd cents within each set of recipients, without charging other bills.
-      const group = selected.join(",");
-      const offset = nextCent.get(group) || 0;
-      const portion = Math.floor(unit.amount / selected.length);
-      const extra = unit.amount % selected.length;
-      selected.forEach((index, position) => {
-        const rank = (position - offset + selected.length) % selected.length;
-        add(bills[index], unit, portion + Number(rank < extra));
+    for (const group of plan.groups) {
+      const count = group.owners.length;
+      const amount = Math.ceil(group.cents / count);
+      group.owners.forEach((owner, piece) => {
+        if (!owner) return;
+        const bill = bills[Math.abs(owner) - 1];
+        const credit = Math.floor(group.cents / count) + Number(piece < group.cents % count);
+        bill.paid ||= owner < 0;
+        bill.total += amount;
+        bill.credit += credit;
+        bill.rounding += amount - credit;
+        let offset = 0;
+        for (const line of group.lines || [group]) {
+          const rank = (piece - offset + count) % count;
+          const net = Math.floor(line.cents / count) + Number(rank < line.cents % count);
+          if (net) bill.allocations.set(line.id, (bill.allocations.get(line.id) || 0) + net);
+          offset = (offset + line.cents) % count;
+        }
       });
-      nextCent.set(group, (offset + extra) % selected.length);
     }
     return bills;
+  }
+
+  function amounts(plan) {
+    let unassigned = 0, gross = 0, credit = 0;
+    for (const group of plan.groups) {
+      const n = group.owners.length;
+      const amount = Math.ceil(group.cents / n);
+      group.owners.forEach((owner, piece) => {
+        if (owner < 0) return;
+        if (!owner) unassigned += amount;
+        gross += amount;
+        credit += Math.floor(group.cents / n) + Number(piece < group.cents % n);
+      });
+    }
+    return { gross, credit, rounding: gross - credit, unassigned };
   }
 
   function payment(bill) {
     return Array.from(bill.allocations, ([orderItemId, amount]) => ({ orderItemId, amount: amount / 100 }));
   }
 
-  // Preserve the displayed shares between payments only if every item still matches.
-  function afterPayment(plan, bills, balance) {
-    if (cents(balance.remaining) === 0) return null;
-    const expected = new Map();
-    for (const unit of plan.units) {
-      expected.set(unit.id, (expected.get(unit.id) || 0) + unit.amount);
-    }
-    bills.forEach((bill, index) => {
-      if (index !== plan.active && !bill.paid) return;
-      for (const [id, amount] of bill.allocations) expected.set(id, expected.get(id) - amount);
-    });
-    for (const item of outstanding(balance)) {
-      const id = Number(item.order_item_id);
-      if (expected.get(id) !== cents(item.remaining)) return null;
-      expected.delete(id);
-    }
-    if ([...expected.values()].some(amount => amount !== 0)) return null;
-    if (plan.mode === "items") return create(balance, "items");
-    bills[plan.active].paid = true;
-    const active = bills.findIndex(bill => !bill.paid && bill.total > 0);
-    if (active < 0) return null;
-    return { ...plan, active, locked: bills, fingerprint: fingerprint(balance) };
+  function payload({ count, active, groups }) {
+    return { count, active, groups };
   }
 
-  return { cents, fingerprint, create, recipients, assign, resize, unassigned, shares, payment, afterPayment };
+  // The server saves the last split before payment. Resume only if the outstanding
+  // cents of each order line still match. New orders can be added independently.
+  function resume(balance) {
+    const saved = balance?.split_plan;
+    if (!saved || !cents(balance.remaining)) return null;
+    const { count, active } = saved;
+    let groups = saved.groups.map(g => ({
+      ...g, owners: g.owners.map(owner => owner === active + 1 ? -owner : owner)
+    }));
+    if (groups.every(g => g.owners.every(o => o < 0))) return null;
+    const expected = new Map();
+    const all = groups.map(g => ({ ...g, owners: g.owners.map(o => o < 0 ? 0 : 1) }));
+    const outstandingAmounts = shares({ count: 1, groups: all })[0].allocations;
+    for (const group of groups) {
+      for (const line of group.lines || [group]) expected.set(line.id, outstandingAmounts.get(line.id) || 0);
+    }
+    const added = new Set();
+    for (const item of balance.items) {
+      const id = Number(item.order_item_id);
+      if (!expected.has(id)) {
+        if (cents(item.remaining)) added.add(id);
+      } else if (expected.get(id) !== cents(item.remaining)) {
+        // An unpaid, independent line can be voided or deleted after another
+        // bill pays. Rebuild just that line, retaining partially paid shares.
+        if (!Number(item.quantity_adjustment) || Number(item.paid)
+            || groups.some(g => g.lines?.some(line => line.id === id)
+              || (g.id === id && g.owners.some(o => o < 0)))) return null;
+        groups = groups.filter(g => g.id !== id);
+        added.add(id);
+      }
+      expected.delete(id);
+    }
+    if ([...expected.values()].some(Boolean)) return null;
+    if (added.size) groups.push(...itemGroups(balance).filter(group => added.has(group.id)));
+    const plan = { count, groups, active: 0, fingerprint: fingerprint(balance) };
+    const bills = shares(plan);
+    plan.active = bills.findIndex(bill => !bill.paid && bill.total);
+    if (plan.active < 0) plan.active = bills.findIndex(bill => !bill.paid);
+    if (plan.active < 0) {
+      if (count === 100) return null;
+      plan.active = plan.count++;
+    }
+    return plan;
+  }
+
+  return { cents, fingerprint, create, resize, divide, assign, splitEvenly, shares, amounts, payment, payload, resume };
 })();
 
 if (typeof module !== "undefined") module.exports = DiningBill;

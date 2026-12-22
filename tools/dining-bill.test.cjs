@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { cents, create, shares, payment, afterPayment, assign, resize, unassigned } = require("../js/dining-bill.js");
+const { cents, create, shares, payment, assign, resize, divide, amounts, splitEvenly, resume, payload } = require("../js/dining-bill.js");
 
 function balance(...lines) {
   return {
@@ -21,108 +21,190 @@ function collect(ledger, plan) {
     item.remaining = (cents(item.remaining) - cents(amount)) / 100;
     ledger.remaining = (cents(ledger.remaining) - cents(amount)) / 100;
   }
-  return afterPayment(plan, bills, ledger);
+  assert.equal(selected.credit, [...selected.allocations.values()].reduce((a,b) => a+b, 0));
+  ledger.split_plan = plan.count > 1 ? JSON.parse(JSON.stringify(payload(plan))) : null;
+  const next = resume(ledger);
+  if (ledger.remaining) assert.ok(next);
+  if (next) assert.equal(amounts(next).credit, cents(ledger.remaining));
+  return next;
 }
 
-test("one bill collects the exact unpaid balance with one allocation per order line", () => {
+test("single payment ignores fully voided or deleted items and partially paid cents", () => {
   const ledger = balance([1001, 2], [2259], [0, 0]);
+  ledger.items[2].voided_quantity = 1;
+  ledger.items[1].remaining = 10;
+  ledger.remaining = 20.01;
   const plan = create(ledger);
   assert.deepEqual(payment(shares(plan)[0]), [
-    { orderItemId: 1, amount: 10.01 }, { orderItemId: 2, amount: 22.59 }
+    { orderItemId: 1, amount: 10.01 }, { orderItemId: 2, amount: 10 }
   ]);
   assert.equal(collect(ledger, plan), null);
   assert.equal(ledger.remaining, 0);
 });
 
-test("item payments can collect either unit when tax differs by one cent", () => {
+test("either unit can be collected when two units have different tax cents", () => {
   for (const index of [0, 1]) {
     const ledger = balance([1001, 2]);
-    const plan = create(ledger, "items");
-    assert.equal(shares(plan)[0].total, 0);
-    plan.owners.set(plan.units[index].key, 0);
+    const plan = create(ledger, true);
+    assert.deepEqual(shares(plan).map(b => b.total), [0, 0]);
+    assign(plan, index, 0);
     const next = collect(ledger, plan);
-    assert.equal(next.units.length, 1);
-    assert.equal(next.units[0].amount, 500 + index);
+    assert.equal(amounts(next).unassigned, 500 + index);
     assert.equal(shares(create(ledger))[0].total, cents(ledger.remaining));
+    assert.equal(create(ledger).groups.length, 1);
   }
 });
 
-test("equal shares distribute tax cents across lines and keep unpaid totals in any order", () => {
-  for (const count of [2, 3, 4, 7, 12]) {
-    const ledger = balance([1001, 2], [2211], [471, 3]);
-    let plan = create(ledger, "equal", count);
-    const amounts = shares(plan).map(b => b.total);
-    assert.equal(amounts.reduce((a, b) => a + b), 3683);
-    assert.ok(Math.max(...amounts) - Math.min(...amounts) <= 1);
+test("split any menu unit, move two of its pieces to the same bill and undo", () => {
+  const ledger = balance([1000], [451]);
+  const plan = create(ledger, true);
+  divide(plan.groups[0], 3);
+  assert.deepEqual(amounts(plan), { gross: 1453, credit: 1451, rounding: 2, unassigned: 1453 });
+  assign(plan, 0, 0);
+  assign(plan, 0, 1);
+  plan.active = 1;
+  assign(plan, 0, 2);
+  assign(plan, 1, 0);
+  assert.deepEqual(shares(plan).map(b => b.total), [668, 785]);
+  assign(plan, 0, 1);
+  assert.deepEqual(shares(plan).map(b => b.total), [334, 1119]);
+  assign(plan, 0, 1);
+  assert.equal(amounts(plan).unassigned, 334);
+  divide(plan.groups[0], 1);
+  assert.equal(amounts(plan).unassigned, 1000);
+  assert.equal(amounts(plan).rounding, 0);
+  divide(plan.groups[1], 2);
+  assert.equal(amounts(plan).rounding, 1);
+});
+
+test("3 shares each collect $3.34 in any payment order, settling $10.00 exactly", () => {
+  for (const order of [[2, 1, 0], [0, 1, 2], [1, 0, 2]]) {
+    const ledger = balance([1000]);
+    let plan = create(ledger, true);
+    resize(plan, 3);
+    divide(plan.groups[0], 3);
+    for (let i = 0; i < 3; i++) {
+      plan.active = i;
+      assign(plan, 0, i);
+    }
+    let extra = 0;
+    for (const i of order) {
+      plan.active = i;
+      assert.deepEqual(shares(plan).map(b => b.total), [334, 334, 334]);
+      extra += shares(plan)[i].rounding;
+      plan = collect(ledger, plan);
+      if (!plan) continue;
+      assert.ok(shares(plan)[i].paid);
+      assign(plan, 0, i);
+      divide(plan.groups[0], 2);
+      assert.equal(plan.groups[0].owners[i], -(i + 1));
+    }
+    assert.equal(extra, 2);
+    assert.equal(ledger.remaining, 0);
+    assert.equal(plan, null);
+  }
+});
+
+test("whole-bill split rounds the total once and allocates every cent", () => {
+  for (const count of [2, 3, 4, 7, 12, 33, 100]) {
+    const ledger = balance([1001, 2], [2211], [471, 3], [1], [2]);
+    let plan = create(ledger, true);
+    resize(plan, count);
+    splitEvenly(plan, ledger);
+    const each = Math.ceil(3686 / count);
     for (let i = count - 1; i >= 0; i--) {
       plan.active = i;
-      assert.equal(shares(plan)[i].total, amounts[i]);
+      assert.equal(shares(plan)[i].total, each);
+      assert.equal(amounts(plan).gross, (i + 1) * each);
       plan = collect(ledger, plan);
     }
     assert.equal(plan, null);
+    assert.ok(ledger.items.every(item => !item.remaining));
+  }
+});
+
+test("a revised line invalidates a stale split, new orders can be assigned independently", () => {
+  const ledger = balance([2601, 2]);
+  const plan = create(ledger, true);
+  splitEvenly(plan, ledger);
+  collect(ledger, plan);
+  ledger.items.push({ order_item_id: 22, quantity: 1, total: 1, remaining: 1 });
+  ledger.remaining += 1;
+  const next = resume(ledger);
+  assert.equal(amounts(next).unassigned, 100);
+  assert.equal(amounts(next).gross, 1401);
+  ledger.items[0].remaining -= 1;
+  ledger.remaining -= 1;
+  assert.equal(resume(ledger), null);
+});
+
+test("changing bill count preserves paid bills and returns removed pieces to the list", () => {
+  const ledger = balance([1000], [333], [444], [78]);
+  let plan = create(ledger, true);
+  resize(plan, 4);
+  for (let i = 0; i < 4; i++) {
+    plan.active = i;
+    assign(plan, i, 0);
+  }
+  plan.active = 1;
+  plan = collect(ledger, plan);
+  plan.active = 3;
+  resize(plan, 2);
+  assert.equal(plan.active, 0);
+  assert.equal(amounts(plan).unassigned, 522);
+  assert.deepEqual(shares(plan).map(b => b.total), [1000, 333]);
+  assign(plan, 2, 0);
+  plan = collect(ledger, plan);
+  assert.equal(plan.active, 2);
+  resize(plan, 2);
+  assert.equal(plan.count, 3);
+  assign(plan, 3, 0);
+  assert.equal(collect(ledger, plan), null);
+});
+
+test("mixed units and fractions keep the same gross after every partial payment", () => {
+  for (let k = 1; k <= 80; k++) {
+    const ledger = balance([2711 + k, 3], [1129, 2], [645 + k], [1003]);
+    let plan = create(ledger, true);
+    resize(plan, 2 + k % 8);
+    plan.groups.forEach((group, g) => {
+      divide(group, 1 + (k * (g + 3) % 6));
+      for (let j = 0; j < group.owners.length; j++) {
+        plan.active = (k + j + g) % plan.count;
+        assign(plan, g, j);
+      }
+    });
+    let left = amounts(plan).gross;
+    while (plan) {
+      assert.equal(amounts(plan).gross, left);
+      assert.equal(amounts(plan).unassigned, 0);
+      left -= shares(plan)[plan.active].total;
+      plan = collect(ledger, plan);
+    }
+    assert.equal(left, 0);
     assert.equal(ledger.remaining, 0);
   }
 });
 
-test("mixed bills start at zero and split explicitly assigned units only", () => {
-  const ledger = balance([2260, 2], [1130], [1130]);
-  let plan = create(ledger, "mixed", 3);
-  assert.deepEqual(shares(plan).map(b => b.total), [0, 0, 0]);
-  assert.equal(unassigned(plan), 4520);
-  assign(plan, "1-0", [0]);
-  assign(plan, "2-0", [1]);
-  assert.equal(unassigned(plan), 2260);
-  assign(plan, "1-1", "all");
-  assign(plan, "3-0", "all");
-  assert.equal(unassigned(plan), 0);
-  assert.deepEqual(shares(plan).map(b => b.total), [1884, 1883, 753]);
-  plan.active = 1;
-  plan = collect(ledger, plan);
-  assert.equal(shares(plan)[1].paid, true);
-  plan = collect(ledger, plan);
-  assert.equal(plan.active, 2);
-  assert.equal(ledger.remaining, 7.53);
-  assert.equal(collect(ledger, plan), null);
-  assert.equal(ledger.remaining, 0);
-});
-
-test("an unrelated ledger change invalidates the unpaid shares", () => {
-  const ledger = balance([2600, 2]);
-  const plan = create(ledger, "equal", 2);
-  ledger.items[0].remaining -= 1;
-  ledger.remaining -= 1;
-  assert.equal(collect(ledger, plan), null);
-});
-
-test("mixed subsets are independent of menu type and other units on the same line", () => {
-  const ledger = balance([2002, 2], [1001], [303]);
-  let plan = create(ledger, "mixed", 4);
-  assign(plan, "1-0", [1, 3]);
-  assign(plan, "1-1", [0]);
-  assign(plan, "2-0", [3, 1, 3]);
-  assign(plan, "3-0", [0, 1, 2]);
-  assert.deepEqual(shares(plan).map(b => b.total), [1102, 1102, 101, 1001]);
-  for (const index of [3, 1, 0, 2]) {
-    plan.active = index;
-    plan = collect(ledger, plan);
+test("voiding a separate unpaid item preserves the pending rounded shares", () => {
+  const ledger = balance([1000], [451]);
+  let plan = create(ledger, true);
+  resize(plan, 3);
+  divide(plan.groups[0], 3);
+  for (let i = 0; i < 3; i++) {
+    plan.active = i;
+    assign(plan, 0, i);
   }
-  assert.equal(plan, null);
-  assert.equal(ledger.remaining, 0);
-});
-
-test("mixed resize, reassignment and removal never lose or duplicate cents", () => {
-  const ledger = balance([1001], [101], [999]);
-  const plan = create(ledger, "mixed", 3);
-  assign(plan, "1-0", "all");
-  assign(plan, "2-0", [0, 2]);
-  assign(plan, "3-0", [2]);
-  resize(plan, 2);
-  assert.deepEqual(shares(plan).map(b => b.total), [602, 500]);
-  assert.equal(unassigned(plan), 999);
-  resize(plan, 4);
-  assert.deepEqual(shares(plan).map(b => b.total), [352, 250, 250, 250]);
-  assign(plan, "1-0", []);
-  assign(plan, "2-0", [3]);
-  assert.deepEqual(shares(plan).map(b => b.total), [0, 0, 0, 101]);
-  assert.equal(unassigned(plan), 2000);
+  plan.active = 0;
+  collect(ledger, plan);
+  Object.assign(ledger.items[1], {
+    quantity: 0, voided_quantity: 1, quantity_adjustment: -1, total: 0, remaining: 0
+  });
+  ledger.remaining = 6.66;
+  plan = resume(ledger);
+  assert.deepEqual(amounts(plan), { gross: 668, credit: 666, rounding: 2, unassigned: 0 });
+  assert.equal(plan.groups.length, 1);
+  plan = collect(ledger, plan);
+  assert.equal(shares(plan)[plan.active].total, 334);
+  assert.equal(collect(ledger, plan), null);
 });

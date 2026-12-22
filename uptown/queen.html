@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261221-3" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261221-4" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261219-1" />
   <link rel="stylesheet" href="../css/uptown-map.css?v=20261219-1" />
 </head>
@@ -373,15 +373,17 @@
       </div>
     </form>
   </dialog>
-  <dialog id="mixedItemDialog" class="order-dialog" aria-labelledby="shareItemTitle">
+  <dialog id="splitItemDialog" class="order-dialog" aria-labelledby="shareItemTitle">
     <form>
       <h3 id="shareItemTitle">Split item</h3>
       <strong id="shareItemName"></strong>
-      <div class="share-shortcuts">
-        <button type="button" data-share-all>All bills</button>
-        <button type="button" data-share-none>Clear</button>
+      <div class="correction-counter">
+        <button type="button" data-share-step="-1" aria-label="Fewer shares">−</button>
+        <strong id="shareCount" aria-live="polite"></strong>
+        <button type="button" data-share-step="1" aria-label="More shares">+</button>
       </div>
-      <div id="shareRecipients" aria-label="Choose bills"></div>
+      <p id="sharePreview" aria-live="polite"></p>
+      <p>Choose a bill, then tap a share to add it.</p>
       <div class="dialog-actions">
         <button type="button" data-dismiss>Cancel</button>
         <button type="submit" class="is-primary">Apply</button>
@@ -466,8 +468,8 @@
   <script src="../js/reservation-api.js?v=20261218-6"></script>
   <script src="../js/reservation-ui.js?v=20261219-1"></script>
   <script src="../js/queen-reservations.js?v=20261218-10"></script>
-  <script src="../js/dining-bill.js?v=20261221-3"></script>
+  <script src="../js/dining-bill.js?v=20261221-4"></script>
   <script src="../js/dining-menu-search.js?v=20261221-1"></script>
-  <script src="../js/dining-queen.js?v=20261221-3"></script>
+  <script src="../js/dining-queen.js?v=20261221-4"></script>
 </body>
 </html>

@@ -1486,6 +1486,20 @@ function showTableMinutes(openedAt) {
   tableMinuteTimer = setTimeout(() => showTableMinutes(openedAt), 60000 - elapsed % 60000);
 }
 
+function renderVoidRows(balance, requests) {
+  const voids = (balance?.items || []).filter(item => Number(item.voided_quantity) > 0);
+  if (!voids.length) return "";
+  const sources = new Map(requests.flatMap(r => r.items).map(item => [Number(item.orderItemId), item]));
+  return voids.map(item => `<div class="table-current-order-item void-row">
+      <strong>${Number(item.voided_quantity)}×</strong>
+      <div class="table-current-order-item-copy">
+        <span><em>Void</em> ${escapeHtml(item.name_en || item.name_ko || "Menu item")}</span>
+        ${renderOrderItemCustomizations(sources.get(Number(item.order_item_id))?.customizations)}
+      </div>
+      <b>${formatRequestMoney(0)}</b>
+    </div>`).join("");
+}
+
 function renderTableSummary(requests, balance) {
   const ledger = balance?.ledger_enabled;
   const bill = ledger ? null : buildSimpleBillData(requests);
@@ -1513,13 +1527,14 @@ function renderTableSummary(requests, balance) {
       <div class="table-current-order-item-copy"><span>${escapeHtml(item.name)}</span>
         ${renderOrderItemCustomizations(item.customizations)}</div>
       <b>${formatRequestMoney(item.total)}</b>
-    </div>`).join("") || '<p class="table-option-empty">No orders yet</p>'}</div>
+    </div>`).join("") + renderVoidRows(balance, requests) || '<p class="table-option-empty">No orders yet</p>'}</div>
     <div class="table-current-order-total"><span>Total · incl. tax</span>
       <strong>${formatRequestMoney(total)}</strong></div>`;
 }
 
-function renderTableDetails(requests) {
-  return requests.filter(r => r.kind === "order" && r.status !== "canceled").map(r => {
+function renderTableDetails(requests, balance) {
+  const voids = renderVoidRows(balance, requests);
+  const tickets = requests.filter(r => r.kind === "order" && r.status !== "canceled").map(r => {
     const guest = state.partySnapshot.guests.find(g => g.id === r.guest_id);
     const source = r.added_by === "staff" ? "Staff" : guest?.display_code || "Guest";
     const pending = countOutstanding([r]);
@@ -1535,7 +1550,9 @@ function renderTableDetails(requests) {
       </div>`).join("")}
       ${r.note ? `<p class="request-note">${escapeHtml(r.note)}</p>` : ""}
     </article>`;
-  }).join("") || '<p class="table-option-empty">No orders yet</p>';
+  }).join("");
+  return tickets + (voids ? `<div class="table-current-order-items">${voids}</div>` : "")
+    || '<p class="table-option-empty">No orders yet</p>';
 }
 
 function renderTableMove() {
@@ -1621,104 +1638,143 @@ function displayCents(amount) {
   return formatRequestMoney(amount / 100);
 }
 
-const shareDialog = document.getElementById("mixedItemDialog");
+const shareDialog = document.getElementById("splitItemDialog");
 let sharing;
 
-function openMixedItem(plan, key) {
-  const unit = plan.units.find(row => row.key === key);
-  if (!unit) return;
-  sharing = { plan, unit, selected: new Set(DiningBill.recipients(plan, key)) };
-  const name = unit.item.name_en || unit.item.name_ko || "Item";
-  const order = unit.item.request_id ? ` · #${Number(unit.item.request_id)}` : "";
-  const position = unit.item.quantity > 1 ? ` · ${unit.index + 1} of ${unit.item.quantity}` : "";
-  document.getElementById("shareItemName").textContent = `${name}${order}${position} · ${displayCents(unit.amount)}`;
-  document.getElementById("shareRecipients").innerHTML = Array.from({ length: plan.count }, (_, index) =>
-    `<button type="button" data-recipient="${index}">Bill ${index + 1}<small></small></button>`).join("");
-  renderRecipients();
+function openSplitItem(plan, index) {
+  const group = plan.groups[index];
+  if (!group?.id || group.cents < 2 || group.owners.some(owner => owner < 0)) return;
+  const item = state.tableOrderBalance.items.find(item => Number(item.order_item_id) === group.id);
+  const name = item.name_en || item.name_ko || "Menu item";
+  const position = item.quantity > 1 ? ` · ${group.index + 1} of ${item.quantity}` : "";
+  document.getElementById("shareItemName").textContent = `${name}${position} · ${displayCents(group.cents)}`;
+  sharing = { plan, index, group, count: Math.max(2, group.owners.length) };
+  renderSharePreview();
   shareDialog.showModal();
-  document.getElementById("shareRecipients").scrollTop = 0;
 }
 
-function renderRecipients() {
-  const { plan, unit, selected } = sharing;
-  const preview = { ...plan, owners: new Map(plan.owners) };
-  DiningBill.assign(preview, unit.key, selected);
-  const bills = DiningBill.shares(preview);
-  shareDialog.querySelectorAll("[data-recipient]").forEach((button, index) => {
-    const amount = bills[index].parts.find(part => part.unit.key === unit.key)?.amount || 0;
-    button.setAttribute("aria-pressed", String(selected.has(index)));
-    button.querySelector("small").textContent = selected.has(index) ? displayCents(amount) : "—";
-  });
+function renderSharePreview() {
+  const { group, count } = sharing;
+  const each = Math.ceil(group.cents / count);
+  const extra = each * count - group.cents;
+  shareDialog.querySelector("[data-share-step='-1']").disabled = count <= 1;
+  shareDialog.querySelector("[data-share-step='1']").disabled = count >= Math.min(100, group.cents);
+  document.getElementById("shareCount").textContent = count === 1 ? "Whole item" : `${count} shares`;
+  document.getElementById("sharePreview").innerHTML = `<strong>${count} × ${displayCents(each)} = ${displayCents(each * count)}</strong>
+    ${extra ? `<span>Rounding +${displayCents(extra)}</span>` : ""}`;
   const apply = shareDialog.querySelector("[type=submit]");
-  apply.textContent = selected.size === 0 ? "Unassign"
-    : selected.size === 1 ? `Assign to Bill ${[...selected][0] + 1}` : `Split ${selected.size} ways`;
+  apply.disabled = count === group.owners.length;
+  apply.textContent = count === 1 ? "Undo split" : `Add ${count} shares`;
 }
 
 shareDialog.addEventListener("click", event => {
   const button = event.target.closest("button");
-  if (!button || !sharing) return;
-  const { plan, selected } = sharing;
-  const data = button.dataset;
-  if ("dismiss" in data) return shareDialog.close();
-  if ("shareAll" in data) {
-    for (let index = 0; index < plan.count; index++) selected.add(index);
-  } else if ("shareNone" in data) selected.clear();
-  else if ("recipient" in data) {
-    const index = Number(data.recipient);
-    if (selected.has(index)) selected.delete(index);
-    else selected.add(index);
-  } else return;
-  renderRecipients();
+  if (!button || button.disabled || !sharing) return;
+  if ("dismiss" in button.dataset) return shareDialog.close();
+  if (button.dataset.shareStep) {
+    sharing.count += Number(button.dataset.shareStep);
+    renderSharePreview();
+  }
 });
 shareDialog.addEventListener("submit", event => {
   event.preventDefault();
-  const { plan, unit, selected } = sharing;
+  if (!sharing) return;
+  const { plan, index, group, count } = sharing;
+  if (plan !== state.tableSplit || state.partyPaymentSaving || count === group.owners.length) return;
+  if (group.owners.some(Boolean) && !window.confirm("Remove this item from its bills and put it back in the list?")) return;
   shareDialog.close();
-  if (plan !== state.tableSplit || plan.locked || state.partyPaymentSaving) return;
-  DiningBill.assign(plan, unit.key, selected.size === plan.count ? "all" : selected);
+  DiningBill.divide(group, count);
   renderTableOrderHistoryModal();
+  document.querySelector(`[data-split-group="${index}"]`)?.scrollIntoView({ block: "nearest" });
 });
 shareDialog.addEventListener("close", () => { if (!shareDialog.open) sharing = null; });
 
-function renderSplitItems(plan, bill, requests) {
-  const editable = plan.mode !== "equal" && !plan.locked;
-  const hint = plan.mode === "items" ? "Select items for this payment."
-    : editable ? `Tap to assign to Bill ${plan.active + 1}, or split an item.`
-      : `Bill ${plan.active + 1} · ${displayCents(bill.total)}`;
-  const rows = editable ? plan.units.map(unit => ({ unit, amount: unit.amount })) : bill.parts;
-  const items = new Map(requests.flatMap(request => getServiceItems(request)).map(item => [Number(item.orderItemId), item]));
-  const myParts = new Map(bill.parts.map(part => [part.unit.key, part.amount]));
-  return `<div class="split-intro">${hint}<small>Tax included</small></div>
-    ${rows.map(({ unit, amount }) => {
-      const item = unit.item;
-      const source = items.get(unit.id);
-      const selected = myParts.has(unit.key);
-      const name = item.name_en || item.name_ko || source?.nameEn || "Item";
-      const content = `
-        <span>${escapeHtml(name)}
-          ${item.quantity > 1 ? `<small> ${unit.index + 1} of ${Number(item.quantity)}</small>` : ""}
-          ${renderOrderItemCustomizations(source?.customizations)}
-        </span>
-        <strong>${displayCents(amount)}</strong>`;
-      const type = orderItemType(source || item);
-      if (editable && plan.mode === "mixed") {
-        const to = DiningBill.recipients(plan, unit.key);
-        const label = !to.length ? "Unassigned" : to.length === 1 ? `Bill ${to[0] + 1}`
-          : to.length === plan.count ? `All ${to.length} bills`
-          : `Bills ${to.map(index => index + 1).join(", ")}`;
-        const share = selected && to.length > 1 ? ` · Bill ${plan.active + 1} pays ${displayCents(myParts.get(unit.key))}` : "";
-        return `<div class="mixed-line">
-          <button type="button" class="split-item" data-menu-type="${type}" data-bill-unit="${unit.key}" aria-pressed="${selected}">
-            ${content}<small>${label}${share}</small>
-          </button>
-          <button type="button" data-share-unit="${unit.key}" aria-label="Split ${escapeHtml(name)} between bills">Split</button>
-        </div>`;
-      }
-      return editable ? `<button type="button" class="split-item" data-menu-type="${type}" data-bill-unit="${unit.key}" aria-pressed="${selected}">
-          ${content}<b>${selected ? "✓" : "＋"}</b></button>`
-        : `<div class="split-item" data-menu-type="${type}">${content}</div>`;
+function renderSplitItems(plan, balance, requests) {
+  const items = new Map(balance.items.map(item => [Number(item.order_item_id), item]));
+  const sources = new Map(requests.flatMap(getServiceItems).map(item => [Number(item.orderItemId), item]));
+  const active = plan.active + 1;
+  return `<div class="split-intro">Tap to add or move to Bill ${active}<small>Incl. tax</small></div>
+    ${plan.groups.map((group, index) => {
+      if (group.owners.every(owner => owner < 0)) return "";
+      const item = items.get(group.id);
+      const source = sources.get(group.id);
+      const name = group.id ? escapeHtml(item?.name_en || item?.name_ko || "Menu item") : "Entire bill";
+      const position = item?.quantity > 1 ? ` <small>${group.index + 1} of ${Number(item.quantity)}</small>` : "";
+      const title = `${name}${position}${renderOrderItemCustomizations(source?.customizations)}`;
+      const count = group.owners.length;
+      const amount = Math.ceil(group.cents / count);
+      const extra = amount * count - group.cents;
+      const edit = group.id && group.cents > 1 && !group.owners.some(o => o < 0)
+        ? `<button type="button" data-share-unit="${index}" aria-label="Split ${name}">${count === 1 ? "Split" : "Edit"}</button>` : "";
+      const header = count === 1 ? "" : `<div class="piece-heading">
+        <span>${title}<small>${displayCents(group.cents)} ÷ ${count}${extra ? ` · Rounding +${displayCents(extra)}` : ""}</small></span>
+        ${edit}</div>`;
+      return `<section class="split-unit" data-split-group="${index}">
+        ${header}
+        ${group.owners.map((owner, piece) => {
+          const selected = owner === active;
+          const text = owner < 0 ? `Paid · Bill ${-owner}` : owner ? `${selected ? "✓ " : ""}Bill ${owner}` : "＋ Add";
+          return `<button type="button" class="split-item" data-menu-type="${orderItemType(source || item || {})}"
+              data-bill-unit="${index}" data-piece="${piece}" aria-pressed="${selected}" ${owner < 0 ? "disabled" : ""}>
+            <span>${count === 1 ? title : `Share ${piece + 1} / ${count}`}<small>${text}</small></span>
+            <strong>${displayCents(amount)}</strong>
+          </button>`;
+        }).join("")}
+        ${count === 1 ? edit : ""}
+      </section>`;
     }).join("")}`;
 }
+
+function receivedRounding(balance) {
+  return (balance?.payments || []).reduce((sum, payment) => sum + Number(payment.rounding_cents || 0), 0);
+}
+
+function paymentReceiptLabel(balance, payment) {
+  const extra = Number(balance?.payments?.find(p => Number(p.payment_id) === Number(payment.id))?.rounding_cents || 0);
+  const principal = formatRequestMoney(payment.amount);
+  return extra ? `${principal} + ${displayCents(extra)} rounding = ${displayCents(DiningBill.cents(payment.amount) + extra)} received` : principal;
+}
+
+function renderSplitControls(split, balance, disabled, waiting) {
+  const bills = DiningBill.shares(split);
+  const bill = bills[split.active];
+  const { gross, credit, rounding, unassigned } = DiningBill.amounts(split);
+  const started = bills.some(b => b.paid);
+  const canReduce = split.count > 2 && !bills.at(-1).paid && bills.filter(b => !b.paid).length > 1;
+  const whole = split.groups.length === 1 && !split.groups[0].id;
+  const changed = split.groups.some(group => group.owners.length > 1 || group.owners.some(Boolean));
+  const evenLimit = balance.items.filter(item => Number(item.remaining) > 0).length > 100 || credit < split.count;
+  const close = bill.credit === credit && !waiting;
+  const action = state.partyPaymentSaving ? "Recording…" : state.tableSessionEnding ? "Closing…"
+    : !bill.total ? `Add items to Bill ${split.active + 1}`
+    : `${close ? "Pay & close" : "Pay Bill " + (split.active + 1)} · ${displayCents(bill.total)}`;
+  return `<div class="bill-options">
+      <div class="split-toolbar">
+        <div class="split-count">
+          <button type="button" data-bill-count="-1" aria-label="Fewer bills" ${canReduce ? disabled : "disabled"}>−</button>
+          <strong>${split.count} bills</strong>
+          <button type="button" data-bill-count="1" aria-label="More bills" ${split.count >= 100 || (whole && !started && split.count >= credit) ? "disabled" : disabled}>+</button>
+        </div>
+        ${started ? "" : whole ? `<button type="button" data-reset-split ${disabled}>Reset</button>`
+          : `<button type="button" data-even ${evenLimit ? "disabled" : disabled}>Split evenly</button>`}
+      </div>
+      <div class="split-shares" aria-label="Select a bill">
+        ${bills.map((b, i) => `<button type="button" data-bill-index="${i}" aria-pressed="${split.active === i}"
+          ${b.paid ? "disabled" : disabled}>
+          <span>Bill ${i + 1}${b.paid ? " · Paid" : ""}</span><b>${displayCents(b.total)}</b></button>`).join("")}
+      </div>
+    </div>
+    <div class="bill-checkout split-checkout">
+      <div class="split-totals">
+        <div>Unassigned <b>${displayCents(unassigned)}</b></div>
+        <div>To collect <b>${displayCents(gross)}</b></div>
+        ${rounding ? `<small>${displayCents(credit)} + ${displayCents(rounding)} rounding</small>` : ""}
+        ${changed && !started && !whole ? `<button type="button" data-reset-split ${disabled}>Reset</button>` : ""}
+      </div>
+      <button type="button" class="bill-primary" data-record-party-payment ${!bill.total ? "disabled" : disabled}>${action}</button>
+    </div>`;
+}
+
 
 function renderBillControls(balance, requests, waiting, hasParty, hasSession) {
   const busy = state.tableOrderBalanceBusy || state.partyPaymentSaving || state.tableSessionEnding || state.adjustmentSavingIds.size;
@@ -1731,55 +1787,35 @@ function renderBillControls(balance, requests, waiting, hasParty, hasSession) {
   const total = ledger ? Number(balance.total) : buildSimpleBillData(requests).total;
   const paid = Number(balance?.paid || 0);
   const due = ledger ? DiningBill.cents(balance.remaining) : 0;
-  const split = state.tableSplit;
+  if (state.tableSplit && due) return renderSplitControls(state.tableSplit, balance, disabled, waiting);
+  const saved = due && DiningBill.resume(balance);
+  const amount = saved ? DiningBill.amounts(saved).gross : due;
+  const rounding = receivedRounding(balance);
   const sum = buildSimpleBillData(requests);
   const row = (label, value) => `<div class="bill-line"><span>${label}</span><b>${formatRequestMoney(value)}</b></div>`;
   const totals = `<div class="bill-breakdown">
-    ${!split && DiningBill.cents(sum.total) === DiningBill.cents(total) ? row("Subtotal", sum.subtotal) + row("Tax", sum.tax) : ""}
+    ${DiningBill.cents(sum.total) === DiningBill.cents(total) ? row("Subtotal", sum.subtotal) + row("Tax", sum.tax) : ""}
     ${paid || !ledger ? row("Total", total) : ""}
     ${paid ? row("Paid", paid) : ""}
-    ${ledger ? `<div class="bill-due"><span>${paid ? "Remaining" : "Total"}</span><strong>${displayCents(due)}</strong></div>` : ""}
+    ${rounding ? row("Rounding", rounding / 100) + row("Received", paid + rounding / 100) : ""}
+    ${amount > due ? row("Remaining", due / 100) + row("Rounding due", (amount - due) / 100) : ""}
+    ${ledger ? `<div class="bill-due"><span>${amount > due ? "To collect" : paid ? "Remaining" : "Total"}</span><strong>${displayCents(amount)}</strong></div>` : ""}
     </div>`;
   if (!due) {
     return `<div class="bill-checkout">${totals}${hasParty || hasSession ? `<button type="button" class="bill-primary" data-close-table ${disabled}>
       ${state.tableSessionEnding ? "Closing…" : "Close table"}</button>` : ""}</div>`;
   }
 
-  const bills = split ? DiningBill.shares(split) : [];
-  const amount = split ? bills[split.active].total : due;
-  const unassigned = split ? DiningBill.unassigned(split) : 0;
-  const divided = bills.length > 1;
-  const close = amount === due && !waiting;
   const action = state.partyPaymentSaving ? "Recording…" : state.tableSessionEnding ? "Closing…"
-    : close ? "Pay & close" : "Record payment";
-  const options = split ? `<div class="bill-options">
-    ${!split.locked ? `<div class="split-tabs">
-      ${["items", "equal", "mixed"].map(mode => `<button type="button" data-split-mode="${mode}"
-        aria-pressed="${mode === split.mode}" ${disabled}>${mode[0].toUpperCase() + mode.slice(1)}</button>`).join("")}
-    </div>` : ""}
-    ${divided ? `
-      ${split.locked ? "" : `<div class="split-count">
-        <button type="button" data-bill-count="-1" aria-label="Fewer people" ${split.count === 2 ? "disabled" : disabled}>−</button>
-        <strong>${split.count} people</strong>
-        <button type="button" data-bill-count="1" aria-label="More people" ${split.count >= 100 ? "disabled" : disabled}>+</button>
-      </div>`}
-      <div class="split-shares">
-        ${bills.map((bill, index) => `<button type="button" data-bill-index="${index}" aria-pressed="${split.active === index}"
-          ${bill.paid ? "disabled" : disabled}>
-          <span>Bill ${index + 1}</span><b>${bill.paid ? "✓ Paid" : displayCents(bill.total)}</b></button>`).join("")}
-      </div>` : ""}
-  </div>` : "";
-  return `${options}
-    <div class="bill-checkout">
+    : saved ? `Pay rest · ${displayCents(amount)}` : !waiting ? "Pay & close" : "Record payment";
+  return `<div class="bill-checkout">
       ${totals}
       <div class="bill-actions">
-        ${split ? "" : `<button type="button" class="split-toggle" data-split-mode="items" ${disabled}>
+        <button type="button" class="split-toggle" data-start-split ${disabled}>
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
             <path d="M12 21v-8L3 4m0 6V4h6m3 9 9-9m-6 0h6v6"/>
-          </svg>Split Bill</button>`}
-        <button type="button" class="bill-primary" data-record-party-payment ${!amount || unassigned ? "disabled" : disabled}>
-          ${unassigned ? `Left to assign · ${displayCents(unassigned)}` : action + (split ? ` · ${displayCents(amount)}` : "")}
-        </button>
+          </svg>${saved ? "Resume split" : "Split Bill"}</button>
+        <button type="button" class="bill-primary" data-record-party-payment ${disabled}>${action}</button>
       </div>
     </div>`;
 }
@@ -1877,8 +1913,8 @@ function renderTableOrderHistoryModal() {
       }
     }
     list.innerHTML = summary ? renderTableSummary(currentRequests, balance)
-      : split && balance ? renderSplitItems(split, DiningBill.shares(split)[split.active], currentRequests)
-      : renderTableDetails(currentRequests);
+      : split && balance ? renderSplitItems(split, balance, currentRequests)
+      : renderTableDetails(currentRequests, balance);
   }
   renderTableMove();
   // Preserve text composition, keyboard and scroll during unrelated realtime refreshes.
@@ -2430,7 +2466,7 @@ function renderDiningPartyAuditTimeline(audit) {
     }).join(" · ");
     timeline.push({
       time: payment.created_at,
-      title: `Payment #${payment.id} · ${formatRequestMoney(payment.amount)}`,
+      title: `Payment #${payment.id} · ${paymentReceiptLabel(audit.balance, payment)}`,
       detail: `${payer} · recorded by ${recorder}${allocationText ? ` · ${allocationText}` : ""}`
     });
   });
@@ -2503,6 +2539,7 @@ function renderDiningPartyAuditPanel(audit) {
   const party = audit.party;
   const day = audit.business_day || {};
   const balance = audit.balance || {};
+  const rounding = receivedRounding(balance);
   const tables = Array.isArray(audit.tables) ? audit.tables : [];
   const qrs = Array.isArray(audit.qrs) ? audit.qrs : [];
   const sessions = Array.isArray(audit.qr_sessions) ? audit.qr_sessions : [];
@@ -2521,6 +2558,8 @@ function renderDiningPartyAuditPanel(audit) {
             <div class="dining-audit-fact"><span>QR history</span><strong>${escapeHtml(qrs.map((entry) => `QR ${String(entry.qr_number).padStart(2, "0")}`).join(" · ") || "—")}</strong></div>
             <div class="dining-audit-fact"><span>Total</span><strong>${escapeHtml(formatRequestMoney(balance.total))}</strong></div>
             <div class="dining-audit-fact"><span>Paid</span><strong>${escapeHtml(formatRequestMoney(balance.paid))}</strong></div>
+            ${rounding ? `<div class="dining-audit-fact"><span>Rounding</span><strong>+${displayCents(rounding)}</strong></div>
+            <div class="dining-audit-fact"><span>Received</span><strong>${displayCents(DiningBill.cents(balance.paid) + rounding)}</strong></div>` : ""}
             <div class="dining-audit-fact"><span>Remaining</span><strong>${escapeHtml(formatRequestMoney(balance.remaining))}</strong></div>
             <div class="dining-audit-fact"><span>Opened / Closed</span><strong>${escapeHtml(formatDiningAuditTime(party.created_at))} / ${party.closed_at ? escapeHtml(formatDiningAuditTime(party.closed_at)) : "Active"}</strong></div>
           </div>
@@ -2544,7 +2583,7 @@ function renderDiningPartyAuditPanel(audit) {
             const allocations = (audit.allocations || []).filter((entry) => Number(entry.payment_id) === Number(payment.id));
             const recorder = getDiningAuditActorLabel(audit, { authUserId: payment.recorded_by_auth_user_id, credentialId: payment.recorded_by_credential_id });
             const payer = payment.payer_guest_id ? getDiningAuditActorLabel(audit, { guestId: payment.payer_guest_id }) : "Party / Cashier";
-            return `<div class="dining-audit-row"><small>Payment #${escapeHtml(payment.id)} · ${escapeHtml(payment.payment_method)} · ${escapeHtml(formatDiningAuditTime(payment.created_at))}</small><strong>${escapeHtml(formatRequestMoney(payment.amount))} · ${escapeHtml(payer)} · recorded by ${escapeHtml(recorder)}</strong>${allocations.map((entry) => { const item = itemsById.get(Number(entry.order_item_id)); return `<div class="dining-audit-json">Allocation #${escapeHtml(entry.id)} · ${escapeHtml(item?.name_ko || item?.name_en || `Item #${entry.order_item_id}`)} · ${escapeHtml(formatRequestMoney(entry.amount))}</div>`; }).join("")}</div>`;
+            return `<div class="dining-audit-row"><small>Payment #${escapeHtml(payment.id)} · ${escapeHtml(payment.payment_method)} · ${escapeHtml(formatDiningAuditTime(payment.created_at))}</small><strong>${escapeHtml(paymentReceiptLabel(balance, payment))} · ${escapeHtml(payer)} · recorded by ${escapeHtml(recorder)}</strong>${allocations.map((entry) => { const item = itemsById.get(Number(entry.order_item_id)); return `<div class="dining-audit-json">Allocation #${escapeHtml(entry.id)} · ${escapeHtml(item?.name_ko || item?.name_en || `Item #${entry.order_item_id}`)} · ${escapeHtml(formatRequestMoney(entry.amount))}</div>`; }).join("")}</div>`;
           }).join("") || '<p class="table-option-empty">No payments recorded.</p>'}
         </div>
       </details>
@@ -2653,7 +2692,8 @@ async function submitDiningStaffOrder() {
     // A slower balance read from before this submission must not replace the new receipt.
     ++balanceLoadId;
     state.tableOrderBalanceBusy = false;
-    state.tableOrderBalance = result?.balance || await loadTableOrderBalance(partyId);
+    if (result?.balance && !Number(result.balance.paid)) state.tableOrderBalance = result.balance;
+    else await loadTableOrderBalance(partyId);
     state.staffManualOrderOpen = false;
     state.staffCartOpen = false;
     state.staffMenuQuery = "";
@@ -2687,23 +2727,27 @@ async function recordSelectedPartyPayment() {
   const partyId = state.tableOrderHistoryPartyId;
   const balance = state.tableOrderBalance;
   if (!partyId || !balance?.ledger_enabled || state.partyPaymentSaving || state.tableOrderBalanceBusy || state.tableSessionEnding) return;
-  const plan = state.tableSplit || DiningBill.create(balance);
-  const bills = DiningBill.shares(plan);
-  const bill = bills[plan.active];
+  const plan = state.tableSplit || DiningBill.resume(balance) || DiningBill.create(balance);
+  // Pay rest retains the saved per-share rounding, including after a reload.
+  if (!state.tableSplit && plan.count > 1) {
+    for (const group of plan.groups) group.owners = group.owners.map(o => o < 0 ? o : plan.active + 1);
+  }
+  const bill = DiningBill.shares(plan)[plan.active];
   const due = DiningBill.cents(balance.remaining);
-  if (DiningBill.unassigned(plan) || bill.paid || !bill.total || bill.total > due || (plan.mode === "single" && bill.total !== due)) return;
+  if (bill.paid || !bill.credit || bill.credit > due || (!state.tableSplit && bill.credit !== due)) return;
   const allocations = DiningBill.payment(bill);
   if (allocations.length > 100) {
-    window.alert("This payment has over 100 items. Use Split Bill → Items for smaller groups.");
+    window.alert("This payment has over 100 items. Use Split Bill to collect smaller groups.");
     return;
   }
   const party = getDiningParty(partyId);
   if (!party) return;
   const pending = countOutstanding(getCurrentTableSessionRequests(state.tableOrderHistoryTableCode, party, null));
-  const close = bill.total === due && !pending;
+  const close = bill.credit === due && !pending;
   const label = state.tableOrderHistoryPartyTableCodes.join(" + ") || state.tableOrderHistoryTableCode;
-  const share = bills.length > 1 ? ` · Bill ${plan.active + 1}` : "";
-  if (!window.confirm(`Table ${label}${share}\nRecord ${displayCents(bill.total)} received${close ? " and close the table" : ""}?`)) return;
+  const share = state.tableSplit ? ` · Bill ${plan.active + 1}` : "";
+  const extra = bill.rounding ? `\n${displayCents(bill.credit)} + ${displayCents(bill.rounding)} rounding` : "";
+  if (!window.confirm(`Table ${label}${share}${extra}\nRecord ${displayCents(bill.total)} received${close ? " and close the table" : ""}?`)) return;
 
   state.partyPaymentSaving = true;
   state.partyActionError = "";
@@ -2716,14 +2760,16 @@ async function recordSelectedPartyPayment() {
       state.partyActionError = "Bill changed or unavailable. Check the balance before paying.";
       return;
     }
-    const result = await recordDiningPayment({
-      partyId, allocations, idempotencyKey: await billPaymentKey(partyId, plan.fingerprint)
-    });
+    const idempotencyKey = await billPaymentKey(partyId, plan.fingerprint);
+    const result = plan.count > 1 ? await callQueenDiningRpc("record_dining_split", {
+      p_branch: branchLabel.toLowerCase(), p_party_id: partyId, p_plan: DiningBill.payload(plan),
+      p_received_cents: bill.total, p_idempotency_key: idempotencyKey
+    }) : await recordDiningPayment({ partyId, allocations, idempotencyKey });
     ++balanceLoadId;
     state.tableOrderBalanceBusy = false;
     const updated = result.balance;
     state.tableOrderBalance = updated;
-    state.tableSplit = DiningBill.afterPayment(plan, bills, updated);
+    state.tableSplit = DiningBill.resume(updated);
     state.tableOrderAudit = null;
     state.tableOrderAuditPartyId = null;
     closePaidTable = close && Number(updated.remaining) === 0;
@@ -5466,22 +5512,29 @@ document.getElementById("tableOrderHistoryModal").addEventListener("click", (eve
   const plan = state.tableSplit;
   const balance = state.tableOrderBalance;
   if (!balance?.ledger_enabled) return;
-  if (data.splitMode) {
-    if (plan?.mode === data.splitMode) return;
-    state.tableSplit = DiningBill.create(balance, data.splitMode, plan?.count);
+  if ("startSplit" in data) {
+    state.tableSplit = DiningBill.resume(balance) || DiningBill.create(balance, true);
     document.getElementById("tableOrderHistoryList").scrollTop = 0;
-  } else if (plan && data.billIndex) {
+  } else if (plan && "billIndex" in data) {
     plan.active = Number(data.billIndex);
-  } else if (plan && !plan.locked && data.billCount) {
+  } else if (plan && data.billCount) {
+    const even = plan.groups.length === 1 && !plan.groups[0].id &&
+      plan.groups[0].owners.every((owner, index) => owner === index + 1);
     DiningBill.resize(plan, plan.count + Number(data.billCount));
-  } else if (plan?.mode === "mixed" && !plan.locked && (data.shareUnit || data.billUnit)) {
-    const key = data.shareUnit || data.billUnit;
-    const to = DiningBill.recipients(plan, key);
-    if (data.shareUnit || to.length > 1) return openMixedItem(plan, key);
-    DiningBill.assign(plan, key, to[0] === plan.active ? [] : [plan.active]);
-  } else if (plan?.mode === "items" && data.billUnit) {
-    if (plan.owners.get(data.billUnit) === plan.active) plan.owners.delete(data.billUnit);
-    else plan.owners.set(data.billUnit, plan.active);
+    if (even) DiningBill.splitEvenly(plan, balance);
+  } else if (plan && ("even" in data || "resetSplit" in data)) {
+    if (plan.groups.some(g => g.owners.length > 1 || g.owners.some(Boolean))
+        && !window.confirm("Replace the current shares and bill assignments?")) return;
+    if ("even" in data) DiningBill.splitEvenly(plan, balance);
+    else {
+      state.tableSplit = DiningBill.create(balance, true);
+      DiningBill.resize(state.tableSplit, plan.count);
+    }
+    document.getElementById("tableOrderHistoryList").scrollTop = 0;
+  } else if (plan && "shareUnit" in data) {
+    return openSplitItem(plan, Number(data.shareUnit));
+  } else if (plan && "billUnit" in data) {
+    DiningBill.assign(plan, Number(data.billUnit), Number(data.piece));
   } else return;
   state.partyActionError = "";
   renderTableOrderHistoryModal();
@@ -5599,7 +5652,8 @@ correctionForm.addEventListener("submit", async event => {
     if (state.tableOrderHistoryPartyId === request.party_id) {
       ++balanceLoadId;
       state.tableOrderBalanceBusy = false;
-      state.tableOrderBalance = result.balance;
+      if (Number(result.balance?.paid)) await loadTableOrderBalance(request.party_id);
+      else state.tableOrderBalance = result.balance;
       if (isVoid) state.tableView = "details";
     }
     state.tableOrderAudit = state.tableOrderAuditPartyId = null;
