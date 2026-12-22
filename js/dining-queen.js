@@ -1409,10 +1409,9 @@ guestDialog.querySelector("form").addEventListener("submit", async event => {
     state.sizeSaving = state.partySetupSaving = false;
     if (guestDialog.open) renderGuestStep();
     if (openedTable) {
+      state.selectedMapTableCode = null;
       closeQrAssignmentModal();
-      openTableOrderHistoryModal(openedTable);
-    }
-    renderDiningRequests();
+    } else renderDiningRequests();
   }
 });
 
