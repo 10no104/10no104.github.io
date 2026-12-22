@@ -341,6 +341,7 @@ const state = {
   staffManualCart: {},
   staffManualNote: "",
   staffManualOrderSaving: false,
+  submittedOrderId: null,
   adjustmentSavingIds: new Set(),
   partyPaymentSaving: false,
   tableView: "summary",
@@ -2485,6 +2486,7 @@ async function submitDiningStaffOrder() {
   state.staffManualOrderSaving = true;
   state.partyActionError = "";
   renderTableOrderHistoryModal();
+  let submitted;
   try {
     const result = await callQueenDiningRpc("submit_dining_staff_order", {
       p_branch: branchLabel.toLowerCase(),
@@ -2494,31 +2496,28 @@ async function submitDiningStaffOrder() {
       p_items: items,
       p_idempotency_key: createPaymentIdempotencyKey()
     });
-    if (result?.request?.id) {
-      const normalized = normalizeDiningRequest(result.request);
-      state.diningRequests = [normalized, ...state.diningRequests.filter((request) => request.id !== normalized.id)];
-    }
-    // A slower balance read from before this submission must not replace the new receipt.
-    ++balanceLoadId;
-    state.tableOrderBalanceBusy = false;
-    if (result?.balance && !Number(result.balance.paid)) state.tableOrderBalance = result.balance;
-    else await loadTableOrderBalance(partyId);
-    state.staffManualOrderOpen = false;
-    state.staffCartOpen = false;
-    state.staffMenuQuery = "";
-    state.staffMenuCategory = "All";
-    state.staffManualCart = {};
-    state.staffManualNote = "";
-    await refreshBusinessDay();
+    if (!Number(result?.request?.id)) throw new Error("Missing staff order receipt");
+    submitted = normalizeDiningRequest(result.request);
   } catch (error) {
     window.ehwaReportError?.("staff-order", error);
     console.error("Staff manual order failed", error);
-    state.partyActionError = "The staff order was not added. Check the active session and try again.";
+    state.partyActionError = "Could not verify this order. Check Orders before retrying.";
   } finally {
     state.staffManualOrderSaving = false;
-    renderDiningRequests();
-    renderTableOrderHistoryModal();
   }
+  if (!submitted) {
+    renderDiningRequests();
+    return;
+  }
+
+  // The submitting device goes straight to review. Confirmation is still a staff action.
+  mergeDiningRequestRows([submitted]);
+  state.dismissedFullscreenRequestIds.add(submitted.id);
+  state.submittedOrderId = submitted.id;
+  ++balanceLoadId;
+  closeTableOrderHistoryModal();
+  openRequestQueue(submitted.id);
+  void refreshBusinessDay();
 }
 
 // All tablets observing the same bill revision share one payment key. The
@@ -3050,6 +3049,7 @@ function syncUnconfirmedRequestAlert() {
   const ordersTab = document.querySelector('[data-queen-tab="online"]');
   const reservationsTab = document.querySelector('[data-queen-tab="reservation"]');
   const pendingRequestIds = new Set(pendingRequests.map((request) => request.id));
+  if (!pendingRequestIds.has(state.submittedOrderId)) state.submittedOrderId = null;
   const pendingReservationKeys = new Set(pendingReservations.map((reservation) => getAlertQueueKey(reservation)));
   state.dismissedFullscreenRequestIds = new Set(
     [...state.dismissedFullscreenRequestIds].filter((requestId) => pendingRequestIds.has(requestId))
@@ -3075,9 +3075,13 @@ function syncUnconfirmedRequestAlert() {
     return rows.length === 1 ? getAlertTitle(rows[0]) : "Reservations";
   }
   const panels = groups.map(group => {
-    const rows = group.rows.filter(row => group.kind === "reservation"
-      ? !state.dismissedFullscreenReservationKeys.has(getAlertQueueKey(row))
-      : !state.dismissedFullscreenRequestIds.has(row.id));
+    const rows = group.rows.filter(row => {
+      if (group.kind === "reservation") return !state.dismissedFullscreenReservationKeys.has(getAlertQueueKey(row));
+      // Realtime can arrive before the RPC returns the new order ID. Defer only
+      // this party's order panels until the submission settles.
+      if (group.kind === "order" && state.staffManualOrderSaving && row.party_id === state.tableOrderHistoryPartyId) return false;
+      return !state.dismissedFullscreenRequestIds.has(row.id);
+    });
     if (!rows.length) return "";
     return `<button class="alert-panel" type="button" data-alert="${group.kind}">
         <strong>${escapeHtml(title(group, rows))} ×${rows.length}</strong>
@@ -3187,10 +3191,12 @@ function renderOrderTicket(request) {
   const itemService = preparing && items.length && items.every(item => Number(item.orderItemId) > 0);
   const busy = state.requestUpdatingIds.has(request.id);
   const disabled = busy || state.requestTransitionCooldownIds.has(request.id);
-  const status = REQUEST_STATUS_LABELS[request.status] || request.status;
   const editing = state.orderEditMode && Boolean(request.party_id);
   const action = !editing && !itemService && isOpenRequest(request);
   const showHeader = editing || request.status === "new";
+  const status = !editing && request.status === "new" && request.id === state.submittedOrderId
+    ? "Just added · " + getRequestLocationLabel(request)
+    : REQUEST_STATUS_LABELS[request.status] || request.status;
   return `
     <article class="request-card is-${escapeHtml(request.kind)} is-${escapeHtml(request.status)}${editing ? " is-editing" : ""}">
       ${showHeader ? `<div class="request-card-top">
@@ -3502,9 +3508,10 @@ async function refreshDiningRequestIds(requestChanges) {
 }
 
 async function reconcileDiningRequests() {
+  // A read started before submission must not remove the ticket awaiting confirmation.
+  const localById = new Map(state.diningRequests.map((request) => [Number(request.id), request]));
   const indexRows = await fetchDiningRequestIndex();
   const remoteIds = new Set(indexRows.map((row) => Number(row.id)).filter(Number.isFinite));
-  const localById = new Map(state.diningRequests.map((request) => [Number(request.id), request]));
   const changedIds = indexRows
     .filter((row) => {
       const local = localById.get(Number(row.id));
@@ -3558,6 +3565,7 @@ async function refreshDiningRequests({ manual = false } = {}) {
   }
 
   state.diningRefreshInFlight = true;
+  const previousIds = state.diningRequests.map(request => request.id);
   const refreshButton = document.getElementById("refreshRequestsBtn");
   if (manual && refreshButton) refreshButton.disabled = true;
   if (manual && !state.staffMenuLoaded) void loadDiningStaffMenu();
@@ -3570,8 +3578,7 @@ async function refreshDiningRequests({ manual = false } = {}) {
     ]);
 
     if (requestResult.status === "fulfilled") {
-      state.diningRequests = requestResult.value;
-      state.requestsLoadedAt = new Date().toISOString();
+      mergeDiningRequestRows(requestResult.value, { replaceIds: previousIds });
       state.orderVerifiedAt = Date.now();
       state.requestLoadError = false;
       state.requestActionError = "";
@@ -5488,9 +5495,19 @@ document.getElementById("shiftStartGate").addEventListener("click", async (event
       : "Could not enable sound — tap to try again";
   }
 });
-const openRequestQueue = () => {
+const openRequestQueue = (requestId = null) => {
   document.querySelector('[data-queen-tab="online"]')?.click();
-  renderDiningRequests();
+  if (requestId && state.orderEditMode) setOrderEditMode(false);
+  else renderDiningRequests();
+  if (requestId) {
+    const confirm = document.querySelector(
+      `#requestQueue .incoming-orders [data-request-id="${requestId}"][data-request-status="preparing"]`
+    );
+    if (confirm) {
+      confirm.scrollIntoView({ block: "center", behavior: "instant" });
+      return;
+    }
+  }
   window.setTimeout(() => {
     document.getElementById("requestQueue")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, 80);

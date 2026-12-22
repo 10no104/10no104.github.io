@@ -23,11 +23,12 @@ function queen() {
     "servedCount", "renderFloorTable", "escapeHtml", "renderBillControls", "buildSimpleBillData",
     "receivedRounding", "displayCents", "formatRequestMoney",
     "renderTableSummary", "renderVoidRows", "renderOrderItemCustomizations",
+    "normalizeDiningRequest", "mergeDiningRequestRows", "submitDiningStaffOrder", "reconcileDiningRequests",
     "startTableSeating", "openGuestStep", "renderGuestStep", "formatDiningQrList", "getSelectedPartyTableLabel"
   ]) {
     const start = source.indexOf("function " + name + "(");
     assert.notEqual(start, -1, name);
-    vm.runInContext(source.slice(start, source.indexOf("\n}", start) + 2), context);
+    vm.runInContext(source.slice(source.lastIndexOf("\n", start) + 1, source.indexOf("\n}", start) + 2), context);
   }
   state.partySnapshot = context.normalizeDiningPartySnapshot({
     parties: [{ id: 1, expected_guest_count: 6 }],
@@ -36,6 +37,48 @@ function queen() {
   });
   return context;
 }
+
+test("staff orders go to the matching ticket for manual confirmation only on success", async () => {
+  const ctx = queen();
+  const { state } = ctx;
+  const actions = [];
+  Object.assign(state, {
+    diningRequests: [], dismissedFullscreenRequestIds: new Set(),
+    tableOrderHistoryPartyId: 1, tableOrderHistoryTableCode: "C1", staffManualCart: { 7: 1 }
+  });
+  Object.assign(ctx, {
+    window: {}, branchLabel: "Uptown", balanceLoadId: 0,
+    renderTableOrderHistoryModal() {}, renderDiningRequests() {}, refreshBusinessDay() {},
+    createPaymentIdempotencyKey: () => "test",
+    closeTableOrderHistoryModal() {
+      assert.equal(state.staffManualOrderSaving, false);
+      actions.push("closed");
+    },
+    openRequestQueue(id) { actions.push(id); },
+    callQueenDiningRpc: async () => { throw new Error("offline"); }
+  });
+  await ctx.submitDiningStaffOrder();
+  assert.deepEqual(actions, []);
+  assert.equal(state.staffManualCart[7], 1);
+  assert.equal(state.staffManualOrderSaving, false);
+  assert.ok(state.partyActionError);
+
+  const ticket = { id: 42, party_id: 1, table_code: "C1", kind: "order", status: "new" };
+  ctx.callQueenDiningRpc = async name => {
+    actions.push(name);
+    return { request: ticket };
+  };
+  let finishIndex;
+  ctx.fetchDiningRequestIndex = () => new Promise(resolve => { finishIndex = resolve; });
+  const staleRead = ctx.reconcileDiningRequests();
+  await ctx.submitDiningStaffOrder();
+  finishIndex([]);
+  await staleRead;
+  assert.deepEqual(actions, ["submit_dining_staff_order", "closed", 42]);
+  assert.deepEqual([...state.dismissedFullscreenRequestIds], [42]);
+  assert.equal(state.diningRequests[0].id, 42);
+  assert.equal(state.diningRequests[0].status, "new");
+});
 
 test("both seating routes require a new count, while editing starts at the saved count", () => {
   const ctx = queen();
