@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261222-6" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261222-7" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261219-1" />
   <link rel="stylesheet" href="../css/uptown-map.css?v=20261219-1" />
 </head>
@@ -54,6 +54,7 @@
           <strong id="businessDayStatus" title="Starts automatically at 6 AM Toronto time">Business Day · checking</strong>
           <div class="floor-status">
             <strong id="activeTableCount">— active tables</strong>
+            <strong id="silentAlerts" role="status" hidden>Sound off · Visual alerts only</strong>
             <span class="request-sync-status">
               <span id="requestSyncStatus" role="status" data-state="checking">Connecting…</span>
               <time id="requestSyncTime" title="Last order sync · Toronto time"></time>
@@ -225,18 +226,18 @@
         <div class="note-grid">
           <article class="note-card">
             <span>Seating</span>
-            <strong>Assign a QR</strong>
-            <small>Open Tables and select the seats under All tables. Choose one QR for all tables sharing a bill.</small>
+            <strong>Open a table</strong>
+            <small>Select one or more tables. Choose a QR or tap Open without QR, enter the guest count and tap Open table.</small>
           </article>
           <article class="note-card">
-            <span>Cashier</span>
-            <strong>Find a bill</strong>
-            <small>Scan the guest’s payment QR or enter their Guest Code in Live Orders. Check the location before recording a payment.</small>
+            <span>Orders</span>
+            <strong>Confirm an order</strong>
+            <small>Tap Add order at the table and send the items. Review them in Orders and tap Confirm order. Mark items served as you deliver them.</small>
           </article>
           <article class="note-card">
             <span>Checkout</span>
-            <strong>Release the QR</strong>
-            <small>Open a table and tap Details to split, record payment or close. Release the QR only after the balance reaches zero.</small>
+            <strong>Record payment</strong>
+            <small>Tap Pay beside the total. Keep one bill or split it. Choose Cash to calculate change or Card after the terminal approves payment.</small>
           </article>
         </div>
       </section>
@@ -530,9 +531,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
   <script src="../js/reservation-api.js?v=20261218-6"></script>
   <script src="../js/reservation-ui.js?v=20261219-1"></script>
-  <script src="../js/queen-reservations.js?v=20261222-6"></script>
+  <script src="../js/queen-reservations.js?v=20261222-7"></script>
   <script src="../js/dining-bill.js?v=20261222-6"></script>
   <script src="../js/dining-menu-search.js?v=20261221-1"></script>
-  <script src="../js/dining-queen.js?v=20261222-6"></script>
+  <script src="../js/dining-queen.js?v=20261222-7"></script>
 </body>
 </html>

@@ -111,6 +111,7 @@ async function checkDiningAdmin(session) {
   if (!session?.access_token) return false;
   const response = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/rpc/is_dining_admin`, {
     method: "POST",
+    signal: AbortSignal.timeout?.(20000),
     headers: {
       apikey: SUPABASE_CONFIG.anonKey,
       Authorization: `Bearer ${session.access_token}`,
@@ -135,6 +136,7 @@ async function signOutStaffSession() {
 async function signInWithStaffPin(pin) {
   const response = await fetch(STAFF_PIN_LOGIN_URL, {
     method: "POST",
+    signal: AbortSignal.timeout?.(20000),
     headers: {
       apikey: SUPABASE_CONFIG.anonKey,
       "Content-Type": "application/json"
@@ -340,6 +342,7 @@ const state = {
   staffMenuCategory: "All",
   staffManualCart: {},
   staffManualNote: "",
+  staffOrderAttempt: null,
   staffManualOrderSaving: false,
   submittedOrderId: null,
   adjustmentSavingIds: new Set(),
@@ -1382,7 +1385,10 @@ guestDialog.querySelector("form").addEventListener("submit", async event => {
         throw new Error("Unexpected seating response");
       }
       const party = getDiningParty(step.partyId);
-      if (party) party.expected_guest_count = count;
+      if (party) {
+        party.expected_guest_count = count;
+        appliedPartyRead = ++partyReadId;
+      }
     } else {
       openedTable = await savePartySetup(step.tables, step.qrs.map(qr => qr.qr_number), count);
     }
@@ -2213,6 +2219,7 @@ function closeTableOrderHistoryModal() {
   state.staffMenuCategory = "All";
   state.staffManualCart = {};
   state.staffManualNote = "";
+  state.staffOrderAttempt = null;
   clearTimeout(tableMinuteTimer);
   state.tableView = "summary";
   state.tableMove = null;
@@ -2301,6 +2308,7 @@ async function callQueenDiningRpc(functionName, payload) {
   const response = await fetch(`${url}/rest/v1/rpc/${functionName}`, {
     method: "POST",
     headers: await getStaffApiHeaders({ json: true }),
+    signal: AbortSignal.timeout?.(25000),
     body: JSON.stringify(payload)
   });
   const responseText = await response.text();
@@ -2567,23 +2575,32 @@ async function submitDiningStaffOrder() {
       quantity: Math.max(1, Math.min(50, Number.parseInt(quantity, 10) || 1))
     }))
     .filter((item) => /^menu-\d+$/.test(item.menuId));
-  if (!partyId || !tableCode || !items.length || state.staffManualOrderSaving
+  if (!partyId || !tableCode || !items.length || items.length > 60
+      || items.reduce((sum, item) => sum + item.quantity, 0) > 100 || state.staffManualOrderSaving
       || getDiningTableRecord(tableCode)?.current_party_id !== partyId) return;
   state.staffManualOrderSaving = true;
   state.partyActionError = "";
   renderTableOrderHistoryModal();
   let submitted;
   try {
-    const result = await callQueenDiningRpc("submit_dining_staff_order", {
+    const payload = {
       p_branch: branchLabel.toLowerCase(),
       p_party_id: partyId,
       p_table_code: tableCode,
       p_note: state.staffManualNote,
-      p_items: items,
-      p_idempotency_key: createPaymentIdempotencyKey()
+      p_items: items
+    };
+    // A lost response can follow a committed order. Retry this draft with the same key.
+    const signature = JSON.stringify(payload);
+    if (state.staffOrderAttempt?.signature !== signature) {
+      state.staffOrderAttempt = { signature, key: createPaymentIdempotencyKey() };
+    }
+    const result = await callQueenDiningRpc("submit_dining_staff_order", {
+      ...payload, p_idempotency_key: state.staffOrderAttempt.key
     });
     if (!Number(result?.request?.id)) throw new Error("Missing staff order receipt");
     submitted = normalizeDiningRequest(result.request);
+    state.staffOrderAttempt = null;
   } catch (error) {
     window.ehwaReportError?.("staff-order", error);
     console.error("Staff manual order failed", error);
@@ -2702,9 +2719,13 @@ async function loadTableOrderBalance(partyId) {
       p_branch: branchLabel.toLowerCase(),
       p_party_id: numericPartyId
     });
-    if (loadId === balanceLoadId && state.tableOrderHistoryPartyId === numericPartyId) {
-      state.tableOrderBalance = balance;
+    // A superseded read must not authorize payment or closing the table.
+    if (loadId !== balanceLoadId || state.tableOrderHistoryPartyId !== numericPartyId) return null;
+    if (Number(balance?.party_id) !== numericPartyId || !Array.isArray(balance.items)
+        || balance.remaining == null || !Number.isFinite(Number(balance.remaining))) {
+      throw new Error("Invalid table balance");
     }
+    state.tableOrderBalance = balance;
     return balance;
   } catch (error) {
     console.error("Party balance load failed", error);
@@ -2779,15 +2800,13 @@ function selectTableForQrAssignment(tableCode) {
 }
 
 async function refreshPartyOperationData() {
-  const [snapshot, sessions] = await Promise.all([
-    fetchDiningAdminSnapshot(),
-    fetchQrSessions()
+  await Promise.all([
+    refreshDiningPartySnapshot(),
+    fetchQrSessions().then(sessions => {
+      state.qrSessions = sessions;
+      state.qrSessionLoadError = false;
+    }).catch(() => { state.qrSessionLoadError = true; })
   ]);
-  state.partySnapshot = snapshot;
-  state.partyQrPoolAvailable = snapshot.qrPoolAvailable;
-  state.qrSessions = sessions;
-  state.partyLoadError = false;
-  state.qrSessionLoadError = false;
 }
 
 async function savePartySetup(tableCodes, qrNumbers, count) {
@@ -3125,9 +3144,13 @@ async function enableOrderAlarm() {
   try {
     if (!orderAlarmAudioContext) orderAlarmAudioContext = new AudioContextClass();
     if (orderAlarmAudioContext.state !== "running") {
-      await orderAlarmAudioContext.resume();
+      await Promise.race([
+        orderAlarmAudioContext.resume(),
+        new Promise(resolve => window.setTimeout(resolve, 3000))
+      ]);
     }
     state.orderAlarmUnlocked = orderAlarmAudioContext.state === "running";
+    if (state.orderAlarmUnlocked) document.getElementById("silentAlerts").hidden = true;
     syncUnconfirmedRequestAlert();
     return state.orderAlarmUnlocked;
   } catch (error) {
@@ -3559,6 +3582,7 @@ async function fetchDiningTableLayouts({ zones = [] } = {}) {
   if (layoutZones.length) endpoint.searchParams.set("zone", `in.(${layoutZones.join(",")})`);
   endpoint.searchParams.set("order", "zone.asc");
   const response = await fetch(endpoint.toString(), {
+    signal: AbortSignal.timeout?.(20000),
     headers: await getStaffApiHeaders()
   });
   if (!response.ok) {
@@ -3652,8 +3676,20 @@ async function refreshDiningLayoutZones(layoutZones) {
   state.tableLayoutLoadError = false;
 }
 
+// A slow background read must not undo a newer seating, move or guest count.
+let partyReadId = 0;
+let appliedPartyRead = 0;
 async function refreshDiningPartySnapshot() {
-  const snapshot = await fetchDiningAdminSnapshot();
+  const read = ++partyReadId;
+  let snapshot;
+  try {
+    snapshot = await fetchDiningAdminSnapshot();
+  } catch (error) {
+    if (read < appliedPartyRead) return;
+    throw error;
+  }
+  if (read < appliedPartyRead) return;
+  appliedPartyRead = read;
   state.partySnapshot = snapshot;
   state.partyQrPoolAvailable = snapshot.qrPoolAvailable;
   state.partyArchitectureAvailable = true;
@@ -3677,7 +3713,7 @@ async function refreshDiningRequests({ manual = false } = {}) {
       fetchDiningRequests(),
       fetchQrSessions(),
       fetchDiningTableLayouts(),
-      fetchDiningAdminSnapshot()
+      refreshDiningPartySnapshot()
     ]);
 
     if (requestResult.status === "fulfilled") {
@@ -3710,12 +3746,7 @@ async function refreshDiningRequests({ manual = false } = {}) {
       state.tableLayoutLoadError = true;
     }
 
-    if (partyResult.status === "fulfilled") {
-      state.partySnapshot = partyResult.value;
-      state.partyQrPoolAvailable = partyResult.value.qrPoolAvailable;
-      state.partyArchitectureAvailable = true;
-      state.partyLoadError = false;
-    } else {
+    if (partyResult.status === "rejected") {
       state.partyArchitectureAvailable = false;
       state.partyQrPoolAvailable = false;
       state.partyLoadError = true;
@@ -5098,8 +5129,6 @@ const queenReservations = bindQueenReservations({
     syncPendingFeedbackQueue([]);
     state.reservationsLoaded = false;
     renderReservations();
-    reservationTime.removeAttribute("datetime");
-    reservationTime.textContent = "—";
     showReservationStatus("로그인 필요");
     document.getElementById("reservationEditor").close();
     closeTableAssignmentPicker();
@@ -5364,6 +5393,7 @@ document.getElementById("tableManualOrderPanel").addEventListener("click", event
     refreshStaffCart();
   } else if ("clearStaffOrder" in data) {
     state.staffManualCart = {};
+    state.staffOrderAttempt = null;
     refreshStaffMenuSearchResults();
     refreshStaffCart();
   }
@@ -5584,6 +5614,11 @@ document.getElementById("requestQueue").addEventListener("click", handleServiceA
 document.getElementById("shiftStartGate").addEventListener("click", async (event) => {
   const gate = event.currentTarget;
   const message = document.getElementById("shiftStartMessage");
+  if (gate.dataset.visualOnly) {
+    gate.hidden = true;
+    document.getElementById("silentAlerts").hidden = false;
+    return;
+  }
   gate.disabled = true;
   if (message) message.textContent = "Enabling order and reservation alerts…";
 
@@ -5596,11 +5631,10 @@ document.getElementById("shiftStartGate").addEventListener("click", async (event
   }
 
   gate.disabled = false;
-  if (message) {
-    message.textContent = state.orderAlarmUnsupported
-      ? "Sound is not supported on this device"
-      : "Could not enable sound — tap to try again";
-  }
+  gate.dataset.visualOnly = "true";
+  const fallback = "Sound unavailable. Tap to continue with visual alerts only.";
+  gate.setAttribute("aria-label", fallback);
+  if (message) message.textContent = fallback;
 });
 const openRequestQueue = (requestId = null) => {
   document.querySelector('[data-queen-tab="online"]')?.click();
@@ -5726,6 +5760,7 @@ document.getElementById("staffAuthForm").addEventListener("submit", async (event
   event.preventDefault();
   const status = document.getElementById("staffAuthStatus");
   const submitButton = event.currentTarget.querySelector('button[type="submit"]');
+  if (submitButton.disabled) return;
   const pinInput = document.getElementById("staffAuthPin");
   const pin = pinInput.value.replace(/\D/g, "");
   if (!/^\d{4}$/.test(pin)) {

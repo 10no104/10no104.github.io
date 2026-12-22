@@ -88,7 +88,20 @@ function bindQueenReservations({ state, branch, staffToken, renewToken, onDenied
   async function fetchRows() {
     let accessToken = token();
     if (!accessToken) return [];
-    const read = () => dashboard.read(accessToken, null, Boolean(state.trashMode));
+    const read = async () => {
+      const load = () => dashboard.read(accessToken, null, Boolean(state.trashMode));
+      try {
+        return await load();
+      } catch (error) {
+        // Mobile network handoffs can interrupt fetch before any HTTP response.
+        // Only replay the list read, never a reservation change.
+        if (error.status || !["TypeError", "TimeoutError"].includes(error.name)
+            || document.hidden || !navigator.onLine) throw error;
+        await new Promise(resolve => setTimeout(resolve, 700));
+        if (document.hidden || !navigator.onLine || token() !== accessToken) throw error;
+        return load();
+      }
+    };
     try {
       let data;
       try {
@@ -134,7 +147,15 @@ function bindQueenReservations({ state, branch, staffToken, renewToken, onDenied
         ...fields, id: item?.id, version: item?.version
       }, token());
       if (!result.saved) throw new Error("Save failed");
-      sync(await fetchRows());
+      // A confirmed write is complete even if the following dashboard read fails.
+      try {
+        sync(await fetchRows());
+      } catch {
+        if (token()) {
+          dashboard.invalidate();
+          queenMessage("예약 저장 완료", "목록을 다시 불러오고 있습니다. 같은 예약을 다시 저장하지 마세요.");
+        }
+      }
       return true;
     } catch (error) {
       if (error.message === "changed") {

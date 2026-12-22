@@ -25,6 +25,7 @@ function queen() {
     "renderTableSummary", "renderVoidRows", "renderOrderItemCustomizations",
     "billColor", "renderSplitItems", "renderSplitControls",
     "normalizeDiningRequest", "mergeDiningRequestRows", "submitDiningStaffOrder", "reconcileDiningRequests",
+    "refreshDiningPartySnapshot", "loadTableOrderBalance",
     "startTableSeating", "openGuestStep", "renderGuestStep", "formatDiningQrList", "getSelectedPartyTableLabel"
   ]) {
     const start = source.indexOf("function " + name + "(");
@@ -79,6 +80,82 @@ test("staff orders go to the matching ticket for manual confirmation only on suc
   assert.deepEqual([...state.dismissedFullscreenRequestIds], [42]);
   assert.equal(state.diningRequests[0].id, 42);
   assert.equal(state.diningRequests[0].status, "new");
+});
+
+test("lost staff order receipts retry the same draft once and allow a deliberate repeat", async () => {
+  const ctx = queen();
+  const keys = [];
+  let attempts = 0, finish;
+  Object.assign(ctx.state, {
+    tableOrderHistoryPartyId: 1, tableOrderHistoryTableCode: "C1", staffManualCart: { 7: 1 },
+    diningRequests: [], dismissedFullscreenRequestIds: new Set()
+  });
+  Object.assign(ctx, {
+    window: {}, branchLabel: "Uptown", balanceLoadId: 0,
+    renderTableOrderHistoryModal() {}, renderDiningRequests() {}, refreshBusinessDay() {},
+    closeTableOrderHistoryModal() {}, openRequestQueue() {},
+    createPaymentIdempotencyKey: () => ++attempts,
+    callQueenDiningRpc: async (name, args) => {
+      keys.push(args.p_idempotency_key);
+      if (keys.length === 1) return new Promise((_, reject) => { finish = reject; });
+      return { request: { id: 40 + attempts, party_id: 1, table_code: "C1", kind: "order" } };
+    }
+  });
+  const first = ctx.submitDiningStaffOrder();
+  await ctx.submitDiningStaffOrder();
+  assert.deepEqual(keys, [1]);
+  finish(new Error("lost receipt"));
+  await first;
+  await ctx.submitDiningStaffOrder();
+  await ctx.submitDiningStaffOrder();
+  assert.deepEqual(keys, [1, 1, 2]);
+  assert.equal(ctx.state.diningRequests.length, 2);
+  ctx.callQueenDiningRpc = async (name, args) => {
+    keys.push(args.p_idempotency_key);
+    throw new Error("offline");
+  };
+  await ctx.submitDiningStaffOrder();
+  ctx.state.staffManualCart[7] = 2;
+  await ctx.submitDiningStaffOrder();
+  assert.deepEqual(keys.slice(-2), [3, 4]);
+});
+
+test("a slow floor read cannot revert a newer seating update", async () => {
+  const ctx = queen();
+  let finish;
+  Object.assign(ctx, { partyReadId: 0, appliedPartyRead: 0,
+    fetchDiningAdminSnapshot: () => new Promise(resolve => { finish = resolve; })
+  });
+  const earlier = ctx.refreshDiningPartySnapshot();
+  const latest = { tables: [{ table_code: "A2", current_party_id: 5 }], qrPoolAvailable: true };
+  ctx.fetchDiningAdminSnapshot = async () => latest;
+  await ctx.refreshDiningPartySnapshot();
+  finish({ tables: [], qrPoolAvailable: false });
+  await earlier;
+  assert.equal(ctx.state.partySnapshot, latest);
+  assert.equal(ctx.state.partyQrPoolAvailable, true);
+});
+
+test("superseded, incomplete and unrelated balances cannot authorize checkout", async () => {
+  const ctx = queen();
+  let finish;
+  ctx.state.tableOrderHistoryPartyId = 1;
+  Object.assign(ctx, { branchLabel: "Uptown", balanceLoadId: 0, renderTableOrderHistoryModal() {},
+    callQueenDiningRpc: () => new Promise(resolve => { finish = resolve; })
+  });
+  const stale = ctx.loadTableOrderBalance(1);
+  const latest = { party_id: 1, remaining: 12, items: [] };
+  ctx.callQueenDiningRpc = async () => latest;
+  await ctx.loadTableOrderBalance(1);
+  finish({ party_id: 1, remaining: 0, items: [] });
+  assert.equal(await stale, null);
+  assert.equal(ctx.state.tableOrderBalance, latest);
+  for (const result of [{ party_id: 2, remaining: 0, items: [] }, { party_id: 1, items: [] }]) {
+    ctx.callQueenDiningRpc = async () => result;
+    assert.equal(await ctx.loadTableOrderBalance(1), null);
+    assert.equal(ctx.state.tableOrderBalance, null);
+    assert.equal(ctx.state.tableOrderBalanceBusy, false);
+  }
 });
 
 test("both seating routes require a new count, while editing starts at the saved count", () => {
