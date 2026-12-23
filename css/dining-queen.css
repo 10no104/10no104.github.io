@@ -157,7 +157,9 @@ body.has-unconfirmed-requests::after {
 
 .staff-auth-gate {
   position: fixed;
-  inset: 0;
+  inset: var(--queen-top, 0px) 0 auto;
+  height: var(--queen-height, 100dvh);
+  container: sign-in / size;
   z-index: 1000;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -201,11 +203,24 @@ body.has-unconfirmed-requests::after {
 .staff-auth-card button { width: 100%; min-height: 46px; margin-top: 18px; }
 .staff-auth-status { min-height: 1.4em; margin: 12px 0 0 !important; color: #ffd6d6 !important; font-size: 0.84rem; }
 
-@media (max-height: 420px) {
-  .staff-auth-gate { padding: 10px; }
+@container sign-in (max-height: 370px) {
   .staff-auth-card { padding: 14px 20px; }
   .staff-auth-card p { margin-bottom: 8px; }
   .staff-auth-card label, .staff-auth-card button { margin-top: 8px; }
+}
+@container sign-in (min-width: 460px) and (max-height: 250px) {
+  .staff-auth-card {
+    display: grid;
+    width: min(520px, 100%);
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 4px 12px;
+    padding: 10px 16px;
+  }
+  .staff-auth-card h1 { grid-column: 1 / -1; font-size: 1.12rem; margin: 0; }
+  .staff-auth-card p:not(.staff-auth-status), .staff-auth-status:empty { display: none; }
+  .staff-auth-card label, .staff-auth-card button { margin: 0; }
+  .staff-auth-status { grid-column: 1 / -1; margin: 0 !important; }
 }
 
 .shift-start-gate[hidden] {
@@ -3537,9 +3552,13 @@ textarea {
 /* Browse and cart each have one scroll area, above the same action bar. */
 body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
 #tableOrderHistoryModal:has(.is-ordering, .is-void) {
-  top: var(--menu-top, 0px);
-  height: var(--menu-height, 100dvh);
+  top: var(--queen-top, 0px);
+  height: var(--queen-height, 100dvh);
   bottom: auto;
+}
+#tableOrderHistoryModal:has(.is-ordering) {
+  container: order-viewport / size;
+  padding: 0;
 }
 #tableOrderHistoryModal .table-modal.is-ordering,
 #tableOrderHistoryModal .table-modal.is-moving {
@@ -3550,6 +3569,7 @@ body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
   flex-direction: column;
   overflow: hidden;
 }
+#tableOrderHistoryModal .table-modal.is-ordering { width: min(1120px, 100%); }
 #tableOrderHistoryModal .table-modal-top { flex: none; }
 #tableOrderHistoryModal #tableManualOrderPanel:not(:empty),
 #tableMovePanel {
@@ -3605,6 +3625,7 @@ body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
   font-size: 16px;
 }
 .staff-order-categories { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: thin; }
+.staff-order-categories .staff-order-category { min-height: 44px; }
 .staff-order-category, .move-seats button, [data-toggle-cart] {
   flex: 0 0 auto;
   min-height: 42px;
@@ -3643,6 +3664,7 @@ body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
   background: #fff;
   overflow-wrap: anywhere;
 }
+.staff-order-results > :is(h4, .table-option-empty) { grid-column: 1 / -1; }
 .staff-order-result:has([data-staff-menu-decrement]:enabled) { background: #e9f4ef; }
 .staff-order-result-copy { color: #34251d; font-size: .96rem; line-height: 1.35; }
 .staff-order-result-copy b { color: #793347; white-space: nowrap; font-size: .86rem; }
@@ -5220,34 +5242,84 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
   #tableOrderHistoryModal .table-modal:is(.is-details, .is-payment) { overflow-y: auto; }
   :is(.is-details, .is-payment) .table-bill-layout, :is(.is-details, .is-payment) .table-order-history-list { flex: none; overflow: visible; }
 }
-@media (max-height: 450px) {
-  #tableOrderHistoryModal:has(.is-ordering) { padding: 0; }
-  #tableOrderHistoryModal .is-ordering .table-modal-top { padding-block: 4px; }
-  #tableOrderHistoryModal #tableManualOrderPanel:not(:empty) { padding-block: 4px; }
-  #staffMenuBrowse, .staff-order-panel, #staffCartReview { gap: 4px; }
-  .staff-order-cart { padding-top: 2px; }
+/* Measure the space above the keyboard, even when the layout viewport stays tall. */
+@container order-viewport (max-height: 600px) {
+  #tableOrderHistoryModal .table-modal.is-ordering { border-radius: 0; }
+  #tableOrderHistoryModal .is-ordering .table-modal-top { padding: 4px 10px; }
+  #tableOrderHistoryModal .is-ordering .table-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 14px;
+  }
+  #tableOrderHistoryModal .is-ordering h3 { font-size: 1.15rem; }
+  #tableOrderHistoryModal .is-ordering .table-heading p { margin: 0; font-size: .82rem; }
+  #tableOrderHistoryModal #tableManualOrderPanel:not(:empty) {
+    padding: 5px 10px max(5px, env(safe-area-inset-bottom));
+  }
+  #staffMenuBrowse, .staff-order-panel, #staffCartReview { gap: 6px; }
+  .staff-order-cart { padding-top: 4px; }
   .staff-order-results h4 { padding: 0; }
-  .staff-order-category { min-height: 34px; }
+  .staff-order-result { padding: 6px 8px; }
+}
+@container order-viewport (min-width: 701px) and (min-height: 601px) {
+  #tableOrderHistoryModal .table-modal.is-ordering {
+    width: min(1120px, calc(100% - 24px));
+    height: min(880px, calc(100% - 24px));
+  }
+}
+@container order-entry (min-width: 680px) {
+  .staff-order-results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container order-entry (min-width: 680px) and (max-height: 545px) {
+  #staffMenuBrowse {
+    grid-template-columns: minmax(260px, 34%) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  #staffManualMenuResults { grid-column: 1 / -1; }
 }
 
-/* A landscape keyboard can leave less than one menu row below the search box.
-   Use the actual space inside the dialog, including visual viewport changes. */
-@container order-entry (max-height: 205px) and (min-width: 490px) {
+/* On a short screen keep the active input and actions together, with the
+   entire height of the other column available for scrolling the items. */
+@container order-entry (max-height: 300px) and (min-width: 490px) {
   .staff-order-panel {
-    grid-template-columns: minmax(215px, 42%) minmax(0, 1fr);
-    grid-template-rows: auto minmax(36px, 1fr) auto;
-    gap: 4px 10px;
-    min-height: 144px;
+    grid-template-columns: clamp(215px, 38%, 326px) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 5px 12px;
   }
   #staffMenuBrowse:not([hidden]), #staffCartReview:not([hidden]) { display: contents; }
-  .staff-order-results { grid-column: 2; grid-row: 1 / 4; }
+  #staffManualMenuResults, #staffCartRows {
+    grid-column: 2;
+    grid-row: 1 / 4;
+    grid-template-columns: minmax(0, 1fr);
+  }
   .staff-order-categories { align-self: start; }
-  .staff-order-cart { grid-column: 1; grid-row: 3; gap: 4px; padding-top: 0; }
-  .staff-order-cart button { min-height: 44px; padding-inline: 3px; font-size: .82rem; }
+  .staff-order-category { padding-inline: 10px; }
+  .staff-order-cart { grid-column: 1; grid-row: 3; gap: 5px; padding-top: 0; border: 0; }
+  .staff-order-cart button { min-height: 44px; padding-inline: 3px; font-size: .85rem; }
   .staff-order-search, .staff-order-note { align-self: start; }
 }
-@container order-entry (max-height: 205px) and (max-width: 489px) {
-  .staff-order-panel { min-height: 242px; }
+@container order-entry (min-width: 490px) and (min-height: 194px) and (max-height: 300px) {
+  .staff-order-categories {
+    align-self: stretch;
+    align-content: start;
+    flex-wrap: wrap;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+}
+@container order-entry (max-height: 143px) or ((max-height: 245px) and (max-width: 489px)) {
+  .staff-order-categories, .staff-order-cart-head { display: none; }
+}
+@container order-entry (max-height: 245px) and (max-width: 489px) {
+  #staffMenuBrowse { grid-template-rows: auto minmax(0, 1fr); }
+  #staffCartReview { grid-template-rows: minmax(0, 1fr) auto; }
+  .staff-order-panel { min-height: 185px; }
+}
+@container order-viewport (max-height: 170px) {
+  #tableOrderHistoryModal .is-ordering .table-modal-top { padding-block: 0; }
+  #tableOrderHistoryModal #tableManualOrderPanel:not(:empty) { padding-block: 1px; }
+  .staff-order-panel { row-gap: 2px; }
 }
 
 .is-summary .table-option-empty { margin: 0; padding: 22px 15px; text-align: center; }
@@ -5344,7 +5416,9 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
 
 .order-dialog {
   width: min(calc(100% - 20px), 440px);
-  max-height: calc(100dvh - 20px);
+  top: var(--queen-top, 0px);
+  bottom: calc(100% - var(--queen-height, 100dvh) - var(--queen-top, 0px));
+  max-height: calc(var(--queen-height, 100dvh) - 20px);
   padding: 0;
   border: 0;
   border-radius: 20px;
@@ -5414,6 +5488,17 @@ body:has(.order-dialog[open]) { overflow: hidden; }
 #qrAssignmentModal .qr-assignment-options { margin: 0; min-height: 52px; }
 #qrAssignmentModal .qr-assignment-options:empty { display: none; }
 #qrAssignmentModal .table-modal-actions button { min-height: 46px; }
+@media (min-width: 520px) {
+  #qrAssignmentModal .table-modal { width: min(760px, 100%); padding: 14px; }
+  #qrAssignmentModal .qr-assignment-options {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    max-height: none;
+  }
+  #qrAssignmentModal .qr-assignment-option { padding: 0; }
+}
+@media (min-width: 720px) and (max-height: 390px) {
+  #qrAssignmentModal .qr-assignment-options { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+}
 .live-call { border-left: 5px solid #a44608; }
 .live-call > strong { max-width: 40%; overflow-wrap: anywhere; }
 @media (max-width: 670px) {
@@ -5440,7 +5525,13 @@ body:has(.order-dialog[open]) { overflow: hidden; }
   .empty-table button { min-height: 44px; }
 }
 
-#guestCountDialog { width: min(calc(100% - 24px), 410px); }
+#guestCountDialog { width: min(calc(100% - 24px), 460px); }
+#guestCountDialog .dialog-actions:has(#seatAndOrder:not([hidden])) {
+  grid-template-columns: .7fr 1fr 1.2fr;
+  gap: 6px;
+}
+#guestCountDialog .dialog-actions button { padding: 4px; font-size: .88rem; }
+#seatAndOrder { color: white; background: #16675e; border-color: #16675e; }
 #guestCountDialog header { display: grid; gap: 3px; }
 #guestCountLocation { font-size: .86rem; color: #6e5546; font-weight: 750; overflow-wrap: anywhere; }
 #guestCountTitle { outline: none; }
@@ -5481,6 +5572,31 @@ body:has(.order-dialog[open]) { overflow: hidden; }
   #guestCountDialog header { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 14px; }
   #guestCountTitle { font-size: 1.05rem; }
   #guestCountDialog button { min-height: 44px; }
+}
+/* Fit presets, a custom count and both ways to open a table above a number pad. */
+@media (min-width: 520px) {
+  #guestCountDialog {
+    width: min(calc(100% - 16px), 700px);
+    max-height: calc(var(--queen-height, 100dvh) - 8px);
+  }
+  #guestCountDialog form {
+    grid-template-columns: minmax(194px, 2fr) minmax(0, 3fr);
+    gap: 7px 14px;
+    padding: 8px 12px;
+  }
+  #guestCountDialog header, #guestCountError { grid-column: 1 / -1; }
+  #guestCountDialog header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+  }
+  #guestCountTitle { font-size: 1.1rem; }
+  .guest-presets { grid-column: 1; grid-row: 2 / 4; gap: 6px; }
+  .guest-stepper, #guestCountDialog .dialog-actions { grid-column: 2; }
+  #guestCountDialog .dialog-actions { grid-row: 3; }
+  #guestCountInput { min-width: 0; }
+  #guestCountDialog button { min-height: 46px; }
 }
 #tableOrderHistoryModal .is-details { width: min(720px, 100%); }
 #tableOrderHistoryModal .is-details .table-bill-layout { grid-template-columns: minmax(0, 1fr); }
@@ -5548,7 +5664,7 @@ body:has(.order-dialog[open]) { overflow: hidden; }
 #cashFeedback strong { font-size: 1.55rem; }
 #paymentDialog button:disabled { opacity: .48; cursor: default; }
 @media (max-height: 500px) and (min-width: 520px) {
-  #paymentDialog { width: min(680px, calc(100% - 12px)); max-height: calc(100dvh - 8px); }
+  #paymentDialog { width: min(680px, calc(100% - 12px)); max-height: calc(var(--queen-height, 100dvh) - 8px); }
   #paymentDialog form { grid-template-columns: 1fr 1.25fr; gap: 6px 12px; padding: 10px; }
   #paymentDialog .payment-head { grid-column: 1; padding: 0; border: none; }
   #paymentAmount { font-size: 1.35rem; }
@@ -5560,7 +5676,7 @@ body:has(.order-dialog[open]) { overflow: hidden; }
 }
 
 /* Keep the table view between the real header and navigation heights. */
-@media (min-height: 620px), (min-width: 701px) and (min-height: 416px) {
+@media (min-height: 620px), (min-width: 701px) and (min-height: 360px) {
   body:has([data-view="tables"].is-active) { min-height: 100dvh; }
   body .shell:has([data-view="tables"].is-active) {
     display: flex;
@@ -5640,9 +5756,37 @@ body:has(.order-dialog[open]) { overflow: hidden; }
   .table-workspace .party-selection-actions .no-qr { min-height: 46px; }
 }
 
+/* On portrait tablets the legend and seating actions share one slot, so the
+   next table stays under the same fingertip after a selection. */
+@media (min-width: 500px) and (min-height: 620px) and (orientation: portrait) {
+  .table-workspace .seat-key, .table-workspace .party-selection-bar {
+    min-height: 58px;
+    align-items: center;
+    margin: 0 0 6px;
+  }
+  .table-workspace .party-selection-bar:not([hidden]) + .seat-key { display: none; }
+  .table-workspace .party-selection-bar { flex-direction: row; gap: 6px; }
+  .party-selection-copy { display: block; }
+  .party-selection-copy span { font-size: .86rem; color: #174e6c; }
+  .party-selection-actions { display: flex; }
+  .table-workspace .party-selection-actions button { padding-inline: 10px; font-size: .86rem; }
+  .table-workspace .party-selection-actions .no-qr { padding-inline: 12px; }
+  #tableMapTabs .table-map-tab { min-height: 44px; font-size: .82rem; }
+  #tableMapGrid.is-list { grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); }
+  .shell:has([data-view="tables"].is-active) .bottom-nav { padding: 5px; border-radius: 18px; }
+  .shell:has([data-view="tables"].is-active) .nav-tab {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 46px;
+    border-radius: 13px;
+  }
+  .shell:has([data-view="tables"].is-active) .nav-count { right: 6px; top: calc(50% - 10px); }
+}
+
 /* In landscape, the selection tools occupy their own column so tapping a
    table never moves the floor plan or pushes the last row below the tabs. */
-@media (min-width: 701px) and (min-height: 416px) and (orientation: landscape) {
+@media (min-width: 701px) and (min-height: 360px) and (orientation: landscape) {
   .app-view[data-view="tables"].is-active { container: floor / size; }
   .shell:has([data-view="tables"].is-active) .brand-copy p { display: none; }
   .shell:has([data-view="tables"].is-active) .brand-copy h1 { font-size: 1.35rem; }
@@ -5700,9 +5844,15 @@ body:has(.order-dialog[open]) { overflow: hidden; }
   }
   .table-workspace .party-selection-actions button { padding-inline: 5px; font-size: .81rem; }
   .table-workspace .party-selection-actions .no-qr { grid-column: 1 / -1; font-size: .95rem; min-height: 52px; }
+  .table-workspace:has(#tableMapGrid.is-list) :is(.seat-key, .party-selection-bar) {
+    margin: 0 0 6px;
+    min-height: 64px;
+    align-items: center;
+  }
+  .table-workspace:has(#tableMapGrid.is-list) .party-selection-bar:not([hidden]) + .seat-key { display: none; }
 }
 
-@media (min-width: 701px) and (max-width: 760px) and (min-height: 416px) and (orientation: landscape) {
+@media (min-width: 701px) and (max-width: 760px) and (min-height: 360px) and (orientation: landscape) {
   .shell:has([data-view="tables"].is-active) .topbar { flex-wrap: nowrap; gap: 5px; }
   .shell:has([data-view="tables"].is-active) .logo-link { display: none; }
   .shell:has([data-view="tables"].is-active) .topbar-actions { flex: 1; flex-wrap: nowrap; }
@@ -5735,6 +5885,22 @@ body:has(.order-dialog[open]) { overflow: hidden; }
   .party-selection-copy span { margin: 0; }
   .table-workspace .party-selection-actions .no-qr { min-height: 44px; }
 }
+@container floor (max-height: 259px) {
+  .table-workspace:has(#tableMapGrid:not(.is-list)) {
+    min-height: 200px;
+    grid-template-columns: 222px minmax(0, 1fr);
+  }
+  .party-selection-bar:not([hidden]) + .seat-key { display: none; }
+  .table-workspace:has(#tableMapGrid:not(.is-list)) .party-selection-actions {
+    grid-template-columns: auto 1fr 1.4fr;
+    gap: 4px;
+  }
+  .table-workspace .party-selection-actions .no-qr {
+    grid-column: auto;
+    font-size: .82rem;
+    line-height: 1.15;
+  }
+}
 
 @media (max-width: 670px) and (min-height: 620px) {
   .shell:has([data-view="tables"].is-active) .order-alert-copy {
@@ -5751,7 +5917,7 @@ body:has(.order-dialog[open]) { overflow: hidden; }
   }
 }
 
-@media (min-width: 701px) and (min-height: 416px) and (max-height: 479px) {
+@media (min-width: 701px) and (min-height: 360px) and (max-height: 479px) {
   body .shell:has([data-view="tables"].is-active) {
     padding-block: 2px max(2px, env(safe-area-inset-bottom));
     gap: 3px;

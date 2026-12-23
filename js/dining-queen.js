@@ -1285,12 +1285,13 @@ const guestDialog = document.getElementById("guestCountDialog");
 const guestInput = document.getElementById("guestCountInput");
 const guestError = document.getElementById("guestCountError");
 const guestSubmit = guestDialog.querySelector('[type="submit"]');
+const seatAndOrder = document.getElementById("seatAndOrder");
 let guestStep = null;
 guestDialog.querySelector(".guest-presets").innerHTML = Array.from({ length: 8 }, (_, i) =>
   `<button type="button" data-guests="${i + 1}" aria-pressed="false">${i + 1}</button>`
 ).join("");
 
-function renderGuestStep() {
+function renderGuestStep(startOrder = false) {
   const busy = state.partySetupSaving || state.sizeSaving;
   const count = guestInput.valueAsNumber;
   guestInput.disabled = busy;
@@ -1303,8 +1304,11 @@ function renderGuestStep() {
     if (button.dataset.guestStep === "1") button.disabled ||= count >= 100;
   }
   guestSubmit.disabled = busy || !guestInput.validity.valid || count === guestStep.original;
+  seatAndOrder.hidden = Boolean(guestStep.partyId);
+  seatAndOrder.disabled = seatAndOrder.hidden || guestSubmit.disabled;
   guestSubmit.textContent = guestStep.partyId ? (busy ? "Saving…" : "Save")
-    : (busy ? "Opening…" : "Open table");
+    : (busy && !startOrder ? "Opening…" : "Open table");
+  seatAndOrder.textContent = busy && startOrder ? "Opening…" : "Open & order";
 }
 
 function updateGuestCountInput() {
@@ -1366,16 +1370,17 @@ guestDialog.addEventListener("click", event => {
   updateGuestCountInput();
 });
 
-guestDialog.querySelector("form").addEventListener("submit", async event => {
+async function submitGuestStep(event) {
   event.preventDefault();
   if (!guestDialog.open || !guestStep || guestSubmit.disabled || !guestInput.validity.valid) return;
   const step = guestStep;
+  const startOrder = !step.partyId && event.submitter === seatAndOrder;
   const count = guestInput.valueAsNumber;
   if (step.partyId) state.sizeSaving = true;
   else state.partySetupSaving = true;
   guestError.hidden = true;
   state.partyActionError = "";
-  renderGuestStep();
+  renderGuestStep(startOrder);
   let openedTable = null;
   try {
     if (step.partyId) {
@@ -1419,10 +1424,14 @@ guestDialog.querySelector("form").addEventListener("submit", async event => {
     if (openedTable) {
       state.selectedMapTableCode = null;
       closeQrAssignmentModal();
+      if (startOrder) {
+        openTableOrderHistoryModal(openedTable);
+        openStaffOrder();
+      }
     } else renderDiningRequests();
   }
-});
-
+}
+guestDialog.querySelector("form").addEventListener("submit", submitGuestStep);
 
 function renderPartySelectionBar() {
   const bar = document.getElementById("partySelectionBar");
@@ -2475,7 +2484,8 @@ function renderStaffManualOrderPanel() {
         <div class="staff-order-cart-head"><h4>Review order</h4><button type="button" data-clear-staff-order>Clear cart</button></div>
         <div class="staff-order-results" id="staffCartRows"></div>
         <input class="staff-order-note" id="staffManualNote" type="text" maxlength="1000"
-          value="${escapeHtml(state.staffManualNote)}" placeholder="Optional order note" aria-label="Manual order note">
+          value="${escapeHtml(state.staffManualNote)}" placeholder="Optional order note" aria-label="Manual order note"
+          enterkeyhint="done" autocomplete="off">
       </div>
       <div class="staff-order-cart" id="staffCartBar"></div>
     </section>`;
@@ -2795,7 +2805,7 @@ function selectTableForQrAssignment(tableCode) {
     selectedTableCodes.add(normalizedTableCode);
   }
   state.selectedPartyTableCodes = selectedTableCodes;
-  state.selectedMapTableCode = normalizedTableCode;
+  state.selectedMapTableCode = selectedTableCodes.has(normalizedTableCode) ? normalizedTableCode : null;
   state.partyActionError = "";
   renderTableMap();
 }
@@ -5364,16 +5374,23 @@ document.getElementById("tableMovePanel").addEventListener("click", event => {
   renderTableMove();
 });
 
-function updateMenuViewport() {
+// Android can resize the whole layout or just pan and shrink the visible area.
+// Let dvh handle normal resizes and avoid pinning dialogs to a pinch-zoomed view.
+function updateQueenViewport() {
   const viewport = window.visualViewport;
-  const modal = document.getElementById("tableOrderHistoryModal");
-  if (!viewport || viewport.scale !== 1) return;
-  modal.style.setProperty("--menu-height", `${viewport.height}px`);
-  modal.style.setProperty("--menu-top", `${viewport.offsetTop}px`);
+  const root = document.documentElement;
+  if (viewport?.scale === 1 && (viewport.offsetTop || viewport.height < root.clientHeight - 1)) {
+    root.style.setProperty("--queen-height", `${viewport.height}px`);
+    root.style.setProperty("--queen-top", `${viewport.offsetTop}px`);
+  } else {
+    root.style.removeProperty("--queen-height");
+    root.style.removeProperty("--queen-top");
+  }
 }
-window.visualViewport?.addEventListener("resize", updateMenuViewport);
-window.visualViewport?.addEventListener("scroll", updateMenuViewport);
-updateMenuViewport();
+window.visualViewport?.addEventListener("resize", updateQueenViewport);
+window.visualViewport?.addEventListener("scroll", updateQueenViewport);
+window.addEventListener("resize", updateQueenViewport);
+updateQueenViewport();
 
 document.getElementById("tableManualOrderPanel").addEventListener("input", event => {
   if (event.target.id === "staffManualMenuSearch") {

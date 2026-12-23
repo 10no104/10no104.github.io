@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261222-8" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261223-1" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261219-1" />
   <link rel="stylesheet" href="../css/uptown-map.css?v=20261219-1" />
 </head>
@@ -227,7 +227,7 @@
           <article class="note-card">
             <span>Seating</span>
             <strong>Open a table</strong>
-            <small>Select one or more tables. Choose a QR or tap Open without QR, enter the guest count and tap Open table.</small>
+            <small>Select tables, choose a QR or tap Open without QR, then enter the guest count. Tap Open table to finish or Open &amp; order to go straight to the menu.</small>
           </article>
           <article class="note-card">
             <span>Orders</span>
@@ -397,13 +397,14 @@
       <div class="guest-stepper">
         <button type="button" data-guest-step="-1" aria-label="Fewer guests">−</button>
         <input id="guestCountInput" type="number" inputmode="numeric" min="1" max="100" step="1"
-          aria-label="Number of guests" placeholder="Enter count" required>
+          aria-label="Number of guests" placeholder="Enter count" autocomplete="off" required>
         <button type="button" data-guest-step="1" aria-label="More guests">+</button>
       </div>
       <p id="guestCountError" role="alert" hidden></p>
       <div class="dialog-actions">
         <button type="button" data-dismiss>Back</button>
         <button type="submit" class="is-primary" disabled>Open table</button>
+        <button type="submit" id="seatAndOrder" disabled>Open &amp; order</button>
       </div>
     </form>
   </dialog>
@@ -534,6 +535,6 @@
   <script src="../js/queen-reservations.js?v=20261222-7"></script>
   <script src="../js/dining-bill.js?v=20261222-6"></script>
   <script src="../js/dining-menu-search.js?v=20261221-1"></script>
-  <script src="../js/dining-queen.js?v=20261222-8"></script>
+  <script src="../js/dining-queen.js?v=20261223-1"></script>
 </body>
 </html>

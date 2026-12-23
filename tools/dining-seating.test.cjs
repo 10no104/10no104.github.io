@@ -28,7 +28,8 @@ function queen() {
     "refreshDiningPartySnapshot", "loadTableOrderBalance",
     "recordSelectedPartyPayment", "recordDiningPayment", "endSelectedTableSession", "closeDiningParty",
     "handleDiningRealtimeChange",
-    "startTableSeating", "openGuestStep", "renderGuestStep", "formatDiningQrList", "getSelectedPartyTableLabel"
+    "startTableSeating", "openGuestStep", "renderGuestStep", "submitGuestStep",
+    "formatDiningQrList", "getSelectedPartyTableLabel"
   ]) {
     const start = source.indexOf("function " + name + "(");
     assert.notEqual(start, -1, name);
@@ -256,7 +257,7 @@ test("both seating routes require a new count, while editing starts at the saved
   Object.assign(ctx, {
     DINING_QR_COUNT: 40, getActiveDiningPartyQr: () => null,
     guestDialog: { querySelectorAll: () => [], showModal() {} },
-    guestInput: input, guestError: {}, guestSubmit: {},
+    guestInput: input, guestError: {}, guestSubmit: {}, seatAndOrder: {},
     document: { getElementById: id => id === "guestCountLocation" ? location : {} }
   });
   ctx.state.selectedPartyTableCodes.add("C1");
@@ -265,9 +266,12 @@ test("both seating routes require a new count, while editing starts at the saved
     assert.equal(location.textContent, qr ? "Table C1 · QR 07" : "Table C1 · No QR");
     assert.equal(input.value, "");
     assert.equal(ctx.guestSubmit.disabled, true);
+    assert.equal(ctx.seatAndOrder.hidden, false);
+    assert.equal(ctx.seatAndOrder.disabled, true);
     input.value = "4";
     ctx.renderGuestStep();
     assert.equal(ctx.guestSubmit.disabled, false);
+    assert.equal(ctx.seatAndOrder.disabled, false);
   }
   ctx.openGuestStep({ partyId: 1, tables: ["C1"], qrs: [], original: 6 });
   assert.equal(input.valueAsNumber, 6);
@@ -275,6 +279,41 @@ test("both seating routes require a new count, while editing starts at the saved
   input.value = "5";
   ctx.renderGuestStep();
   assert.equal(ctx.guestSubmit.disabled, false);
+  assert.equal(ctx.seatAndOrder.hidden, true);
+  assert.equal(ctx.seatAndOrder.disabled, true);
+});
+
+test("Open & order enters the saved table only after seating succeeds", async () => {
+  const ctx = queen();
+  const actions = [];
+  Object.assign(ctx, {
+    guestStep: { tables: ["A2", "A3"], qrs: [{ qr_number: 7 }] },
+    guestDialog: { open: true, querySelectorAll: () => [], close() { this.open = false; } },
+    guestInput: { valueAsNumber: 5, validity: { valid: true } },
+    guestError: {}, guestSubmit: {}, seatAndOrder: {},
+    renderDiningRequests() {},
+    closeQrAssignmentModal() { actions.push("map"); },
+    openTableOrderHistoryModal(code) { actions.push(code); },
+    openStaffOrder() { actions.push("menu"); },
+    savePartySetup: async () => { throw new Error("unavailable"); }
+  });
+  const event = { preventDefault() {}, submitter: ctx.seatAndOrder };
+  await ctx.submitGuestStep(event);
+  assert.deepEqual(actions, []);
+  assert.equal(ctx.guestDialog.open, true);
+  ctx.savePartySetup = async (codes, qrs, count) => {
+    assert.deepEqual([...codes], ["A2", "A3"]);
+    assert.deepEqual([...qrs], [7]);
+    assert.equal(count, 5);
+    assert.equal(ctx.seatAndOrder.disabled, true);
+    return "A3";
+  };
+  await ctx.submitGuestStep(event);
+  assert.deepEqual(actions, ["map", "A3", "menu"]);
+  ctx.guestDialog.open = true;
+  ctx.renderGuestStep();
+  await ctx.submitGuestStep({ ...event, submitter: ctx.guestSubmit });
+  assert.deepEqual(actions, ["map", "A3", "menu", "map"]);
 });
 
 test("the extra Add order button only appears on an empty table summary", () => {
