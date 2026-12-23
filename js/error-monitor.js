@@ -4,7 +4,7 @@
   if (!["www.ehwa.ca", "ehwa.ca"].includes(location.hostname) || window.ehwaReportError) return;
 
   const route = location.pathname.replace(/(?:\/index\.html|\.html|\/)$/, "") || "/home";
-  const match = route.match(/^\/(?:(uptown|downtown)\/)?(home|loading|menu|order|reservation|modify|cashier|qr|qr-poster|queen|king|noble|table)$/);
+  const match = route.match(/^\/(?:(uptown|downtown)\/)?(home|loading|menu|order|reservation|modify|cashier|qr|qr-poster|queen|duke|king|noble|table)$/);
   if (!match) return;
   const [, branch = "shared", page] = match;
   const operations = new Set([
@@ -16,6 +16,7 @@
   ]);
   const scripts = new Set([
     "dining-branch", "dining-cashier", "dining-legacy-links", "dining-order", "dining-queen",
+    "dining-staff", "dining-duke", "duke-orders",
     "dining-qr", "dining-qr-cards", "dining-qr-posters", "dining-qr-print", "dining-table",
     "king-admin", "king-flavors", "king-menu", "menu-flavors", "menu-navigation", "menu-loader", "qr-poster-front",
     "qrcode.min", "queen-reservations", "reservation-api", "reservation-dates", "reservation-ui", "uptown-specials"

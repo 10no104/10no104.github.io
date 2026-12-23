@@ -1,0 +1,120 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const Duke = require("../js/duke-orders.js");
+
+const dish = { menuId: 4, nameEn: "Pancake", nameKo: "전", quantity: 3 };
+const order = {
+  id: 120, branch: "downtown", table_code: "A1", party_id: 8, kind: "order", status: "new",
+  created_at: "2026-12-22T23:25:00Z", items: [dish]
+};
+const snapshot = {
+  parties: [{ id: 8, status: "ACTIVE" }, { id: 9, status: "CLOSED" }],
+  party_tables: [
+    { party_id: 8, table_code: "A1", left_at: "earlier" },
+    { party_id: 8, table_code: "B2" }, { party_id: 8, table_code: "B3" }
+  ]
+};
+const tickets = (rows, sessions = []) => Duke.tickets(rows, snapshot, sessions, new Map([[5, "Drink"]]), "downtown");
+
+test("only open orders for active diners at this branch reach Duke, including table moves", () => {
+  const removed = [
+    { kind: "service" }, { party_id: 9 }, { party_id: 10, qr_session_id: 1 }, { branch: "uptown" },
+    { status: "completed" }, { status: "served" }, { status: "canceled" }
+  ].map(change => ({ ...order, ...change }));
+  const rows = tickets([...removed, order, {
+    ...order, id: 119, status: "preparing", created_at: "2026-12-22T23:20:00Z"
+  }], [{ id: 1, status: "active" }]);
+  assert.deepEqual(rows.map(t => [t.id, t.status, t.table]), [
+    [119, "confirmed", "B2 + B3"], [120, "new", "B2 + B3"]
+  ]);
+});
+
+test("legacy QR orders cannot follow a reused table or a closed session", () => {
+  const legacy = { ...order, party_id: null };
+  const sessions = [{ id: 21, status: "active", table_code: "A1", started_at: "2026-12-22T23:21:00Z" }];
+  const rows = tickets([legacy, { ...legacy, id: 1, qr_session_id: 21 },
+    { ...legacy, id: 2, created_at: "2026-12-22T23:20:59Z" },
+    { ...legacy, id: 3, qr_session_id: 20 }], sessions);
+  assert.deepEqual(rows.map(t => t.id), [1, 120]);
+});
+
+test("adjusted and partially served lines use only the outstanding quantity", () => {
+  const items = [
+    { ...dish, originalQuantity: 6, servedQuantity: 2 },
+    { ...dish, servedQuantity: 3 }, { ...dish, quantity: 0 },
+    { ...dish, status: "completed" }, { ...dish, status: "canceled" }
+  ];
+  const rows = tickets([{ ...order, status: "acknowledged", items },
+    { ...order, status: "ready", items: items.slice(1) }]);
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows[0].items.map(i => i.quantity), [1]);
+  assert.equal(rows[0].status, "confirmed");
+});
+
+test("food station includes unclassified items and uses the branch menu for manual drinks", () => {
+  const rows = tickets([{ ...order, items: [dish, { menuId: "menu-5", quantity: 1 },
+    { menuId: 6, quantity: 2, category: "Beverages" }] }]);
+  assert.deepEqual(Duke.station(rows, "food")[0].items.map(i => i.menuId), [4]);
+  assert.deepEqual(Duke.station(rows, "drinks")[0].items.map(i => i.menuId), [5, 6]);
+  assert.equal(Duke.station(rows, "all")[0].items.length, 3);
+  assert.deepEqual(Duke.station(tickets([order]), "drinks"), []);
+});
+
+test("dish totals keep options, notes and per-ticket counts distinct", () => {
+  const extra = { ...dish, customizations: [{ groupLabel: "Add", label: "Cheese" }] };
+  const rows = tickets([
+    { ...order, items: [dish, dish, extra, { ...dish, note: "No salt" }] },
+    { ...order, id: 121, items: [{ ...dish, servedQuantity: 1 }, extra] },
+    { ...order, id: 122, note: "No onions" }
+  ]);
+  const groups = Duke.byDish(rows);
+  assert.deepEqual(groups.map(g => g.quantity), [8, 6, 3, 3]);
+  assert.deepEqual([...groups[0].orders.values()], [6, 2]);
+  assert.deepEqual(groups[1].options, ["Add: Cheese"]);
+  assert.equal(groups[2].note, "No salt");
+  assert.equal(groups[3].orderNote, "No onions");
+});
+
+test("Duke recovers missed events and fetches only changed rows during reconciliation", async () => {
+  const calls = [];
+  let remote = [{ id: 1, updated_at: "a" }, { id: 2, updated_at: "b" }, { id: 3, updated_at: "c" }];
+  async function rpc(name, args) {
+    assert.equal(name, "get_dining_admin_requests");
+    calls.push([args.p_index_only, args.p_request_ids]);
+    return remote.filter(row => !args.p_request_ids || args.p_request_ids.includes(row.id));
+  }
+  const previous = await Duke.readOrders(rpc, null, null);
+  remote = [remote[0], { id: 2, updated_at: "d" }, { id: 4, updated_at: "e" }];
+  const next = await Duke.readOrders(rpc, previous, null);
+  assert.deepEqual(calls, [[false, null], [true, null], [false, [2, 4]]]);
+  assert.deepEqual(next.sort((a, b) => a.id - b.id), remote);
+  remote = remote.slice(1);
+  assert.deepEqual(await Duke.readOrders(rpc, next, [1]), remote);
+});
+
+test("Queen and Duke share staff login but activation still requires the correct branch", async () => {
+  const calls = [];
+  const client = {
+    auth: {
+      async verifyOtp() { return { data: { session: { access_token: "test" } } }; },
+      async signOut({ scope }) { calls.push(scope); }
+    },
+    async rpc(name) { calls.push(name); return { data: { ok: true } }; }
+  };
+  const context = vm.createContext({
+    AbortSignal, QR_STORE: "uptown", DINING_STAFF_KEY: "staff:uptown",
+    window: { supabase: { createClient(url, key, options) { calls.push(options.auth.storageKey); return client; } } },
+    async fetch(url, request) {
+      if (url.endsWith("/is_dining_admin")) {
+        calls.push(JSON.parse(request.body).p_branch);
+        return { ok: true, json: async () => false };
+      }
+      return { ok: true, json: async () => ({ token_hash: "test", challenge: "test" }) };
+    }
+  });
+  vm.runInContext(fs.readFileSync(require.resolve("../js/dining-staff.js"), "utf8"), context);
+  await assert.rejects(context.loginDiningStaff(context.createDiningStaffClient(), "1234", "Duke"), /cannot open Duke/);
+  assert.deepEqual(calls, ["staff:uptown", "activate_dining_staff_session", "uptown", "end_dining_staff_session", "local"]);
+});
