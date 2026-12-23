@@ -9,7 +9,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261223-9" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261223-10" />
+  <link rel="stylesheet" href="../css/queen-receipts.css?v=20261223-1" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261219-1" />
   <link rel="stylesheet" href="../css/uptown-map.css?v=20261219-1" />
 </head>
@@ -232,12 +233,22 @@
           <article class="note-card">
             <span>Orders</span>
             <strong>Confirm an order</strong>
-            <small>Tap Add order at the table and send the items. Review them in Orders and tap Confirm order. Mark items served as you deliver them.</small>
+            <small>Tap Add order. Search across all categories. Tap a cart item to change its quantity or add a kitchen note. Send the order and tap Confirm order in Orders.</small>
+          </article>
+          <article class="note-card">
+            <span>Service</span>
+            <strong>Undo a Serve tap</strong>
+            <small>While the table is open, find the item in In progress or Completed. Tap Undo Serve and confirm to return one unit to In progress. The bill stays the same.</small>
           </article>
           <article class="note-card">
             <span>Checkout</span>
             <strong>Record payment</strong>
             <small>Tap Pay beside the total. Keep one bill or split it. Choose Cash to calculate change or Card after the terminal approves payment.</small>
+          </article>
+          <article class="note-card">
+            <span>Past orders</span>
+            <strong>Correct a payment</strong>
+            <small>Expand the closed visit and tap Recall bill &amp; view payments. Choose Correct payment for the affected amount. Process any refund or charge separately on the terminal.</small>
           </article>
         </div>
       </section>
@@ -474,10 +485,7 @@
       <div class="table-bill-layout" id="tableBillLayout">
         <div class="table-order-history-list" id="tableOrderHistoryList"></div>
         <div class="table-current-order-total" id="tableSummaryFooter" hidden>
-          <div>
-            <span>Total · incl. tax</span>
-            <strong id="tableSummaryTotal"></strong>
-          </div>
+          <div id="tableSummaryAmounts" role="status"></div>
           <button type="button" id="openPayBill">Pay</button>
         </div>
         <aside id="tableOrderPaymentSummary" aria-label="Bill"></aside>
@@ -536,6 +544,7 @@
   <script src="../js/dining-bill.js?v=20261222-6"></script>
   <script src="../js/dining-menu-search.js?v=20261221-1"></script>
   <script src="../js/dining-staff.js?v=20261223-1"></script>
-  <script src="../js/dining-queen.js?v=20261223-9"></script>
+  <script src="../js/dining-queen.js?v=20261223-10"></script>
+  <script src="../js/queen-receipts.js?v=20261223-1"></script>
 </body>
 </html>

@@ -2921,6 +2921,20 @@ a { color: inherit; text-decoration: none; }
   gap: 4px;
   margin-top: 2px;
 }
+.shell .order-item-note, #tableOrderHistoryModal .order-item-note {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: #fff0d5;
+  color: #733d05;
+  font-size: .85rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 
 .order-customization-line {
   display: grid;
@@ -3706,6 +3720,31 @@ body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
 }
 .staff-order-results > :is(h4, .table-option-empty) { grid-column: 1 / -1; }
 .staff-order-result:has([data-staff-menu-decrement]:enabled) { background: #e9f4ef; }
+.staff-order-result [data-staff-item-note] {
+  grid-column: 1 / -1;
+  padding: 6px 9px;
+  border-color: #9fbfb3;
+  scroll-margin-block: 6px;
+}
+#staffManualMenuResults .staff-order-result:not(.is-cart-target) [data-staff-item-note]:placeholder-shown:not(:focus) {
+  display: none;
+}
+.staff-order-results { container: menu-list / size; }
+/* Use the actual space left above the keyboard, including in split-screen. */
+@container menu-list (height < 120px) {
+  .staff-order-result:is(.is-cart-target, :has([data-staff-item-note]:focus)) {
+    row-gap: 3px;
+    padding-block: 3px;
+  }
+  .staff-order-result:is(.is-cart-target, :has([data-staff-item-note]:focus)) .staff-order-result-copy small { display: none; }
+}
+@container menu-list (height < 100px) and (min-width: 440px) {
+  .staff-order-result:is(.is-cart-target, :has([data-staff-item-note]:focus)) {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) auto minmax(150px, 1.25fr);
+  }
+  .staff-order-result:is(.is-cart-target, :has([data-staff-item-note]:focus)) [data-staff-item-note] { grid-column: 3; }
+}
 .staff-order-result-copy { color: #34251d; font-size: .96rem; line-height: 1.35; }
 .staff-order-result-copy b { color: #793347; white-space: nowrap; font-size: .86rem; }
 .staff-order-result-copy small { display: block; margin-top: 3px; color: #715c4b; font-size: .79rem; }
@@ -4884,6 +4923,40 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
 #tableSummaryFooter > div { min-width: 0; overflow-wrap: anywhere; }
 #tableSummaryFooter span { font-size: .8rem; }
 #tableSummaryFooter strong { line-height: 1.15; }
+#tableSummaryAmounts { flex: 1; display: grid; gap: 4px 10px; }
+#tableSummaryAmounts:has(#tableSummaryPaid) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+}
+#tableSummaryAmounts:has(#tableSummaryPaid) strong { font-size: 1.13rem; }
+#tableSummaryAmounts #tableSummaryPaid { color: #155f50; }
+#tableSummaryAmounts strong#tableSummaryRemaining { font-size: 1.3rem; }
+#tableSummaryAmounts small {
+  grid-column: 1 / -1;
+  max-width: none;
+  text-align: left;
+  color: #654f43;
+  font-size: .76rem;
+}
+#tableSummaryAmounts [data-bill-retry] {
+  justify-self: start;
+  min-height: 44px;
+  border: 1px solid #d9aa9c;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--wine);
+  font-weight: 750;
+  cursor: pointer;
+}
+.table-current-order-item-copy .item-payment {
+  width: fit-content;
+  padding: 2px 8px;
+  border-radius: 7px;
+  font-size: .78rem;
+  line-height: 1.4;
+}
+.item-payment.is-paid { color: #0a5948; background: #d7f2e8; }
+.item-payment.is-partial { color: #774000; background: #ffebc4; }
 #openPayBill, .empty-table button {
   min-height: 48px;
   padding: 0 22px;
@@ -4897,6 +4970,19 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
   cursor: pointer;
 }
 #openPayBill { flex: 0 0 40%; max-width: 175px; }
+@media (max-width: 559px) {
+  #tableSummaryFooter:not([hidden]):has(#tableSummaryPaid) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  #tableSummaryAmounts:has(#tableSummaryPaid) strong { font-size: 1rem; }
+  #tableSummaryFooter:has(#tableSummaryPaid) #openPayBill { max-width: none; }
+}
+@media (max-width: 365px) {
+  #tableSummaryAmounts { column-gap: 5px; }
+  #tableSummaryAmounts span { font-size: .72rem; }
+}
 .empty-table {
   display: grid;
   justify-items: center;
@@ -5297,7 +5383,7 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
 #tableOrderHistoryModal .is-ordering h3 { font-size: 1.15rem; }
 #tableOrderHistoryModal .is-ordering .table-heading p { margin: 0; font-size: .82rem; }
 .staff-order-results h4 { padding: 0; }
-#staffManualMenuResults .is-cart-target:focus-within {
+#staffManualMenuResults .is-cart-target {
   outline: 3px solid #17745e;
   outline-offset: -3px;
   background: #d5f2e7;
@@ -5362,8 +5448,31 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
 }
 #staffCartPreview li + li { border-top: 1px solid #daebe5; }
 #staffCartPreview li.is-changed { background: #c8e8dd; }
+#staffCartPreview li[data-has-note] button span::before {
+  content: "Note";
+  font-size: .72rem;
+  margin-right: 5px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  color: #734006;
+  background: #ffe0a4;
+}
 #staffCartPreview b { color: #096554; font-size: .92rem; }
 #staffCartPreview strong { font-size: .8rem; }
+
+/* Keep up to two 44px touch rows on smaller phones, three on tall ones.
+   The preview scrolls independently. The menu shows the full item name. */
+@container order-entry (width < 600px) {
+  #staffCartPreview ul { max-height: 90px; }
+  #staffCartPreview button span {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+}
+@container order-entry (width < 600px) and (min-height: 720px) {
+  #staffCartPreview ul { max-height: 135px; }
+}
 
 @container order-entry (min-width: 600px) {
   .staff-order-panel {
@@ -5415,7 +5524,7 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
   #staffCartPreview:not([hidden]) { grid-template-rows: minmax(0, 1fr); }
   #staffCartPreview button { padding-block: 2px; }
 }
-@container order-entry (width < 600px) and (max-height: 320px) {
+@container order-entry (width < 600px) and (max-height: 410px) {
   #staffCartPreview:not([hidden]) { max-height: 47px; }
 }
 @container order-entry (width < 460px) and (height < 205px) {
@@ -5522,6 +5631,10 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
 .incoming-orders .request-card.is-editing:only-child .request-card-top { display: flex; }
 .correction-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .correction-actions:has(button + button) { grid-column: 2 / -1; }
+.serve-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.serve-actions:has(button + button) { grid-column: 1 / -1; }
+.request-item-row:has(.serve-actions button + button) .request-item-row-copy { grid-column: 2 / -1; }
+.serve-actions .serve-item-btn { margin-left: auto; }
 [data-correction], [data-share-unit], .order-dialog button {
   font: inherit;
   font-size: .87rem;
@@ -5543,6 +5656,7 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
 [data-correction="reopen"] { color: var(--wine); background: #fff; border-color: #c69096; }
 [data-correction]:disabled, .order-dialog button:disabled { opacity: .55; cursor: wait; }
 .completed-note li:has([data-correction]) { align-items: center; }
+.completed-note li > b { flex: none; }
 .completed-note li > span { min-width: 0; overflow-wrap: anywhere; }
 .completed-note [data-correction="undo"] { flex: none; margin-left: auto; }
 .party-ledger-item-copy { overflow-wrap: anywhere; }

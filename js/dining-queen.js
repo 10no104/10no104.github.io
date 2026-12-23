@@ -242,6 +242,7 @@ const state = {
   requestActionError: "",
   orderHistoryDate: getBusinessDateValue(),
   orderHistoryTableCode: "",
+  pastOrderArchive: null,
   servedOrderHistoryDate: getBusinessDateValue(),
   completedLimit: 12,
   qrSessions: [],
@@ -265,6 +266,7 @@ const state = {
   staffMenuQuery: "",
   staffMenuCategory: "All",
   staffManualCart: {},
+  staffItemNotes: {},
   staffManualNote: "",
   staffOrderAttempt: null,
   staffOrderDrafts: new Map(),
@@ -544,14 +546,16 @@ function formatOrderItemCustomizations(customizations = []) {
     .join(" · ");
 }
 
-function renderOrderItemCustomizations(customizations = []) {
+function renderOrderItemCustomizations(customizations = [], note = "") {
   const options = (Array.isArray(customizations) ? customizations : [])
     .map((option) => ({
       kind: getOrderCustomizationKind(option),
       label: stripOrderEmoji(option.label || "")
     }))
     .filter((option) => option.label);
-  if (!options.length) return "";
+  const text = String(note || "").trim();
+  const memo = text ? `<small class="order-item-note">${escapeHtml(text)}</small>` : "";
+  if (!options.length) return memo;
   return `
     <div class="order-customization-list" aria-label="Menu customizations">
       ${options.map((option) => `
@@ -560,7 +564,7 @@ function renderOrderItemCustomizations(customizations = []) {
           <span>${escapeHtml(option.label)}</span>
         </div>
       `).join("")}
-    </div>
+    </div>${memo}
   `;
 }
 
@@ -625,8 +629,8 @@ function getOrderHistorySessionItems(requests) {
         const unitPrice = Number(item.unitPrice || 0);
         const rawLineTotal = Number(item.lineTotal);
         const lineTotal = Number.isFinite(rawLineTotal) ? rawLineTotal : unitPrice * quantity;
-        const key = `${name}\u0000${customizationKey}\u0000${menuType}\u0000${unitPrice}`;
-        const saved = lines.get(key) || { name, customizations, menuType, quantity: 0, total: 0 };
+        const key = JSON.stringify([name, customizationKey, menuType, unitPrice, item.note || ""]);
+        const saved = lines.get(key) || { name, customizations, note: item.note, menuType, quantity: 0, total: 0 };
         saved.quantity += quantity;
         saved.total += lineTotal;
         lines.set(key, saved);
@@ -645,13 +649,56 @@ function getOrderHistorySessionItems(requests) {
   return [...lines.values()];
 }
 
+// Fetch only missing tickets for the selected business day. Keep the archive
+// separate so old requests cannot displace active orders or trigger alerts.
+async function loadPastOrderArchive() {
+  const date = state.orderHistoryDate;
+  const archive = state.pastOrderArchive = { date, loading: true, rows: [] };
+  renderPastOrderHistory();
+  const outdated = () => staffLocked || archive !== state.pastOrderArchive || state.orderHistoryDate !== date;
+  try {
+    const visits = await callQueenDiningRpc("get_queen_past_order_index", {
+      p_branch: branchLabel.toLowerCase(), p_business_date: date
+    });
+    if (outdated()) return;
+    const orders = new Map(state.diningRequests.map(request => [request.id, request]));
+    const missing = visits.map(visit => Number(visit.id)).filter(id => !orders.has(id));
+    for (let i = 0; i < missing.length; i += 500) {
+      const ids = missing.slice(i, i + 500);
+      const requests = await fetchDiningRequests({ ids, limit: ids.length });
+      if (outdated()) return;
+      for (const request of requests) orders.set(request.id, request);
+    }
+    archive.rows = visits.map(visit => {
+      const request = orders.get(Number(visit.id));
+      if (request?.party_id !== Number(visit.party_id) || request.business_date !== date) {
+        throw new Error("Incomplete history");
+      }
+      return { ...request, visit };
+    });
+  } catch {
+    archive.unavailable = true;
+  }
+  archive.loading = false;
+  if (!outdated()) renderPastOrderHistory();
+}
+
+function pastOrderRequests() {
+  const archive = state.pastOrderArchive;
+  if (archive?.date !== state.orderHistoryDate || !archive.rows.length) return state.diningRequests;
+  const archived = new Set(archive.rows.map(request => request.id));
+  return [...archive.rows, ...state.diningRequests.filter(request => !archived.has(request.id))];
+}
+
 function getPastOrderHistorySessions() {
   const groupedSessions = new Map();
 
-  state.diningRequests.forEach((request) => {
+  pastOrderRequests().forEach((request) => {
     if (request.kind !== "order") return;
-    const qrSession = findOrderHistoryQrSession(request);
     const partyId = Number(request.party_id) || null;
+    const qrSession = partyId
+      ? state.qrSessions.find(session => session.id === request.qr_session_id)
+      : findOrderHistoryQrSession(request);
     const isLegacyPastOrder = ["completed", "served", "canceled"].includes(request.status);
     if (!qrSession && !partyId && !isLegacyPastOrder) return;
 
@@ -689,10 +736,11 @@ function getPastOrderHistorySessions() {
         .map((session) => new Date(session.ended_at || 0).getTime())
         .filter((value) => Number.isFinite(value) && value > 0);
       const activeParty = group.partyId ? getDiningParty(group.partyId) : null;
+      const visit = group.requests[0]?.visit;
       const isActive = activeParty?.status === "ACTIVE"
-        || qrSessions.some((session) => session.status === "active");
-      const openedAt = sessionStartTimes.length ? new Date(Math.min(...sessionStartTimes)).toISOString() : null;
-      const closedAt = sessionEndTimes.length ? new Date(Math.max(...sessionEndTimes)).toISOString() : null;
+        || (!visit && qrSessions.some((session) => session.status === "active"));
+      const openedAt = visit?.opened_at || (sessionStartTimes.length ? new Date(Math.min(...sessionStartTimes)).toISOString() : null);
+      const closedAt = visit?.closed_at || (sessionEndTimes.length ? new Date(Math.max(...sessionEndTimes)).toISOString() : null);
       const firstOrderAt = requestTimes.length ? new Date(Math.min(...requestTimes)).toISOString() : null;
       const billedRequests = group.requests.filter((request) => request.status !== "canceled");
       const items = getOrderHistorySessionItems(group.requests);
@@ -730,7 +778,7 @@ function getOrderHistoryTableCodes() {
     [
       ...state.tableOptions,
       ...state.partySnapshot.tables.map((table) => table.table_code),
-      ...state.diningRequests.map((request) => request.table_code)
+      ...pastOrderRequests().map((request) => request.table_code)
     ]
       .map((tableCode) => String(tableCode || "").trim())
       .filter(Boolean)
@@ -775,13 +823,18 @@ function renderPastOrderHistory() {
   ].join("");
 
   const sessions = getPastOrderHistorySessions();
-  const billedTotal = sessions.reduce((sum, session) => sum + session.total, 0);
+  const archive = state.pastOrderArchive?.date === state.orderHistoryDate ? state.pastOrderArchive : null;
   summary.innerHTML = `
     <span>${sessions.length} table session${sessions.length === 1 ? "" : "s"}${state.orderHistoryTableCode ? ` · Table ${escapeHtml(state.orderHistoryTableCode)}` : ""}</span>
-    <strong>${escapeHtml(formatRequestMoney(billedTotal))}</strong>
+    ${archive?.loading ? "<span>Loading history…</span>" : archive?.unavailable
+      ? '<button class="request-refresh-btn" type="button" data-retry-history>History may be incomplete · Retry</button>' : ""}
   `;
 
   if (!sessions.length) {
+    if (archive?.loading || archive?.unavailable) {
+      list.replaceChildren();
+      return;
+    }
     list.innerHTML = '<div class="order-history-empty">No closed table sessions for this date and table.</div>';
     return;
   }
@@ -795,7 +848,7 @@ function renderPastOrderHistory() {
             <strong>${escapeHtml(item.quantity)}×</strong>
             <div class="order-history-session-item-copy">
               <span>${escapeHtml(item.name)}</span>
-               ${renderOrderItemCustomizations(item.customizations)}
+               ${renderOrderItemCustomizations(item.customizations, item.note)}
             </div>
             <b>${escapeHtml(formatRequestMoney(item.total))}</b>
           </div>
@@ -829,6 +882,8 @@ function renderPastOrderHistory() {
           </div>
           <span class="order-history-session-chevron" aria-hidden="true">⌄</span>
         </summary>
+        ${session.partyId ? `<button type="button" data-history-receipt="${session.partyId}" aria-haspopup="dialog">
+          Recall bill &amp; view payments</button>` : ""}
         <div class="order-history-session-items">
           ${itemsMarkup}
         </div>
@@ -1490,8 +1545,8 @@ function buildSimpleBillData(requests) {
       const lineTotal = Number(item.lineTotal ?? (Number(item.unitPrice || 0) * quantity));
       const customizations = Array.isArray(item.customizations) ? item.customizations : [];
       const customizationKey = formatOrderItemCustomizations(customizations).toLowerCase();
-      const key = `${String(item.cartKey || name).toLowerCase()}::${customizationKey}::${String(tableCode).toLowerCase()}`;
-      const current = itemMap.get(key) || { name, tableCode, customizations, quantity: 0, total: 0 };
+      const key = JSON.stringify([String(item.cartKey || name).toLowerCase(), customizationKey, String(tableCode).toLowerCase(), item.note || ""]);
+      const current = itemMap.get(key) || { name, tableCode, customizations, note: item.note, quantity: 0, total: 0 };
       current.quantity += quantity;
       current.total += lineTotal;
       itemMap.set(key, current);
@@ -1535,7 +1590,7 @@ function renderSimpleBill(requests, {
               <strong>${escapeHtml(item.quantity)}×</strong>
               <div class="table-current-order-item-copy">
                 <span>${escapeHtml(item.name)}</span>
-                ${renderOrderItemCustomizations(item.customizations)}
+                ${renderOrderItemCustomizations(item.customizations, item.note)}
                 ${showTable && item.tableCode ? `<small>Table ${escapeHtml(item.tableCode)}</small>` : ""}
               </div>
               <b>${escapeHtml(formatRequestMoney(item.total))}</b>
@@ -1581,7 +1636,8 @@ function renderVoidRows(balance, requests) {
       <strong>${Number(item.voided_quantity)}×</strong>
       <div class="table-current-order-item-copy">
         <span><em>Void</em> ${escapeHtml(item.name_en || item.name_ko || "Menu item")}</span>
-        ${renderOrderItemCustomizations(sources.get(Number(item.order_item_id))?.customizations)}
+        ${renderOrderItemCustomizations(sources.get(Number(item.order_item_id))?.customizations,
+          sources.get(Number(item.order_item_id))?.note)}
       </div>
       <b>${formatRequestMoney(0)}</b>
     </div>`).join("");
@@ -1598,12 +1654,21 @@ function renderTableSummary(requests, balance, canAddOrder) {
   if (ledger) {
     for (const item of balance.items) {
       if (item.status === "canceled" || !Number(item.quantity)) continue;
-      const customizations = items.get(Number(item.order_item_id))?.customizations || [];
+      const source = items.get(Number(item.order_item_id));
+      const customizations = source?.customizations || [];
+      const note = source?.note || "";
       const name = item.name_en || item.name_ko || "Menu item";
-      const key = JSON.stringify([item.menu_id, name, item.unit_price, customizations]);
-      const row = rows.get(key) || { name, customizations, quantity: 0, total: 0 };
+      const paid = DiningBill.cents(item.paid);
+      const remaining = DiningBill.cents(item.remaining);
+      const status = paid > 0 && item.remaining != null && remaining >= 0
+        ? remaining ? "partial" : "paid" : "";
+      // A new order of the same dish must not inherit a previous payment.
+      // Keep partial lines distinct. A paid share need not equal a whole unit.
+      const key = JSON.stringify([item.menu_id, name, item.unit_price, customizations, note, status,
+        status === "partial" ? item.order_item_id : null]);
+      const row = rows.get(key) || { name, customizations, note, status, paid, remaining, quantity: 0, cents: 0 };
       row.quantity += Number(item.quantity);
-      row.total += Number(item.quantity) * Number(item.unit_price);
+      row.cents += DiningBill.cents(item.total ?? item.quantity * item.unit_price);
       rows.set(key, row);
     }
   }
@@ -1616,10 +1681,35 @@ function renderTableSummary(requests, balance, canAddOrder) {
     <div class="table-current-order-item">
       <strong>${item.quantity}×</strong>
       <div class="table-current-order-item-copy"><span>${escapeHtml(item.name)}</span>
-        ${renderOrderItemCustomizations(item.customizations)}</div>
-      <b>${formatRequestMoney(item.total)}</b>
+        ${renderOrderItemCustomizations(item.customizations, item.note)}
+        ${item.status === "paid" ? '<small class="item-payment is-paid">Paid</small>'
+          : item.status === "partial" ? `<small class="item-payment is-partial">Paid ${displayCents(item.paid)} · ${displayCents(item.remaining)} left</small>` : ""}
+      </div>
+      <b>${ledger ? displayCents(item.cents) : formatRequestMoney(item.total)}</b>
     </div>`).join("") + renderVoidRows(balance, requests) || empty}</div>`;
   return { html, total };
+}
+
+function renderTableSummaryAmounts(total, balance, activeParty) {
+  if (activeParty && !balance) {
+    return state.tableOrderBalanceBusy ? "<span>Checking payments…</span>"
+      : '<button type="button" data-bill-retry>Payments unavailable · Retry</button>';
+  }
+  const original = `<div><span>Total · incl. tax</span><strong id="tableSummaryTotal">${formatRequestMoney(total)}</strong></div>`;
+  if (!balance?.ledger_enabled || !(Number(balance.paid) > 0)) return original;
+  const paid = DiningBill.cents(balance.paid);
+  const remaining = DiningBill.cents(balance.remaining);
+  const rounding = receivedRounding(balance);
+  const saved = DiningBill.resume(balance);
+  const toCollect = saved ? DiningBill.amounts(saved).gross : remaining;
+  // Ledger credit and split rounding are separate, just as in Pay bill.
+  const notes = [];
+  if (rounding) notes.push(`Received ${displayCents(paid + rounding)} (+${displayCents(rounding)} rounding)`);
+  if (toCollect > remaining) notes.push(`To collect ${displayCents(toCollect)} (+${displayCents(toCollect - remaining)} rounding)`);
+  return `${original}
+    <div><span>Paid</span><strong id="tableSummaryPaid">${displayCents(paid)}</strong></div>
+    <div><span>Remaining</span><strong id="tableSummaryRemaining">${displayCents(remaining)}</strong></div>
+    ${notes.length ? `<small>${notes.join(" · ")}</small>` : ""}`;
 }
 
 function renderTableDetails(requests, balance) {
@@ -1634,7 +1724,7 @@ function renderTableDetails(requests, balance) {
       ${getServiceItems(r).map(item => `<div class="table-current-order-item">
         <strong>${Number(item.quantity)}×</strong>
         <div class="table-current-order-item-copy"><span>${escapeHtml(item.nameEn || item.nameKo || "Menu item")}</span>
-          ${renderOrderItemCustomizations(item.customizations)}
+          ${renderOrderItemCustomizations(item.customizations, item.note)}
           ${pending ? `<small>${servedCount(item)}/${Number(item.quantity)} served</small>` : ""}</div>
         <b>${formatRequestMoney(item.lineTotal ?? item.quantity * item.unitPrice)}</b>
       </div>`).join("")}
@@ -1874,7 +1964,7 @@ function renderSplitItems(plan, balance, requests) {
       const source = sources.get(group.id);
       const name = group.id ? escapeHtml(item?.name_en || item?.name_ko || "Menu item") : "Entire bill";
       const position = item?.quantity > 1 ? ` <small>${group.index + 1} of ${Number(item.quantity)}</small>` : "";
-      const title = `${name}${position}${renderOrderItemCustomizations(source?.customizations)}`;
+      const title = `${name}${position}${renderOrderItemCustomizations(source?.customizations, source?.note)}`;
       const count = group.owners.length;
       const amount = Math.ceil(group.cents / count);
       const extra = amount * count - group.cents;
@@ -2098,7 +2188,11 @@ function renderTableOrderHistoryModal() {
     else if (summary || paying) {
       const receipt = renderTableSummary(currentRequests, balance, summary && activeParty && !busy);
       list.innerHTML = receipt.html;
-      document.getElementById("tableSummaryTotal").textContent = formatRequestMoney(receipt.total);
+      if (summary) {
+        document.getElementById("tableSummaryAmounts").innerHTML = renderTableSummaryAmounts(receipt.total, balance, activeParty);
+        payButton.textContent = balance?.ledger_enabled && Number(balance.paid) > 0 && Number(balance.remaining) === 0
+          ? "View bill" : "Pay";
+      }
     } else list.innerHTML = renderTableDetails(currentRequests, balance);
   }
   renderTableMove();
@@ -2136,6 +2230,7 @@ function openTableOrderHistoryModal(tableCode) {
   const draft = state.staffOrderDrafts.get(state.tableOrderHistoryPartyId);
   state.staffOrderDrafts.delete(state.tableOrderHistoryPartyId);
   state.staffManualCart = draft?.cart || {};
+  state.staffItemNotes = draft?.itemNotes || {};
   state.staffManualNote = draft?.note || "";
   state.staffOrderAttempt = draft?.attempt || null;
   state.tableOrderHistoryPartyTableCodes = partyTableCodes;
@@ -2162,7 +2257,8 @@ function closeTableOrderHistoryModal({ keepDraft = false } = {}) {
   if (state.sizeSaving || state.tableMoveSaving || state.tableSessionEnding || state.partyPaymentSaving || state.staffManualOrderSaving || state.adjustmentSavingIds.size) return;
   if (keepDraft && state.tableOrderHistoryPartyId && hasStaffOrderDraft()) {
     state.staffOrderDrafts.set(state.tableOrderHistoryPartyId, {
-      cart: state.staffManualCart, note: state.staffManualNote, attempt: state.staffOrderAttempt
+      cart: state.staffManualCart, itemNotes: state.staffItemNotes,
+      note: state.staffManualNote, attempt: state.staffOrderAttempt
     });
   }
   if (paymentDialog.open) paymentDialog.close();
@@ -2179,6 +2275,7 @@ function closeTableOrderHistoryModal({ keepDraft = false } = {}) {
   state.staffMenuQuery = "";
   state.staffMenuCategory = "All";
   state.staffManualCart = {};
+  state.staffItemNotes = {};
   state.staffManualNote = "";
   state.staffOrderAttempt = null;
   clearTimeout(tableMinuteTimer);
@@ -2368,7 +2465,7 @@ function businessDayPrompt(day) {
     else rows.push("No open tables");
     if (Number(previous.total) !== Number(previous.paid)) {
       unpaid = true;
-      rows.push(`Orders · ${formatRequestMoney(previous.total)}  /  Paid · ${formatRequestMoney(previous.paid)}`);
+      rows.push("Payments still need to be reconciled for this date.");
     }
     sections.push([previous.business_date, ...rows].join("\n"));
   }
@@ -2467,6 +2564,7 @@ function previousStaffMenuItems() {
 function staffMenuRows(items) {
   return items.map(item => {
     const quantity = Number(state.staffManualCart[item.id] || 0);
+    const note = state.staffItemNotes[item.id] || "";
     const name = item.name_ko || item.name_en || `Menu ${item.id}`;
     const secondary = [item.name_en, item.romanized_name].find(text => text && text !== name);
     return `
@@ -2482,6 +2580,9 @@ function staffMenuRows(items) {
           <button type="button" data-staff-menu-increment="${item.id}" aria-label="Add one ${escapeHtml(name)}"
             ${quantity >= 50 || state.staffManualOrderSaving ? "disabled" : ""}>+</button>
         </div>
+        <input class="staff-order-note" type="text" data-staff-item-note="${item.id}" maxlength="500"
+          value="${escapeHtml(note)}" placeholder="Item note · 덜 맵게, 양파 빼기"
+          aria-label="Item note for ${escapeHtml(name)}" enterkeyhint="done" autocomplete="off">
       </div>`;
   }).join("");
 }
@@ -2489,25 +2590,34 @@ function staffMenuRows(items) {
 function refreshStaffMenuSearchResults(fromCart = null) {
   const rows = document.getElementById("staffManualMenuResults");
   if (!rows) return;
-  const category = state.staffMenuCategory;
-  const previous = previousStaffMenuItems();
+  // A query temporarily spans the full menu, including from Ordered here.
+  // Clearing it restores the browsing category without resetting the cart.
+  const searching = !!state.staffMenuQuery.trim();
+  const category = searching ? "All" : state.staffMenuCategory;
+  for (const tab of rows.parentElement?.querySelectorAll("[data-staff-menu-category]") || []) {
+    tab.setAttribute("aria-pressed", String(tab.dataset.staffMenuCategory === category));
+  }
+  const previous = searching ? [] : previousStaffMenuItems();
   const repeat = category === "Ordered here";
   const items = DiningMenuSearch.filter(repeat ? previous : state.staffMenuItems, state.staffMenuQuery, repeat ? "All" : category);
-  const quick = !repeat && !state.staffMenuQuery.trim()
+  const quick = !repeat && !searching
     ? previous.filter(item => items.includes(item) && orderItemType(item) === "drink") : [];
   const rest = quick.length ? items.filter(item => !quick.includes(item)) : items;
   // Keep the active search and category when a cart item falls outside them.
   const extra = fromCart && !items.some(item => item.id === fromCart.id);
   rows.innerHTML = (extra ? `<h4 data-from-cart>From cart</h4>${staffMenuRows([fromCart])}` : "")
     + (quick.length ? `<h4>Drinks ordered here</h4>${staffMenuRows(quick)}` : "")
-    + (rest.length ? `<h4>${escapeHtml(repeat ? "Ordered here" : category === "All" ? "Menu" : category)} · ${rest.length}</h4>${staffMenuRows(rest)}` : "")
-    + (!items.length ? '<p class="table-option-empty">No matches. Try All or a shorter search.</p>' : "");
+    + (rest.length ? `<h4>${escapeHtml(searching ? "All menus" : category === "All" ? "Menu" : category)} · ${rest.length}</h4>${staffMenuRows(rest)}` : "")
+    + (!items.length ? '<p class="table-option-empty">No matches. Try a shorter search.</p>' : "");
   rows.scrollTop = 0;
 }
 
 function showStaffCartItem(id) {
   const item = state.staffMenuItems.find(entry => entry.id === Number(id));
   if (!item || !state.staffManualCart[id]) return;
+  // Finish any IME composition before selecting a row. The final input
+  // event can replace the entire list while the keyboard is closing.
+  document.getElementById("staffManualMenuSearch")?.blur();
   const results = document.getElementById("staffManualMenuResults");
   const selector = `[data-staff-menu-row="${item.id}"]`;
   let row = results.querySelector(selector);
@@ -2520,19 +2630,22 @@ function showStaffCartItem(id) {
   row.classList.add("is-cart-target");
   row.tabIndex = -1;
   row.focus({ preventScroll: true });
-  positionStaffCartTarget();
+  positionStaffCartTarget(row);
 }
 
-// A closing keyboard can reflow the menu into two columns. Scroll only the
-// two lists while the selected row still has focus, never the popup.
-function positionStaffCartTarget() {
-  const row = document.activeElement;
-  if (!row?.classList.contains("is-cart-target")) return;
+// Some mobile browsers refuse focus on non-input elements. Keep the target
+// through keyboard resizes and scroll only the two lists, never the popup.
+function positionStaffCartTarget(row) {
+  if (!row.isConnected || !row.clientHeight) return;
+  const input = row.querySelector("[data-staff-item-note]");
+  const typing = document.activeElement === input;
+  if (!typing && !row.classList.contains("is-cart-target")) return;
   const results = row.parentElement;
-  const controls = row.querySelector(".staff-order-stepper").getBoundingClientRect();
   const view = results.getBoundingClientRect();
+  const target = row.offsetHeight <= view.height ? row : typing ? input : row.querySelector(".staff-order-stepper");
+  const controls = target.getBoundingClientRect();
   results.scrollTop += controls.top - view.top - (view.height - controls.height) / 2;
-  revealStaffCartLine(row.dataset.staffMenuRow);
+  if (!state.staffCartOpen) revealStaffCartLine(row.dataset.staffMenuRow);
 }
 
 function staffCartItems() {
@@ -2543,7 +2656,7 @@ function staffCartPreviewRows(items) {
   return items.map(item => {
     const quantity = state.staffManualCart[item.id];
     const name = item.name_ko || item.name_en || `Menu ${item.id}`;
-    return `<li data-cart-item="${item.id}">
+    return `<li data-cart-item="${item.id}"${state.staffItemNotes[item.id]?.trim() ? " data-has-note" : ""}>
       <button type="button" data-show-cart-item="${item.id}" aria-controls="staffManualMenuResults"
         aria-label="Show ${escapeHtml(name)} in menu, quantity ${quantity}">
         <b>${quantity}×</b><span>${escapeHtml(name)}</span>
@@ -2601,7 +2714,7 @@ function renderStaffManualOrderPanel() {
     <section class="staff-order-panel" aria-label="Add order">
       <div id="staffMenuBrowse">
         <input class="staff-order-search" id="staffManualMenuSearch" type="search"
-          value="${escapeHtml(state.staffMenuQuery)}" placeholder="Search · 한글 / EN / ㅊㅋ"
+          value="${escapeHtml(state.staffMenuQuery)}" placeholder="Search all · 한글 / EN / ㅊㅋ"
           autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search staff menu">
         <div class="staff-order-categories" aria-label="Menu categories">
           ${categories.map(category => `<button class="staff-order-category" type="button"
@@ -2615,7 +2728,7 @@ function renderStaffManualOrderPanel() {
       </div>
       <div id="staffCartReview" hidden>
         <input class="staff-order-note" id="staffManualNote" type="text" maxlength="1000"
-          value="${escapeHtml(state.staffManualNote)}" placeholder="Optional order note" aria-label="Manual order note"
+          value="${escapeHtml(state.staffManualNote)}" placeholder="Whole order note" aria-label="Manual order note"
           enterkeyhint="done" autocomplete="off">
         <div class="staff-order-cart-head"><h4>Review order</h4><button type="button" data-clear-staff-order>Clear cart</button></div>
         <div class="staff-order-results" id="staffCartRows"></div>
@@ -2669,7 +2782,7 @@ function renderTableCorrections(balance, requests) {
       rows.push(`<div class="party-ledger-item">
         <div class="party-ledger-item-copy">
           <strong>${served}× ${escapeHtml(item.nameEn || item.nameKo || "Menu item")}</strong>
-          ${renderOrderItemCustomizations(item.customizations)}
+          ${renderOrderItemCustomizations(item.customizations, item.note)}
           <small>Order #${request.id} · ${served} of ${Number(item.quantity)} served</small>
         </div>
         ${correctionButton(request, item, "void")}
@@ -2716,6 +2829,7 @@ async function submitDiningStaffOrder() {
   const items = Object.entries(state.staffManualCart)
     .map(([menuId, quantity]) => ({
       menuId: `menu-${Number(menuId)}`,
+      ...(state.staffItemNotes[menuId]?.trim() ? { note: state.staffItemNotes[menuId].trim() } : {}),
       quantity: Math.max(1, Math.min(50, Number.parseInt(quantity, 10) || 1))
     }))
     .filter((item) => /^menu-\d+$/.test(item.menuId));
@@ -3429,8 +3543,8 @@ function isPreparingOrder(request) {
   return ["preparing", "acknowledged", "ready"].includes(request.status);
 }
 
-// Keep each line in its original position. Only the Serve button advances to
-// the oldest unserved unit when several orders share the same menu item.
+// A merged line serves the oldest outstanding unit. Keep each served source
+// too, so undo always refers to a real item on its original ticket.
 function groupBoardItems(requests) {
   const lines = new Map();
   const tickets = [];
@@ -3445,7 +3559,7 @@ function groupBoardItems(requests) {
       const key = JSON.stringify([request.table_code, item.menuId, item.nameEn, item.nameKo,
         orderItemType(item), item.unitPrice, item.customizations || [], item.note]);
       if (!lines.has(key)) {
-        const line = { ...item, boardQuantity: 0, boardServed: 0, nextUnit: null };
+        const line = { ...item, boardQuantity: 0, boardServed: 0, nextUnit: null, undoTargets: [] };
         lines.set(key, line);
         visible.push(line);
       }
@@ -3453,6 +3567,7 @@ function groupBoardItems(requests) {
       const served = servedCount(item);
       line.boardQuantity += Number(item.quantity);
       line.boardServed += served;
+      if (served) line.undoTargets.push({ request, item });
       if (!line.nextUnit && served < Number(item.quantity)) {
         line.nextUnit = { requestId: request.id, itemId: Number(item.orderItemId), served };
       }
@@ -3464,13 +3579,19 @@ function groupBoardItems(requests) {
 
 const correctionLabels = { delete: "Delete", void: "Void", undo: "Undo Serve", reopen: "Reopen" };
 
-function correctionButton(request, item, action) {
+function canUndoServe(request, item) {
+  return request.kind === "order" && (request.status === "completed" || isPreparingOrder(request))
+    && getDiningParty(request.party_id)?.status === "ACTIVE" && state.businessDay?.status !== "CLOSED"
+    && Number(item?.orderItemId) > 0 && item.status !== "canceled" && Number(item.quantity) > 0 && servedCount(item) > 0;
+}
+
+function correctionButton(request, item, action, showOrder = false) {
   const busy = state.requestUpdatingIds.has(request.id) || state.requestTransitionCooldownIds.has(request.id);
   const name = item && (item.nameEn || item.nameKo);
   return `<button type="button" data-correction="${action}" data-request-id="${request.id}"
     ${item ? `data-correct-item="${Number(item.orderItemId)}"` : ""}
     aria-label="${correctionLabels[action]} ${escapeHtml(name || "")} · order ${request.id}"
-    ${busy ? "disabled" : ""}>${correctionLabels[action]}</button>`;
+    ${busy ? "disabled" : ""}>${correctionLabels[action]}${showOrder ? ` · #${request.id}` : ""}</button>`;
 }
 
 function renderOrderTicket(request) {
@@ -3499,24 +3620,30 @@ function renderOrderTicket(request) {
           const serving = state.requestUpdatingIds.has(target.requestId) || state.requestTransitionCooldownIds.has(target.requestId);
           const name = item.nameEn || item.nameKo || "Menu item";
           const type = orderItemType(item);
+          const sources = item.undoTargets || [{ request, item }];
+          const undo = sources.map(source => canUndoServe(source.request, source.item)
+            ? correctionButton(source.request, source.item, "undo", sources.length > 1) : "").join("");
+          const serve = !editing && !done && itemService ? `
+            <button type="button" class="serve-item-btn"
+              data-request-id="${target.requestId}" data-serve-item="${target.itemId}" data-served="${target.served}"
+              aria-label="Serve one ${escapeHtml(name)} · order ${target.requestId}" ${serving ? "disabled" : ""}>
+              ${quantity > 1 ? "Serve 1" : "Serve"}
+            </button>` : "";
           return `
             <div class="request-item-row ${done ? "is-served" : ""}" data-menu-type="${escapeHtml(type)}">
               <strong>${quantity}×</strong>
               <div class="request-item-row-copy">
                 <span>${escapeHtml(name)}</span>
-                ${renderOrderItemCustomizations(item.customizations)}
+                ${renderOrderItemCustomizations(item.customizations, item.note)}
                 ${(editing || (served && !done)) ? `<small>${served}/${quantity} served · ${quantity - served} left</small>` : ""}
+                ${!editing && done && undo ? "<small>✓ Served</small>" : ""}
               </div>
               ${editing ? `<div class="correction-actions">
                 ${!item.orderItemId ? "Unavailable" : `
                   ${served < quantity ? correctionButton(request, item, "delete") : ""}
-                  ${served ? correctionButton(request, item, "undo") : ""}`}
-              </div>` : done ? '<button type="button" class="item-served" disabled>✓ Served</button>' : itemService ? `
-                <button type="button" class="serve-item-btn"
-                  data-request-id="${target.requestId}" data-serve-item="${target.itemId}" data-served="${target.served}"
-                  aria-label="Serve one ${escapeHtml(name)} · order ${target.requestId}" ${serving ? "disabled" : ""}>
-                  ${quantity > 1 ? "Serve 1" : "Serve"}
-                </button>` : ""}
+                  ${undo}`}
+              </div>` : undo ? `<div class="serve-actions">${undo}${serve}</div>`
+                : done ? '<button type="button" class="item-served" disabled>✓ Served</button>' : serve}
             </div>`;
         }).join("")}
       </div>
@@ -3623,8 +3750,9 @@ function renderCompletedNote(request) {
         return `<li data-menu-type="${orderItemType(item)}">
           <b>${Number(item.quantity)}×</b>
           <span>${escapeHtml(item.nameEn || item.nameKo || "Menu item")}
-          ${options ? `<small>${escapeHtml(options)}</small>` : ""}</span>
-          ${editing && item.orderItemId && servedCount(item) ? correctionButton(request, item, "undo") : ""}
+          ${options ? `<small>${escapeHtml(options)}</small>` : ""}
+          ${renderOrderItemCustomizations([], item.note)}</span>
+          ${canUndoServe(request, item) ? correctionButton(request, item, "undo") : ""}
         </li>`;
       }).join("") || `<li>${Number(request.item_count || 0)} items</li>`}
     </ul>
@@ -5321,7 +5449,13 @@ const queenReservations = bindQueenReservations({
 
 document.getElementById("orderHistoryDate").addEventListener("change", (event) => {
   state.orderHistoryDate = event.currentTarget.value || state.businessDate;
-  renderPastOrderHistory();
+  loadPastOrderArchive();
+});
+document.getElementById("orderHistoryTitle").closest("details").addEventListener("toggle", event => {
+  if (event.currentTarget.open) loadPastOrderArchive();
+});
+document.getElementById("orderHistorySummary").addEventListener("click", event => {
+  if (event.target.closest("[data-retry-history]")) loadPastOrderArchive();
 });
 
 document.getElementById("servedOrderHistoryDate").addEventListener("change", (event) => {
@@ -5526,25 +5660,73 @@ function updateQueenViewport() {
     root.style.removeProperty("--queen-height");
     root.style.removeProperty("--queen-top");
   }
-  if (document.activeElement?.classList.contains("is-cart-target")) requestAnimationFrame(positionStaffCartTarget);
+  const target = document.activeElement?.closest("[data-staff-item-note]")?.parentElement
+    || document.querySelector("#staffManualMenuResults .is-cart-target");
+  if (target) requestAnimationFrame(() => positionStaffCartTarget(target));
 }
 window.visualViewport?.addEventListener("resize", updateQueenViewport);
 window.visualViewport?.addEventListener("scroll", updateQueenViewport);
 window.addEventListener("resize", updateQueenViewport);
 updateQueenViewport();
 
-document.getElementById("tableManualOrderPanel").addEventListener("input", event => {
+const manualOrderPanel = document.getElementById("tableManualOrderPanel");
+// A synthesized click can hit another button if the keyboard closes between
+// touchstart and click. Resolve taps on the original cart line, allowing drags.
+let cartTouch = null;
+manualOrderPanel.addEventListener("touchstart", event => {
+  const button = event.target.closest("[data-show-cart-item]");
+  cartTouch = button && event.touches.length === 1 ? { button, start: event.touches[0] } : null;
+}, { passive: true });
+function movedFromCartLine(touch) {
+  const { start } = cartTouch;
+  return !touch || start.identifier !== touch.identifier
+    || Math.hypot(touch.screenX - start.screenX, touch.screenY - start.screenY) > 10;
+}
+manualOrderPanel.addEventListener("touchmove", event => {
+  if (cartTouch && movedFromCartLine(event.touches[0])) cartTouch.dragged = true;
+}, { passive: true });
+manualOrderPanel.addEventListener("touchcancel", () => { cartTouch = null; });
+manualOrderPanel.addEventListener("touchend", event => {
+  if (!cartTouch) return;
+  const { button, dragged } = cartTouch;
+  const tap = !dragged && !movedFromCartLine(event.changedTouches[0]);
+  cartTouch = null;
+  if (event.cancelable) event.preventDefault();
+  if (tap && button.isConnected && !button.disabled && !state.staffManualOrderSaving) {
+    showStaffCartItem(button.dataset.showCartItem);
+  }
+}, { passive: false });
+manualOrderPanel.addEventListener("focusin", event => {
+  const target = manualOrderPanel.querySelector(".is-cart-target");
+  if (target && !target.contains(event.target)) target.classList.remove("is-cart-target");
+  if (event.target.matches("[data-staff-item-note]")) {
+    const row = event.target.parentElement;
+    requestAnimationFrame(() => positionStaffCartTarget(row));
+  }
+});
+manualOrderPanel.addEventListener("input", event => {
   if (event.target.id === "staffManualMenuSearch") {
     state.staffMenuQuery = event.target.value;
     refreshStaffMenuSearchResults();
   } else if (event.target.id === "staffManualNote") {
     state.staffManualNote = event.target.value;
+  } else if (event.target.dataset.staffItemNote) {
+    const id = event.target.dataset.staffItemNote;
+    if (!state.staffManualCart[id]) return;
+    const note = event.target.value;
+    if (note) state.staffItemNotes[id] = note;
+    else delete state.staffItemNotes[id];
+    // Mirror the other view without replacing the focused input during IME composition.
+    for (const field of manualOrderPanel.querySelectorAll(`[data-staff-item-note="${CSS.escape(id)}"]`)) {
+      if (field !== event.target) field.value = note;
+    }
+    manualOrderPanel.querySelector(`[data-cart-item="${CSS.escape(id)}"]`)?.toggleAttribute("data-has-note", !!note.trim());
   }
 });
-document.getElementById("tableManualOrderPanel").addEventListener("keydown", event => {
+manualOrderPanel.addEventListener("keydown", event => {
   if (!event.isComposing && event.key === "Enter" && event.target.matches("input")) event.target.blur();
 });
-document.getElementById("tableManualOrderPanel").addEventListener("click", event => {
+manualOrderPanel.addEventListener("click", event => {
   const button = event.target.closest("button");
   if (!button || button.disabled || state.staffManualOrderSaving) return;
   const data = button.dataset;
@@ -5553,7 +5735,8 @@ document.getElementById("tableManualOrderPanel").addEventListener("click", event
   if ("submitStaffOrder" in data) return submitDiningStaffOrder();
   if (data.staffMenuCategory) {
     state.staffMenuCategory = data.staffMenuCategory;
-    for (const tab of button.parentElement.children) tab.setAttribute("aria-pressed", String(tab === button));
+    state.staffMenuQuery = "";
+    document.getElementById("staffManualMenuSearch").value = "";
     refreshStaffMenuSearchResults();
     return;
   }
@@ -5562,17 +5745,25 @@ document.getElementById("tableManualOrderPanel").addEventListener("click", event
     const current = state.staffManualCart[id] || 0;
     const quantity = Math.min(50, Math.max(0, current + (data.staffMenuIncrement ? 1 : -1)));
     if (quantity) state.staffManualCart[id] = quantity;
-    else delete state.staffManualCart[id];
+    else {
+      delete state.staffManualCart[id];
+      delete state.staffItemNotes[id];
+    }
     // Don't replace the menu on every tap. Keep the same row under the finger.
     const row = document.querySelector(`#staffManualMenuResults [data-staff-menu-row="${CSS.escape(id)}"]`);
     if (row) {
       row.querySelector(".staff-order-stepper span").textContent = quantity;
       row.querySelector("[data-staff-menu-decrement]").disabled = !quantity;
       row.querySelector("[data-staff-menu-increment]").disabled = quantity >= 50;
+      if (!quantity) {
+        row.querySelector("[data-staff-item-note]").value = "";
+        row.classList.remove("is-cart-target");
+      }
     }
     refreshStaffCart(id);
   } else if ("clearStaffOrder" in data) {
     state.staffManualCart = {};
+    state.staffItemNotes = {};
     state.staffOrderAttempt = null;
     refreshStaffMenuSearchResults();
     refreshStaffCart();
@@ -5656,10 +5847,11 @@ document.getElementById("editOrders").addEventListener("click", () => setOrderEd
 
 function openOrderCorrection(button) {
   const { correction: action, requestId, correctItem } = button.dataset;
-  if (action === "void" ? state.tableView !== "void" : !state.orderEditMode) return;
+  if (staffLocked || (action === "void" ? state.tableView !== "void" : action !== "undo" && !state.orderEditMode)) return;
   const request = state.diningRequests.find(r => r.id === Number(requestId));
   if (!request || !isRequestInCurrentDiningSession(request) || state.requestUpdatingIds.has(request.id)) return;
   const item = getServiceItems(request).find(i => Number(i.orderItemId) === Number(correctItem));
+  if (action === "undo" && (!canUndoServe(request, item) || state.requestTransitionCooldownIds.has(request.id))) return;
   if (!item && action !== "reopen") return;
   const max = action === "delete" ? Number(item.quantity) - servedCount(item)
     : action === "void" ? servedCount(item) : 1;
@@ -5668,7 +5860,7 @@ function openOrderCorrection(button) {
   correctionForm.reset();
   const title = correctionLabels[action];
   document.getElementById("correctionTitle").textContent = `${title} · ${getRequestLocationLabel(request)}`;
-  const name = item ? [item.nameEn || item.nameKo, formatOrderItemCustomizations(item.customizations)].filter(Boolean).join(" · ")
+  const name = item ? [item.nameEn || item.nameKo, formatOrderItemCustomizations(item.customizations), item.note].filter(Boolean).join(" · ")
     : `${getServiceItems(request).reduce((n, i) => n + Number(i.quantity), 0)} items`;
   document.getElementById("correctionTarget").textContent = `Order #${request.id} · ${name}`;
   document.getElementById("correctionInfo").textContent = {
@@ -5722,7 +5914,7 @@ correctionForm.addEventListener("submit", async event => {
   if (!Number.isInteger(units) || units < 1 || units > max) return;
   const isVoid = action === "void";
   if (state.requestUpdatingIds.has(request.id) || state.partyPaymentSaving || state.tableSessionEnding
-      || (isVoid ? request.party_id !== state.tableOrderHistoryPartyId : !state.orderEditMode)) return;
+      || (isVoid ? request.party_id !== state.tableOrderHistoryPartyId : action !== "undo" && !state.orderEditMode)) return;
   draft.saving = true;
   state.requestUpdatingIds.add(request.id);
   if (isVoid) state.adjustmentSavingIds.add(item.orderItemId);
@@ -5735,6 +5927,10 @@ correctionForm.addEventListener("submit", async event => {
   try {
     const current = state.diningRequests.find(r => r.id === request.id);
     if (!current || current.updated_at !== request.updated_at || !isRequestInCurrentDiningSession(current)) {
+      throw new Error("ORDER_PROGRESS_CHANGED");
+    }
+    if (action === "undo" && (current.party_id !== request.party_id
+        || !canUndoServe(current, getServiceItems(current).find(i => i.orderItemId === item.orderItemId)))) {
       throw new Error("ORDER_PROGRESS_CHANGED");
     }
     const result = await callQueenDiningRpc("correct_dining_order", {

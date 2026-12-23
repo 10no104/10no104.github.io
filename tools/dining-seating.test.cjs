@@ -11,7 +11,7 @@ function queen() {
   const state = {
     partyQrPoolAvailable: true, selectedPartyTableCodes: new Set(),
     diningRequests: [{ party_id: 1, kind: "order", items: [{ quantity: 1 }] }],
-    adjustmentSavingIds: new Set(), staffOrderDrafts: new Map(), staffManualCart: {}, staffManualNote: ""
+    adjustmentSavingIds: new Set(), staffOrderDrafts: new Map(), staffManualCart: {}, staffItemNotes: {}, staffManualNote: ""
   };
   const context = vm.createContext({
     state, DiningBill, requestCurrency: new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" })
@@ -22,9 +22,11 @@ function queen() {
     "getServiceItems", "getCurrentTableSessionRequests", "isOpenRequest", "countOutstanding",
     "servedCount", "renderFloorTable", "escapeHtml", "renderBillControls", "buildSimpleBillData",
     "receivedRounding", "displayCents", "formatRequestMoney",
-    "renderTableSummary", "renderVoidRows", "renderOrderItemCustomizations",
+    "renderTableSummary", "renderTableSummaryAmounts", "renderVoidRows", "renderOrderItemCustomizations",
     "staffCartItems", "staffCartPreviewRows", "hasStaffOrderDraft", "staffOrderLabel",
     "staffMenuRows", "refreshStaffMenuSearchResults",
+    "loadPastOrderArchive", "pastOrderRequests", "getPastOrderHistorySessions",
+    "getOrderHistorySessionItems", "formatOrderItemCustomizations", "orderItemType",
     "openTableOrderHistoryModal", "dismissTableOrderHistoryModal", "closeTableOrderHistoryModal",
     "billColor", "renderSplitItems", "renderSplitControls",
     "normalizeDiningRequest", "mergeDiningRequestRows", "submitDiningStaffOrder", "reconcileDiningRequests",
@@ -76,20 +78,27 @@ test("jumping from the cart exposes the exact menu item once without changing th
     previousStaffMenuItems: () => [], orderItemType: () => "food"
   });
   Object.assign(ctx.state, {
-    staffManualCart: { 8: 2 }, staffMenuItems: items, staffMenuQuery: "치킨", staffMenuCategory: "Food"
+    staffManualCart: { 8: 2 }, staffMenuItems: items, staffMenuQuery: "", staffMenuCategory: "Food"
   });
   ctx.refreshStaffMenuSearchResults(items[1]);
   assert.match(rows.innerHTML, /From cart[\s\S]*data-staff-menu-row="8"[\s\S]*data-staff-menu-row="7"/);
   assert.match(rows.innerHTML, /data-staff-menu-decrement="8"[\s\S]*<span>2<\/span>/);
-  assert.equal(ctx.state.staffMenuQuery, "치킨");
+  assert.equal(ctx.state.staffMenuQuery, "");
   assert.equal(ctx.state.staffMenuCategory, "Food");
   assert.deepEqual(ctx.state.staffManualCart, { 8: 2 });
   ctx.refreshStaffMenuSearchResults();
   assert.doesNotMatch(rows.innerHTML, /data-staff-menu-row="8"/);
-  ctx.state.staffMenuCategory = "All";
+  ctx.state.staffMenuQuery = "치킨";
   ctx.refreshStaffMenuSearchResults(items[1]);
   assert.doesNotMatch(rows.innerHTML, /From cart/);
+  assert.match(rows.innerHTML, /All menus · 2/);
   assert.equal(rows.innerHTML.match(/data-staff-menu-row="8"/g).length, 1);
+  ctx.state.staffMenuCategory = "Ordered here";
+  ctx.refreshStaffMenuSearchResults();
+  assert.match(rows.innerHTML, /All menus · 2/);
+  ctx.state.staffMenuQuery = "";
+  ctx.refreshStaffMenuSearchResults();
+  assert.doesNotMatch(rows.innerHTML, /data-staff-menu-row/);
 });
 
 test("dismissed drafts stay with one party, retain retry keys and expire when the party leaves", async () => {
@@ -106,17 +115,20 @@ test("dismissed drafts stay with one party, retain retry keys and expire when th
   state.partySnapshot.parties.push({ id: 2, status: "ACTIVE" });
   ctx.openTableOrderHistoryModal("C1");
   state.staffManualCart = { 7: 2 };
+  state.staffItemNotes = { 7: "양파 빼기" };
   state.staffManualNote = "덜 맵게";
   state.staffOrderAttempt = { key: "retry" };
   ctx.dismissTableOrderHistoryModal();
   table.current_party_id = 2;
   ctx.openTableOrderHistoryModal("C1");
   assert.equal(ctx.hasStaffOrderDraft(), false);
+  assert.equal(state.staffItemNotes[7], undefined);
   assert.equal(state.staffOrderAttempt, null);
   ctx.dismissTableOrderHistoryModal();
   table.current_party_id = 1;
   ctx.openTableOrderHistoryModal("C1");
   assert.equal(state.staffManualCart[7], 2);
+  assert.equal(state.staffItemNotes[7], "양파 빼기");
   assert.equal(state.staffManualNote, "덜 맵게");
   assert.equal(state.staffOrderAttempt.key, "retry");
   ctx.closeTableOrderHistoryModal();
@@ -136,7 +148,8 @@ test("staff orders go to the matching ticket for manual confirmation only on suc
   const actions = [];
   Object.assign(state, {
     diningRequests: [], dismissedFullscreenRequestIds: new Set(),
-    tableOrderHistoryPartyId: 1, tableOrderHistoryTableCode: "C1", staffManualCart: { 7: 1 }
+    tableOrderHistoryPartyId: 1, tableOrderHistoryTableCode: "C1", staffManualCart: { 7: 1, 8: 2 },
+    staffItemNotes: { 7: "  양파 빼기 ", 8: "  " }, staffManualNote: "Serve together"
   });
   Object.assign(ctx, {
     window: {}, branchLabel: "Uptown", balanceLoadId: 0,
@@ -156,7 +169,11 @@ test("staff orders go to the matching ticket for manual confirmation only on suc
   assert.ok(state.partyActionError);
 
   const ticket = { id: 42, party_id: 1, table_code: "C1", kind: "order", status: "new" };
-  ctx.callQueenDiningRpc = async name => {
+  ctx.callQueenDiningRpc = async (name, payload) => {
+    assert.equal(payload.p_note, "Serve together");
+    assert.deepEqual(JSON.parse(JSON.stringify(payload.p_items)), [
+      { menuId: "menu-7", quantity: 1, note: "양파 빼기" }, { menuId: "menu-8", quantity: 2 }
+    ]);
     actions.push(name);
     return { request: ticket };
   };
@@ -208,6 +225,57 @@ test("lost staff order receipts retry the same draft once and allow a deliberate
   ctx.state.staffManualCart[7] = 2;
   await ctx.submitDiningStaffOrder();
   assert.deepEqual(keys.slice(-2), [3, 4]);
+});
+
+test("past orders fetch only missing tickets by date and never overwrite a reused live table", async () => {
+  const q = queen();
+  const day = "2026-12-01";
+  const request = (id, party_id = 2) => ({
+    id, party_id, kind: "order", table_code: "C1", status: "completed", business_date: day,
+    created_at: "2026-12-02T01:00:00Z", total: 1, items: [{ quantity: 1, nameEn: "Rice", category: "Food" }]
+  });
+  const live = [request(1, 1), request(2)];
+  const calls = [];
+  Object.assign(q.state, { diningRequests: live, orderHistoryDate: day, orderHistoryTableCode: "",
+    qrSessions: [{ id: 1, table_code: "C1", status: "active", started_at: "2026-12-01T22:00:00Z" }] });
+  Object.assign(q, {
+    branchLabel: "Uptown", staffLocked: false, renderPastOrderHistory() {}, getBusinessDateValue: () => day,
+    callQueenDiningRpc: async (name, args) => {
+      assert.equal(name, "get_queen_past_order_index");
+      assert.equal(args.p_branch, "uptown");
+      assert.equal(args.p_business_date, day);
+      return Array.from({ length: 1002 }, (_, i) => ({ id: 2+i, party_id: 2, closed_at: "2026-12-02T01:30:00Z" }));
+    },
+    fetchDiningRequests: async ({ ids }) => {
+      calls.push(ids.length);
+      return ids.map(id => request(id));
+    }
+  });
+  await q.loadPastOrderArchive();
+  assert.deepEqual(calls, [500, 500, 1]);
+  assert.equal(q.state.diningRequests, live);
+  const sessions = q.getPastOrderHistorySessions();
+  assert.equal(sessions.length, 1);
+  assert.equal(sessions[0].partyId, 2);
+  assert.equal(sessions[0].total, 1002);
+  assert.equal(sessions[0].closedAt, "2026-12-02T01:30:00Z");
+});
+
+test("a late archive response cannot replace another date or hide a failed read", async () => {
+  const q = queen();
+  let resolveOld;
+  Object.assign(q, { branchLabel: "Downtown", staffLocked: false, renderPastOrderHistory() {},
+    callQueenDiningRpc: () => new Promise(resolve => { resolveOld = resolve; }) });
+  q.state.orderHistoryDate = "2026-12-01";
+  const old = q.loadPastOrderArchive();
+  q.state.orderHistoryDate = "2026-12-02";
+  q.callQueenDiningRpc = async () => { throw new Error("offline"); };
+  await q.loadPastOrderArchive();
+  resolveOld([]);
+  await old;
+  assert.equal(q.state.pastOrderArchive.date, "2026-12-02");
+  assert.equal(q.state.pastOrderArchive.unavailable, true);
+  assert.equal(q.pastOrderRequests(), q.state.diningRequests);
 });
 
 test("a slow floor read cannot revert a newer seating update", async () => {
@@ -420,6 +488,46 @@ test("the extra Add order button only appears on an empty table summary", () => 
   const voided = renderTableSummary([], balance, true);
   assert.match(voided.html, /Void[\s\S]*Sprite[\s\S]*\$0\.00/);
   assert.doesNotMatch(voided.html, /No orders yet/);
+});
+
+test("table receipt keeps paid, partially paid and new orders of the same dish separate", () => {
+  const { renderTableSummary } = queen();
+  const dish = { menu_id: 9, name_en: "Soup", unit_price: 10, quantity: 1, total: "11.30" };
+  const balance = { ledger_enabled: true, total: 56.50, items: [
+    { ...dish, order_item_id: 1, paid: "11.30", remaining: 0 },
+    { ...dish, order_item_id: 2, paid: 11.30, remaining: "0.00" },
+    { ...dish, order_item_id: 3, quantity: 2, total: 22.60, paid: 5.65, remaining: 16.95 },
+    { ...dish, order_item_id: 4, paid: 0, remaining: 11.30 },
+    { ...dish, order_item_id: 5, status: "canceled", paid: 11.30, remaining: 0 }
+  ] };
+  const receipt = renderTableSummary([], balance, true);
+  const lines = receipt.html.split('class="table-current-order-item"').slice(1);
+  assert.equal(lines.length, 3);
+  assert.match(lines[0], /2×[\s\S]*is-paid">Paid<[\s\S]*\$22\.60/);
+  assert.match(lines[1], /2×[\s\S]*is-partial">Paid \$5\.65 · \$16\.95 left[\s\S]*\$22\.60/);
+  assert.match(lines[2], /1×[\s\S]*\$11\.30/);
+  assert.doesNotMatch(lines[2], /item-payment/);
+});
+
+test("table totals show ledger credit and remaining separately from split rounding", () => {
+  const { renderTableSummaryAmounts, state } = queen();
+  const balance = {
+    ledger_enabled: true, total: 10, paid: 6.67, remaining: 3.33, payments: [{ rounding_cents: 1 }],
+    items: [{ order_item_id: 7, quantity: 1, total: 10, paid: 6.67, remaining: 3.33 }],
+    split_plan: { count: 3, active: 1, groups: [{ id: 7, index: 0, cents: 1000, owners: [-1, 2, 3] }] }
+  };
+  const html = renderTableSummaryAmounts(10, balance, true);
+  assert.match(html, /tableSummaryTotal">\$10\.00/);
+  assert.match(html, /tableSummaryPaid">\$6\.67/);
+  assert.match(html, /tableSummaryRemaining">\$3\.33/);
+  assert.match(html, /Received \$6\.68 \(\+\$0\.01 rounding\)/);
+  assert.match(html, /To collect \$3\.34 \(\+\$0\.01 rounding\)/);
+  assert.match(renderTableSummaryAmounts(10, { ...balance, paid: 10, remaining: 0 }, true), /tableSummaryRemaining">\$0\.00/);
+  assert.doesNotMatch(renderTableSummaryAmounts(10, { ...balance, paid: 0 }, true), /Paid|Remaining/);
+  assert.doesNotMatch(renderTableSummaryAmounts(10, { ...balance, ledger_enabled: false }, true), /Paid|Remaining/);
+  assert.match(renderTableSummaryAmounts(10, null, true), /data-bill-retry/);
+  state.tableOrderBalanceBusy = true;
+  assert.match(renderTableSummaryAmounts(10, null, true), /Checking payments/);
 });
 
 test("split pieces keep the bill number and color when the active bill changes", () => {

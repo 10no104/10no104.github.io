@@ -95,7 +95,7 @@ test("an unpaid group, mismatched totals, staff permissions and same-day closure
     [{ ...pending, previous_days: [{ ...prior, paid: 5, parties: [
       prior.parties[0], { ...prior.parties[1], remaining: 6.30 }
     ] }] }, /Table A · No balance\nTable B \+ C · \$6.30 due/],
-    [{ ...pending, previous_days: [{ ...prior, paid: 2 }] }, /Paid · \$2.00/],
+    [{ ...pending, previous_days: [{ ...prior, paid: 2 }] }, /Payments still need to be reconciled/],
     [{ ...pending, previous_days: undefined }, /Could not verify/],
     [{ ...pending, can_manage: false }, /manager/],
     [{ ...closed, business_date: today, can_open: false }, /already closed|is closed/]
@@ -103,6 +103,7 @@ test("an unpaid group, mismatched totals, staff permissions and same-day closure
     const q = queen(day);
     await q.manageBusinessDay();
     assert.match(q.prompts[0].message, message);
+    assert.doesNotMatch(q.prompts[0].message, /Orders · \$|Paid · \$/);
     assert.equal(q.prompts[0].action, undefined);
     assert.equal(q.writes.length, 0);
   }
