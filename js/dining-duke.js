@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = id => document.getElementById(id);
-  const icon = name => `<svg aria-hidden="true"><use href="../assets/duke-icons.svg#${name}"/></svg>`;
+  const icon = name => `<svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#${name}"/></svg>`;
   const esc = text => String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
   const torontoTime = new Intl.DateTimeFormat("en-US", {
@@ -12,10 +12,8 @@
   const prefKey = "ehwa_duke:" + QR_STORE + ":";
   const stations = document.querySelectorAll("[data-station]");
   let station = "food";
-  let byDish = true;
   let expandTable = false;
   let tickets = [];
-  let markup = "";
   let focusedId = null;
   let arrivals = [];
   let toastTimeout;
@@ -40,16 +38,16 @@
   let reconcile = false;
   const changed = new Set();
 
-  function lineMarkup(item, detail = false) {
+  function lineMarkup(item) {
     const korean = $("language").value === "ko";
     const primary = korean ? item.ko : item.en;
     const secondary = korean ? item.en : item.ko;
-    const alternate = detail && primary && secondary && secondary !== primary;
+    const alternate = primary && secondary && secondary !== primary;
     const options = item.options.map(option => {
       const kind = option.startsWith("Remove:") ? "removed" : "added";
       return `<div class="order-customization-line is-${kind}">${esc(option)}</div>`;
     }).join("");
-    return `<div class="request-item-row" data-method="${item.method}" data-menu-type="${item.drink ? "drink" : "food"}">
+    return `<div class="request-item-row" data-cook="${item.method}" data-menu-type="${item.drink ? "drink" : "food"}">
       <strong class="quantity">${item.quantity}×</strong>
       <div class="request-item-row-copy">
         <span>${esc(primary || secondary || "Menu item")}</span>
@@ -62,28 +60,26 @@
 
   const noteMarkup = note => note ? `<p class="request-note">${esc(note)}</p>` : "";
 
-  function tableMarkup({ orders, left, oldest }, detail = false) {
+  function tableMarkup({ orders, left, oldest }) {
     const first = orders[0];
     const label = (first.joined ? "Tables " : "Table ") + first.table;
     const isNew = first.status === "new";
     return `<article class="table-ticket ${first.joined ? "is-group" : "is-single"}">
       <div class="ticket-heading">
         <strong>${esc(label)}</strong>
-        ${isNew && !detail ? '<em>New</em>' : ""}
         <span class="left">${left} left</span>
         <time class="age" data-time="${oldest}"><b></b></time>
       </div>
       ${orders.map(order => `
         <div class="request-card ${isNew ? "is-new" : ""}" data-order="${order.id}">
-          ${detail || orders.length > 1 ? `<div class="ticket-meta">
-            ${detail ? (isNew ? "New" : "In progress") + " · " : ""}#${order.id}
+          <div class="ticket-meta">
+            ${isNew ? "New" : "In progress"} · #${order.id}
             · ${Number.isFinite(order.at) ? torontoTime.format(order.at) : "—"}
             ${orders.length > 1 ? `<time class="age" data-time="${order.at}"><b></b></time>` : ""}
-          </div>` : ""}
-          <div class="request-items">${order.items.map(item => lineMarkup(item, detail)).join("")}</div>
+          </div>
+          <div class="request-items">${order.items.map(lineMarkup).join("")}</div>
           ${noteMarkup(order.note)}
         </div>`).join("")}
-      ${detail ? "" : `<button class="enlarge" data-ticket="${first.id}" aria-label="Enlarge ${esc(label)}, ${left} left"></button>`}
     </article>`;
   }
 
@@ -93,7 +89,7 @@
 
   function dishMarkup(group) {
     const name = displayName(group.name);
-    return `<article class="dish" data-method="${group.method}">
+    return `<article class="dish">
       <div class="dish-head">
         <strong>${esc(name)}</strong>
         <span class="dish-total">×${group.quantity}</span>
@@ -101,12 +97,12 @@
       ${group.lines.map(({ item, ticket }) => {
         const variant = displayName(item);
         const extras = [...item.options, item.note, ticket.note].filter(Boolean);
-        return `<button class="dish-line" data-method="${item.method}" data-ticket="${ticket.id}" data-order="${ticket.id}">
+        return `<button class="dish-line" data-ticket="${ticket.id}" data-order="${ticket.id}">
           <time class="age" data-time="${ticket.at}"><b></b></time>
           <span class="portion">${item.quantity}×</span>
           <span class="line-label">
             ${variant !== name ? `<strong>${esc(variant)}</strong>` : ""}
-            <small>${esc(ticket.table)}${ticket.status === "new" ? ' <em>New</em>' : ""}</small>
+            <small>${esc(ticket.table)}${ticket.status === "new" ? ' <em title="New order">New</em>' : ""}</small>
           </span>
           ${extras.length ? `<span class="prep-notes">${extras.map(esc).join(" · ")}</span>` : ""}
         </button>`;
@@ -114,112 +110,158 @@
     </article>`;
   }
 
-  function showLegend(rows) {
-    const methods = new Set(rows.flatMap(t => t.items.map(i => i.method)));
-    const language = $("language").value === "ko" ? 1 : 0;
-    $("legend").innerHTML = Object.entries(DukeOrders.methods)
-      .filter(([key]) => methods.has(key))
-      .map(([key, labels]) => `<span data-method="${key}">${labels[language]}</span>`).join("");
+  function tableSummary({ orders, oldest, dishes }) {
+    const first = orders[0];
+    const summary = dishes.map(({ name, quantity }) =>
+      `<span>${esc(displayName(name))} <b>×${quantity}</b></span>`).join(" · ");
+    return `<button class="table-summary" data-ticket="${first.id}">
+      <span class="table-info">
+        <strong>${esc(first.table)}</strong>
+        <time class="age" data-time="${oldest}"><b></b></time>
+      </span>
+      <span class="table-items">${summary}</span>
+    </button>`;
   }
 
-  // Short columns take the next card. A landscape display cycles through
-  // overflow pages without needing touch input during service.
+  // Each cook keeps the same side of the screen even when the other queue
+  // is empty or needs another page. Tables cycle independently below both.
   const screenMode = matchMedia("(min-width: 740px) and (min-height: 440px) and (orientation: landscape)");
-  let page = 0;
-  let pageCount = 1;
-  let rotateAt = 0;
+  const zones = ["other", "fry", "tables"].map(id => {
+    const zone = {
+      id, body: $(id).querySelector(".zone-body"), pages: $(id).querySelector(".zone-pages"),
+      count: $(id).querySelector(".zone-count"), html: "", page: 0, pageCount: 1, rotateAt: 0
+    };
+    zone.pages.onclick = () => displayPage(zone, zone.page + 1);
+    return zone;
+  });
 
-  function displayPage(index) {
-    page = index % pageCount;
-    for (const card of $("board").children) card.hidden = Number(card.dataset.page || 0) !== page;
-    $("pages").hidden = pageCount < 2;
-    $("pages").textContent = `${page + 1} / ${pageCount} ›`;
-    rotateAt = Date.now() + 10000;
+  function displayPage(zone, index) {
+    zone.page = index % zone.pageCount;
+    for (const card of zone.body.children) card.hidden = Number(card.dataset.page || 0) !== zone.page;
+    zone.pages.hidden = zone.pageCount < 2;
+    zone.pages.textContent = `${zone.page + 1} / ${zone.pageCount} ›`;
+    zone.rotateAt = Date.now() + 10000;
+  }
+
+  function rotatePages() {
+    if (document.hidden || document.querySelector("dialog[open]")) return;
+    for (const zone of zones) {
+      if (zone.pageCount > 1 && Date.now() >= zone.rotateAt) displayPage(zone, zone.page + 1);
+    }
+  }
+
+  function packTables(body) {
+    const gap = 6;
+    const columns = Math.max(1, Math.floor((body.clientWidth + gap) / (208 + gap)));
+    const rows = window.innerHeight >= 580 ? 2 : 1;
+    const limit = columns * rows;
+    const count = body.childElementCount;
+    // Balance the two rows when the last one would have just a few tables.
+    const across = count > columns ? Math.min(columns, Math.ceil(count / rows)) : columns;
+    body.style.setProperty("--across", across);
+    body.style.setProperty("--rows", Math.min(rows, Math.ceil(count / across)));
+    [...body.children].forEach((card, index) => { card.dataset.page = Math.floor(index / limit); });
+    return Math.ceil(count / limit);
+  }
+
+  function packDishes(body) {
+    const height = body.clientHeight;
+    const gap = 8;
+    if (!height) return 1;
+
+    function pack() {
+      const cards = [...body.children];
+      const min = parseFloat(getComputedStyle(body).getPropertyValue("--card-min"));
+      const columns = Math.min(cards.length, Math.max(1, Math.floor((body.clientWidth + gap) / (min + gap))));
+      const width = (body.clientWidth + gap) / columns - gap;
+      body.style.setProperty("--card-width", width + "px");
+      const used = Array(columns).fill(0);
+      let screen = 0;
+      for (const card of cards) {
+        const h = Math.min(height, Math.ceil(card.getBoundingClientRect().height));
+        let col = used.indexOf(Math.min(...used));
+        if (used[col] + h > height) {
+          screen++;
+          used.fill(0);
+          col = 0;
+        }
+        card.dataset.page = screen;
+        card.style.left = (width + gap) * col + "px";
+        card.style.top = used[col] + "px";
+        used[col] += h + (body.classList.contains("dense") ? 6 : gap);
+      }
+      return screen + 1;
+    }
+
+    let pageCount = pack();
+    if ($("size").value === "normal") {
+      for (const mode of ["narrow", "dense"]) {
+        if (pageCount === 1 && [...body.children].every(card => card.scrollHeight <= height)) break;
+        body.classList.remove("narrow");
+        body.classList.add(mode);
+        pageCount = pack();
+      }
+    }
+    // Long queues continue at a portion boundary with the same dish heading.
+    let split = false;
+    for (const card of body.querySelectorAll(".dish")) {
+      if (card.scrollHeight <= height) continue;
+      const heading = card.firstElementChild;
+      const rows = [...card.querySelectorAll(".dish-line")];
+      const sizes = rows.map(row => row.getBoundingClientRect().height);
+      const base = heading.getBoundingClientRect().height + 4;
+      let part = card;
+      let used = base;
+      rows.forEach((row, index) => {
+        if (used > base && used + sizes[index] > height) {
+          const next = card.cloneNode(false);
+          next.append(heading.cloneNode(true));
+          next.querySelector("strong").prepend("↳ ");
+          part.after(next);
+          part = next;
+          used = base;
+          split = true;
+        }
+        if (part !== card) part.append(row);
+        used += sizes[index];
+      });
+    }
+    return split ? pack() : pageCount;
   }
 
   function arrangeBoard() {
-    const board = $("board");
-    if (!active || !markup) return;
-    const focused = document.activeElement?.dataset.ticket;
+    if (!active || !zones[0].html) return;
+    const focused = document.activeElement;
     const scroll = window.scrollY;
-    board.innerHTML = markup;
-    updateTimes();
-    pageCount = 1;
-    board.classList.remove("dense");
-    if (screenMode.matches && !board.querySelector(".request-empty")) {
-      const height = board.clientHeight;
-      const gap = 10;
-
-      function pack() {
-        const cards = [...board.children];
-        const min = parseFloat(getComputedStyle(board).getPropertyValue("--card-min"));
-        const columns = Math.min(cards.length, Math.max(1, Math.floor((board.clientWidth + gap) / (min + gap))));
-        const width = (board.clientWidth + gap) / columns - gap;
-        board.style.setProperty("--card-width", width + "px");
-        const used = Array(columns).fill(0);
-        let screen = 0;
-        for (const card of cards) {
-          const h = Math.min(height, Math.ceil(card.getBoundingClientRect().height));
-          let col = used.indexOf(Math.min(...used));
-          if (used[col] + h > height) {
-            screen++;
-            used.fill(0);
-            col = 0;
-          }
-          card.dataset.page = screen;
-          card.style.left = (width + gap) * col + "px";
-          card.style.top = used[col] + "px";
-          used[col] += h + gap;
-        }
-        return screen + 1;
-      }
-
-      pageCount = pack();
-      if (pageCount > 1 && $("size").value === "normal") {
-        board.classList.add("dense");
-        pageCount = pack();
-      }
-      // Split unusually long queues between whole portions, repeating the
-      // dish heading so no preparation is stranded without its name.
-      let split = false;
-      for (const card of board.querySelectorAll(".dish")) {
-        if (card.scrollHeight <= height) continue;
-        const heading = card.firstElementChild;
-        const rows = [...card.querySelectorAll(".dish-line")];
-        const sizes = rows.map(row => row.offsetHeight);
-        const base = heading.offsetHeight + 4;
-        let part = card;
-        let used = base;
-        rows.forEach((row, index) => {
-          if (used > base && used + sizes[index] > height) {
-            const next = card.cloneNode(false);
-            next.append(heading.cloneNode(true));
-            next.querySelector("strong").prepend("↳ ");
-            part.after(next);
-            part = next;
-            used = base;
-            split = true;
-          }
-          if (part !== card) part.append(row);
-          used += sizes[index];
-        });
-      }
-      if (split) pageCount = pack();
+    const focusedZone = focused?.closest(".zone-body");
+    for (const zone of zones) {
+      zone.body.classList.remove("narrow", "dense");
+      zone.body.innerHTML = zone.html;
     }
-    const deadline = rotateAt;
-    displayPage(Math.min(page, pageCount - 1));
-    if (deadline > Date.now()) rotateAt = deadline;
-    if (focused) board.querySelector(`[data-ticket="${Number(focused)}"]`)?.focus({ preventScroll: true });
+    updateTimes();
+    // Measure tables first because their height defines the remaining workspace.
+    for (const zone of [...zones].reverse()) {
+      const previous = zone.pageCount;
+      const deadline = zone.rotateAt;
+      zone.pageCount = 1;
+      if (screenMode.matches && !zone.body.querySelector(".zone-empty")) {
+        zone.pageCount = zone.id === "tables" ? packTables(zone.body) : packDishes(zone.body);
+      }
+      displayPage(zone, Math.min(zone.page, zone.pageCount - 1));
+      if (previous > 1 && deadline > Date.now()) zone.rotateAt = deadline;
+    }
+    if (focusedZone && focused.dataset.ticket) {
+      focusedZone.querySelector(`[data-ticket="${Number(focused.dataset.ticket)}"]`)?.focus({ preventScroll: true });
+    }
     if (!screenMode.matches) window.scrollTo(0, scroll);
   }
 
-  $("pages").onclick = () => displayPage(page + 1);
   window.addEventListener("resize", arrangeBoard);
   document.fonts?.ready.then(arrangeBoard);
   if (window.ResizeObserver) {
     new ResizeObserver(() => {
       if (screenMode.matches) arrangeBoard();
-    }).observe($("board"));
+    }).observe(zones[0].body);
   }
 
   function drawDetail() {
@@ -230,9 +272,9 @@
     }
     // Keep a tapped table's batches together, while a dish or alert opens one order.
     const rows = expandTable
-      ? tickets.filter(t => t.tableKey === ticket.tableKey && t.status === ticket.status)
+      ? tickets.filter(t => t.tableKey === ticket.tableKey)
       : [ticket];
-    $("detail").innerHTML = tableMarkup(DukeOrders.byTable(rows)[0], true);
+    $("detail").innerHTML = DukeOrders.byTable(rows).map(tableMarkup).join("");
   }
 
   function draw() {
@@ -248,31 +290,30 @@
     for (const button of stations) button.setAttribute("aria-pressed", button.dataset.station === station);
     const scope = [station === "food" ? "" : station === "all" ? "All items" : "Drinks",
       filter === "all" ? "" : $("status").selectedOptions[0].textContent].filter(Boolean);
-    $("boardTitle").textContent = [byDish ? "By dish" : "By table", ...scope].join(" · ");
-    showLegend(visible);
-    $("byDish").textContent = byDish ? "By table" : "By dish";
+    $("reset").hidden = !scope.length;
+    $("reset").textContent = scope.join(" · ") + " ×";
+    const korean = $("language").value === "ko";
+    $("otherTitle").textContent = korean ? "기타" : "Other";
+    $("fryTitle").textContent = korean ? "튀김" : "Fryer";
+    $("tablesTitle").textContent = korean ? "테이블별" : "Tables";
     if ($("sort").value === "recent") visible.reverse();
-    const sizeChanged = document.body.dataset.size !== $("size").value;
+    let changedLayout = document.body.dataset.size !== $("size").value;
     document.body.dataset.size = $("size").value;
     document.title = scoped.length ? `(${scoped.length}) ${title}` : title;
-    let html;
-    if (!reconciledAt) {
-      html = `<div class="request-empty">${syncError ? "Waiting for connection" : "Loading orders…"}</div>`;
-    } else if (!visible.length) {
-      html = tickets.length
-        ? '<div class="request-empty">No matching orders <button class="request-refresh-btn" id="reset">Show all</button></div>'
-        : '<div class="request-empty">No orders in progress</div>';
-    } else if (byDish) {
-      html = DukeOrders.timedDishes(visible).map(dishMarkup).join("");
-    } else {
-      const groups = DukeOrders.byTable(visible);
-      groups.sort((a, b) => Number(b.orders[0].status === "new") - Number(a.orders[0].status === "new"));
-      html = groups.map(group => tableMarkup(group)).join("");
+    const board = DukeOrders.kitchenBoard(visible);
+    for (const zone of zones) {
+      const groups = board[zone.id];
+      const tables = zone.id === "tables";
+      const count = tables ? groups.length : groups.reduce((sum, group) => sum + group.quantity, 0);
+      zone.count.textContent = tables ? String(count) : korean ? count + "개" : count + (count === 1 ? " item" : " items");
+      const empty = !reconciledAt ? (syncError ? "Waiting for connection" : "Loading orders…")
+        : korean ? "대기 주문 없음" : "No pending orders";
+      const html = groups.length ? groups.map(tables ? tableSummary : dishMarkup).join("")
+        : `<div class="zone-empty">${empty}</div>`;
+      if (zone.html !== html) changedLayout = true;
+      zone.html = html;
     }
-    if (markup !== html || sizeChanged) {
-      markup = html;
-      arrangeBoard();
-    }
+    if (changedLayout) arrangeBoard();
     if ($("focusTicket").open) drawDetail();
     updateTimes();
   }
@@ -485,11 +526,12 @@
     $("focusTicket").close();
     $("preferences").close();
     $("kitchen").hidden = true;
-    $("board").replaceChildren();
-    $("legend").replaceChildren();
+    for (const zone of zones) {
+      zone.body.replaceChildren();
+      zone.html = "";
+    }
     $("detail").replaceChildren();
     tickets = [];
-    markup = "";
     orders = snapshot = sessions = menu = null;
     document.title = title;
     $("gate").hidden = false;
@@ -510,9 +552,7 @@
     timer = setInterval(() => {
       if (Date.now() >= nextLate) draw();
       else updateTimes();
-      if (pageCount > 1 && Date.now() >= rotateAt && !document.hidden && !document.querySelector("dialog[open]")) {
-        displayPage(page + 1);
-      }
+      rotatePages();
       updateConnection();
     }, 1000);
   }
@@ -552,15 +592,22 @@
   });
 
   function changeView() {
-    page = 0;
-    rotateAt = 0;
-    markup = "";
+    for (const zone of zones) {
+      zone.page = 0;
+      zone.rotateAt = 0;
+      zone.html = "";
+    }
     clearNotice();
     draw();
     window.scrollTo(0, 0);
   }
   $("status").onchange = changeView;
-  $("byDish").onclick = () => { byDish = !byDish; changeView(); };
+  $("reset").onclick = () => {
+    $("status").value = "all";
+    station = "food";
+    try { localStorage.setItem(prefKey + "station", station); } catch { /* Session only. */ }
+    changeView();
+  };
   try {
     const saved = localStorage.getItem(prefKey + "station");
     if ([...stations].some(b => b.dataset.station === saved)) station = saved;
@@ -590,13 +637,8 @@
     $("focusTicket").showModal();
   }
   $("board").onclick = event => {
-    if (event.target.id === "reset") {
-      $("status").value = "all";
-      station = "all";
-      changeView();
-    }
     const id = Number(event.target.closest("[data-ticket]")?.dataset.ticket);
-    if (id) showTicket(id, !byDish);
+    if (id) showTicket(id, Boolean(event.target.closest(".table-summary")));
   };
   $("arrival").onclick = () => {
     if (arrivals.length === 1) showTicket(arrivals[0]);
@@ -605,7 +647,8 @@
       draw();
       const row = $("board").querySelector(`[data-order="${arrivals[0]}"]`);
       if (row) {
-        displayPage(Number(row.closest("article").dataset.page || 0));
+        const zone = zones.find(z => z.body.contains(row));
+        displayPage(zone, Number(row.closest("article").dataset.page || 0));
         row.scrollIntoView({ block: "center" });
       }
     }

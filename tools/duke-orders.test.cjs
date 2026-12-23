@@ -91,6 +91,42 @@ test("Queen table groups keep new tickets separate, with outstanding units and t
   assert.equal(preparing.left, 3);
 });
 
+test("a mixed table routes remaining items once, preserving clocks across service states", () => {
+  const wings = { menuId: 9, nameEn: "Soy Wings", quantity: 4, servedQuantity: 1, category: "Fried-Chicken" };
+  const drink = { menuId: 5, nameEn: "Beer", quantity: 1 };
+  const rows = tickets([
+    { ...order, status: "preparing", items: [dish, wings, drink] },
+    { ...order, id: 121, created_at: "2026-12-22T23:33:00Z", items: [
+      { ...wings, quantity: 2, note: "No sauce" }, { ...dish, servedQuantity: 3 }
+    ] }
+  ]);
+  const { other, fry, tables } = Duke.kitchenBoard(Duke.station(rows, "food"));
+  assert.deepEqual(other.map(group => group.quantity), [3]);
+  assert.deepEqual(fry.map(group => group.quantity), [4]);
+  assert.deepEqual(fry[0].lines.map(l => l.ticket.at), rows.map(t => t.at));
+  assert.equal(fry[0].lines[1].item.note, "No sauce");
+  assert.equal(tables.length, 1);
+  assert.equal(tables[0].oldest, rows[0].at);
+  assert.equal(tables[0].left, 7);
+  assert.deepEqual(tables[0].orders.map(t => t.status), ["confirmed", "new"]);
+  assert.deepEqual(tables[0].dishes.map(d => d.quantity), [3, 4]);
+  assert.equal(Duke.kitchenBoard(rows).tables[0].left, 8);
+});
+
+test("King labels route the same flavor family to separate cooks and keep unclassified items visible", () => {
+  const names = ["Stir-fried Chicken", "Soy Chicken", "Fried Rice", "Daily Special", "Tempura", "파닭", "Deep-fried Shrimp"];
+  const items = names.map((nameEn, i) => ({ nameEn, menuId: i + 1, quantity: 1 }));
+  const menu = new Map([
+    [1, { category: "Mains", label: "Stir-fried" }], [2, { category: "Mains", tags: "튀김류|red" }]
+  ]);
+  const rows = Duke.tickets([{ ...order, items }], snapshot, [], menu, "downtown");
+  const { other, fry } = Duke.kitchenBoard(rows);
+  const ids = groups => groups.flatMap(g => g.lines.map(l => l.item.menuId));
+  assert.deepEqual(ids(other), [1, 3, 4]);
+  assert.deepEqual(ids(fry), [2, 5, 6, 7]);
+  assert.deepEqual(Duke.kitchenBoard([]), { other: [], fry: [], tables: [] });
+});
+
 test("a removal given only by the option ID stays separate in the dish tally", () => {
   const items = ["add", "remove"].map(groupId => ({
     ...dish, customizations: [{ groupId, label: "Onion" }]
@@ -132,11 +168,11 @@ test("King subcategories take priority and toppings never count as tteokbokki po
     .map((nameEn, i) => ({ menuId: "menu-" + (i + 1), nameEn, quantity: 2 }));
   const rows = Duke.tickets([{ ...order, items }], snapshot, [], menu, "downtown");
   const groups = Duke.timedDishes(Duke.station(rows, "food"));
-  assert.deepEqual(groups.map(g => g.method), ["tteok", "other", "wok", "fry", "wok"]);
+  assert.deepEqual(groups.map(g => g.method), ["other", "other", "other", "fry", "other"]);
   assert.equal(groups[0].quantity, 2);
   assert.equal(groups[0].name.en, "Tteokbokki");
   assert.equal(groups[1].name.en, "Cheese");
-  assert.equal(Duke.timedDishes(Duke.station(rows, "drinks"))[0].method, "drink");
+  assert.equal(Duke.timedDishes(Duke.station(rows, "drinks"))[0].method, "other");
 });
 
 test("King flavor families share a heading without merging different preparation notes", () => {
@@ -147,7 +183,7 @@ test("King flavor families share a heading without merging different preparation
   const rows = Duke.tickets([{ ...order, items: [...items, { ...items[0], note: "No salt" }] }], snapshot, [], menu, "downtown");
   const groups = Duke.timedDishes(rows);
   assert.equal(groups.length, 1);
-  assert.equal(groups[0].method, "noodle");
+  assert.equal(groups[0].method, "other");
   assert.equal(groups[0].quantity, 4);
   assert.equal(groups[0].lines.length, 3);
   assert.equal(groups[0].lines[2].item.note, "No salt");

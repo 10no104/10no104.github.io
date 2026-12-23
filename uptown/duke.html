@@ -12,7 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/global.css?v=20260423-10">
   <link rel="stylesheet" href="../css/dining-queen.css?v=20261223-9">
-  <link rel="stylesheet" href="../css/dining-duke.css?v=20261223-3">
+  <link rel="stylesheet" href="../css/dining-duke.css?v=20261223-4">
 </head>
 <body>
   <section class="staff-auth-gate" id="gate" aria-label="Staff sign in">
@@ -43,34 +43,55 @@
             <time id="clock"></time>
           </span>
         </div>
-        <button id="sound" class="pill-btn" aria-label="Enable order chime" title="Enable order chime" aria-pressed="false"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#mute"/></svg></button>
-        <button id="fullscreen" class="pill-btn" aria-label="Full screen" title="Full screen"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#expand"/></svg></button>
-        <button id="settings" class="pill-btn" aria-label="Display settings" title="Display settings"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#settings"/></svg></button>
+        <button id="sound" class="pill-btn" aria-label="Enable order chime" title="Enable order chime" aria-pressed="false"><svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#mute"/></svg></button>
+        <button id="fullscreen" class="pill-btn" aria-label="Full screen" title="Full screen"><svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#expand"/></svg></button>
+        <button id="settings" class="pill-btn" aria-label="Display settings" title="Display settings"><svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#settings"/></svg></button>
       </div>
     </header>
 
     <main class="purpose-panel order-workspace">
       <div id="warning" role="alert" hidden></div>
-      <div class="request-toolbar">
-        <h2 id="boardTitle">By dish</h2>
-        <div class="method-key" id="legend" aria-label="Cooking types"></div>
-        <div class="order-tools">
-          <button class="request-refresh-btn" id="pages" title="Next page" hidden></button>
-          <button class="request-refresh-btn" id="byDish">By table</button>
-        </div>
+      <div id="board">
+        <section id="other" class="zone" aria-labelledby="otherTitle">
+          <div class="zone-bar">
+            <svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#dish"/></svg>
+            <h2 id="otherTitle">Other</h2>
+            <span class="zone-count"></span>
+            <button class="zone-pages" title="Next page" hidden></button>
+          </div>
+          <div class="zone-body"></div>
+        </section>
+        <section id="fry" class="zone" aria-labelledby="fryTitle">
+          <div class="zone-bar">
+            <svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#fryer"/></svg>
+            <h2 id="fryTitle">Fryer</h2>
+            <span class="zone-count"></span>
+            <button class="zone-pages" title="Next page" hidden></button>
+          </div>
+          <div class="zone-body"></div>
+        </section>
+        <section id="tables" class="zone" aria-labelledby="tablesTitle">
+          <div class="zone-bar">
+            <svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#grid"/></svg>
+            <h2 id="tablesTitle">Tables</h2>
+            <span class="zone-count"></span>
+            <button id="reset" hidden></button>
+            <span role="status"><button id="arrival" hidden></button></span>
+            <button class="zone-pages" title="Next page" hidden></button>
+          </div>
+          <div class="zone-body"></div>
+        </section>
       </div>
-      <div id="board" aria-labelledby="boardTitle"></div>
     </main>
-    <div id="notice" role="status"><button class="request-action-btn" id="arrival" hidden></button></div>
   </div>
 
   <dialog class="order-dialog" id="focusTicket" aria-label="Order details">
-    <div class="dialog-head"><strong>Order details</strong><button id="closeTicket" class="request-refresh-btn" aria-label="Close ticket" title="Close ticket"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#close"/></svg></button></div>
+    <div class="dialog-head"><strong>Order details</strong><button id="closeTicket" class="request-refresh-btn" aria-label="Close ticket" title="Close ticket"><svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#close"/></svg></button></div>
     <div id="detailWarning" role="alert" hidden></div>
     <div id="detail"></div>
   </dialog>
   <dialog class="order-dialog" id="preferences" aria-labelledby="displayTitle">
-    <div class="dialog-head"><h2 id="displayTitle">Display settings</h2><button id="closeSettings" class="request-refresh-btn" aria-label="Close settings" title="Close settings"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#close"/></svg></button></div>
+    <div class="dialog-head"><h2 id="displayTitle">Display settings</h2><button id="closeSettings" class="request-refresh-btn" aria-label="Close settings" title="Close settings"><svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#close"/></svg></button></div>
     <div class="order-key" role="group" aria-label="Station">
       <button data-station="food" aria-pressed="true"><span data-menu-type="food">Food</span></button>
       <button data-station="drinks" aria-pressed="false"><span data-menu-type="drink">Drink</span></button>
@@ -104,7 +125,7 @@
   <script src="../js/dining-branch.js?v=20261217-8"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
   <script src="../js/dining-staff.js?v=20261223-1"></script>
-  <script src="../js/duke-orders.js?v=20261223-3"></script>
-  <script src="../js/dining-duke.js?v=20261223-3"></script>
+  <script src="../js/duke-orders.js?v=20261223-4"></script>
+  <script src="../js/dining-duke.js?v=20261223-4"></script>
 </body>
 </html>

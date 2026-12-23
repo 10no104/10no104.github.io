@@ -4,19 +4,10 @@ const DukeOrders = (() => {
   const clean = value => String(value ?? "").trim();
   const menuId = item => Number(clean(item.menuId ?? item.menu_id).replace(/^menu-/, ""));
 
-  // King stores prep labels such as "Deep-fried" and "Stir-fried" alongside
-  // guest categories. Keep the cooking method independent of the dish name.
-  const methods = {
-    fry: ["Deep-fried", "튀김류", /^(deep fried|fried|fry|튀김류?)$/i],
-    wok: ["Stir-fried", "볶음류", /^(stir fry|stir fried|볶음류?)$/i],
-    soup: ["Soup", "국물류", /^(soups?|stews?|탕류?|찌개류?|국물류?)$/i],
-    pancake: ["Pancakes", "전류", /^(korean pancakes?|pancakes?|전류?)$/i],
-    rice: ["Rice", "밥류", /^(rice|밥류?|식사류)$/i],
-    noodle: ["Noodles", "면류", /^(noodles?( & pasta)?|pasta|면류?)$/i],
-    tteok: ["Tteokbokki", "떡볶이", /^(rice cakes|tteokbokki|떡볶이)$/i],
-    drink: ["Drinks", "음료"],
-    other: ["Other", "기타"]
-  };
+  // Only explicit fryer labels or recognizable fried food should move to
+  // the right. "Stir-fried" and "Fried Rice" must stay in Other.
+  const fryerLabel = value => /^(deep fried|fried( chicken)?|fry|fryer|튀김류?)$/i
+    .test(clean(value).replace(/[-_]/g, " "));
 
   function classify(item, entry) {
     const category = clean(entry.category || item.category || item.menuType).replace(/[-_]/g, " ");
@@ -29,19 +20,12 @@ const DukeOrders = (() => {
       || /떡볶이|tteokbokki/i.test(names));
     const chicken = !drink && !topping && !tteok && (/^fried chicken$/i.test(category)
       || /치킨(윙)?$/.test(clean(item.nameKo)) || /\bchicken( wings?)?$/i.test(clean(item.nameEn)));
-    let method = drink ? "drink" : null;
-    for (const value of [entry.cooking_type, item.cookingType, label, ...tags, topping ? "" : category]) {
-      if (method || !value) continue;
-      const key = clean(value).replace(/[-_]/g, " ");
-      method = Object.keys(methods).find(id => methods[id][2]?.test(key));
-    }
-    if (!method) {
-      if (tteok) method = "tteok";
-      else if (/볶음|stir[ -]?fri(ed|es)|fried rice/i.test(names)) method = "wok";
-      else if (/^fried chicken$/i.test(category) || /튀김|까스|가라아게|후라이드|fried chicken|french fries/i.test(names)) method = "fry";
-      else if (/\b(soup|stew)\b/i.test(names)) method = "soup";
-      else method = "other";
-    }
+    const cookingType = entry.cooking_type || item.cookingType;
+    const fried = cookingType ? fryerLabel(cookingType)
+      : fryerLabel(label) || tags.some(fryerLabel) || (!topping && fryerLabel(category))
+        || (!tteok && !/볶음|stir[ -]?fr|fried rice/i.test(label + " " + names)
+          && /튀김|까스|돈카츠|가라아게|후라이드|파닭|fried chicken|french fries|\b(deep[ -]fried|tempura|karaage|padak|tonkatsu)\b/i.test(names));
+    const method = !drink && fried ? "fry" : "other";
     const flavor = entry.flavor_group;
     let family;
     if (tteok) family = { id: "tteok", en: "Tteokbokki", ko: "떡볶이" };
@@ -122,10 +106,10 @@ const DukeOrders = (() => {
     })).filter(ticket => ticket.items.length);
   }
 
-  function byTable(tickets) {
+  function byTable(tickets, splitStatus = true) {
     const groups = new Map();
     for (const ticket of tickets) {
-      const key = ticket.status + ":" + ticket.tableKey;
+      const key = splitStatus ? ticket.status + ":" + ticket.tableKey : ticket.tableKey;
       if (!groups.has(key)) groups.set(key, { orders: [], left: 0, oldest: ticket.at });
       const group = groups.get(key);
       group.orders.push(ticket);
@@ -133,6 +117,23 @@ const DukeOrders = (() => {
       group.oldest = Math.min(group.oldest, ticket.at);
     }
     return [...groups.values()];
+  }
+
+  // Assign individual portions before grouping flavors. A mixed order belongs
+  // to both cooks, but the table strip always gets just one entry per party.
+  function kitchenBoard(tickets) {
+    const other = [];
+    const fry = [];
+    for (const ticket of tickets) {
+      const otherItems = ticket.items.filter(item => item.method !== "fry");
+      const friedItems = ticket.items.filter(item => item.method === "fry");
+      if (otherItems.length) other.push({ ...ticket, items: otherItems });
+      if (friedItems.length) fry.push({ ...ticket, items: friedItems });
+    }
+    const tables = byTable(tickets, false).map(group => ({
+      ...group, dishes: timedDishes(group.orders)
+    }));
+    return { other: timedDishes(other), fry: timedDishes(fry), tables };
   }
 
   // Keep each order time even when several tickets have identical preparations.
@@ -192,7 +193,7 @@ const DukeOrders = (() => {
     return [...updates, ...rows.filter(row => !changed.has(Number(row.id)))];
   }
 
-  return { tickets, station, byTable, byDish, timedDishes, methods, readOrders };
+  return { tickets, station, byTable, byDish, timedDishes, kitchenBoard, readOrders };
 })();
 
 if (typeof module !== "undefined") module.exports = DukeOrders;
