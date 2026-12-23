@@ -18,22 +18,13 @@ const DukeOrders = (() => {
     const topping = /^(toppings?|토핑)$/i.test(label);
     const tteok = !drink && !topping && (/^(rice cakes|tteokbokki)$/i.test(category)
       || /떡볶이|tteokbokki/i.test(names));
-    const chicken = !drink && !topping && !tteok && (/^fried chicken$/i.test(category)
-      || /치킨(윙)?$/.test(clean(item.nameKo)) || /\bchicken( wings?)?$/i.test(clean(item.nameEn)));
     const cookingType = entry.cooking_type || item.cookingType;
     const fried = cookingType ? fryerLabel(cookingType)
       : fryerLabel(label) || tags.some(fryerLabel) || (!topping && fryerLabel(category))
         || (!tteok && !/볶음|stir[ -]?fr|fried rice/i.test(label + " " + names)
           && /튀김|까스|돈카츠|가라아게|후라이드|파닭|fried chicken|french fries|\b(deep[ -]fried|tempura|karaage|padak|tonkatsu)\b/i.test(names));
     const method = !drink && fried ? "fry" : "other";
-    const flavor = entry.flavor_group;
-    let family;
-    if (tteok) family = { id: "tteok", en: "Tteokbokki", ko: "떡볶이" };
-    else if (chicken) family = { id: "chicken", en: "Chicken", ko: "치킨" };
-    else if (flavor?.id && !topping && (flavor.nameEn || flavor.nameKo)) {
-      family = { id: "flavor-" + flavor.id, en: clean(flavor.nameEn), ko: clean(flavor.nameKo) };
-    }
-    return { drink, method, family };
+    return { drink, method };
   }
 
   // Queen also checks the option IDs. Some menus only supply a label like
@@ -119,7 +110,7 @@ const DukeOrders = (() => {
     return [...groups.values()];
   }
 
-  // Assign individual portions before grouping flavors. A mixed order belongs
+  // Assign each portion to just one station. A mixed order belongs
   // to both cooks, but the table strip always gets just one entry per party.
   function kitchenBoard(tickets) {
     const other = [];
@@ -136,15 +127,16 @@ const DukeOrders = (() => {
     return { other: timedDishes(other), fry: timedDishes(fry), tables };
   }
 
+  // Use the ordered menu name, not King’s storefront flavor grouping.
   // Keep each order time even when several tickets have identical preparations.
   // A total is the number of remaining portions, never the number of requests.
   function timedDishes(tickets) {
     const groups = new Map();
     for (const ticket of tickets) {
       for (const item of byDish([ticket])) {
-        const key = item.family?.id || JSON.stringify([item.drink, item.menuId, item.en, item.ko]);
+        const key = JSON.stringify([item.drink, item.menuId, item.en, item.ko]);
         if (!groups.has(key)) groups.set(key, {
-          name: item.family || { en: item.en, ko: item.ko },
+          name: { en: item.en, ko: item.ko },
           quantity: 0, lines: [], method: item.method
         });
         const group = groups.get(key);
