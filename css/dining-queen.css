@@ -5093,7 +5093,14 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
   border-radius: 13px;
   padding: 6px;
 }
-.split-unit [data-share-unit] { min-width: 60px; }
+.split-unit [data-share-unit] {
+  width: 60px;
+  flex: none;
+  padding: 3px 4px;
+  font-size: .8rem;
+  line-height: 1.15;
+  white-space: normal;
+}
 .split-unit .split-item:only-child { grid-column: 1 / -1; }
 .piece-heading {
   position: sticky;

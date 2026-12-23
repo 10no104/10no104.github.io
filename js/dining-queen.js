@@ -1878,8 +1878,9 @@ function renderSplitItems(plan, balance, requests) {
       const count = group.owners.length;
       const amount = Math.ceil(group.cents / count);
       const extra = amount * count - group.cents;
+      const splitLabel = count === 1 ? "SPLIT ITEM" : "Edit split";
       const edit = group.id && group.cents > 1 && !group.owners.some(o => o < 0)
-        ? `<button type="button" data-share-unit="${index}" aria-label="Split ${name}">${count === 1 ? "Split" : "Edit"}</button>` : "";
+        ? `<button type="button" data-share-unit="${index}" aria-label="${splitLabel} · ${name}">${splitLabel}</button>` : "";
       const header = count === 1 ? "" : `<div class="piece-heading">
         <span>${title}<small>${displayCents(group.cents)} ÷ ${count}${extra ? ` · Rounding +${displayCents(extra)}` : ""}</small></span>
         ${edit}</div>`;
