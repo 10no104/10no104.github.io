@@ -2505,7 +2505,7 @@ function renderStaffManualOrderPanel() {
     <section class="staff-order-panel" aria-label="Add order">
       <div id="staffMenuBrowse">
         <input class="staff-order-search" id="staffManualMenuSearch" type="search"
-          value="${escapeHtml(state.staffMenuQuery)}" placeholder="Search menu · 한글 / English / ㅊㅋ"
+          value="${escapeHtml(state.staffMenuQuery)}" placeholder="Search · 한글 / EN / ㅊㅋ"
           autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search staff menu">
         <div class="staff-order-categories" aria-label="Menu categories">
           ${categories.map(category => `<button class="staff-order-category" type="button"
@@ -2514,11 +2514,11 @@ function renderStaffManualOrderPanel() {
         <div class="staff-order-results" id="staffManualMenuResults"></div>
       </div>
       <div id="staffCartReview" hidden>
-        <div class="staff-order-cart-head"><h4>Review order</h4><button type="button" data-clear-staff-order>Clear cart</button></div>
-        <div class="staff-order-results" id="staffCartRows"></div>
         <input class="staff-order-note" id="staffManualNote" type="text" maxlength="1000"
           value="${escapeHtml(state.staffManualNote)}" placeholder="Optional order note" aria-label="Manual order note"
           enterkeyhint="done" autocomplete="off">
+        <div class="staff-order-cart-head"><h4>Review order</h4><button type="button" data-clear-staff-order>Clear cart</button></div>
+        <div class="staff-order-results" id="staffCartRows"></div>
       </div>
       <div class="staff-order-cart" id="staffCartBar"></div>
     </section>`;

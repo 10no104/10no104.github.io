@@ -3586,27 +3586,35 @@ body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
   bottom: auto;
 }
 #tableOrderHistoryModal:has(.is-ordering) {
-  container: order-viewport / size;
+  align-items: start;
   padding: 0;
 }
 #tableOrderHistoryModal .table-modal.is-ordering,
 #tableOrderHistoryModal .table-modal.is-moving {
-  width: min(720px, 100%);
-  height: min(880px, 100%);
   max-height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
-#tableOrderHistoryModal .table-modal.is-ordering { width: min(1120px, 100%); }
+#tableOrderHistoryModal .table-modal.is-moving {
+  width: min(720px, 100%);
+  height: min(880px, 100%);
+}
+#tableOrderHistoryModal .table-modal.is-ordering {
+  width: min(1120px, 100%);
+  height: 100%;
+  border-radius: 0;
+}
 #tableOrderHistoryModal .table-modal-top { flex: none; }
-#tableOrderHistoryModal #tableManualOrderPanel:not(:empty),
 #tableMovePanel {
   flex: 1;
   padding: 12px 14px max(12px, env(safe-area-inset-bottom));
   min-height: 0;
 }
-#tableManualOrderPanel:not(:empty) {
+#tableOrderHistoryModal #tableManualOrderPanel:not(:empty) {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 10px max(4px, env(safe-area-inset-bottom));
   container: order-entry / size;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -3616,11 +3624,11 @@ body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   height: 100%;
-  gap: 10px;
+  gap: 6px;
   min-height: 0;
 }
-#staffMenuBrowse { grid-template-rows: auto auto minmax(0, 1fr); }
-#staffCartReview, #tableMovePanel { grid-template-rows: auto minmax(0, 1fr) auto; }
+#staffMenuBrowse, #staffCartReview { grid-template-rows: auto auto minmax(0, 1fr); }
+#tableMovePanel { grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px; }
 .staff-order-panel h4, #tableMovePanel h4, #tableMovePanel p {
   margin: 0;
   padding: 5px 2px;
@@ -3644,7 +3652,7 @@ body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: 46px;
+  min-height: 44px;
   padding: 9px 12px;
   border: 1px solid #cbbaad;
   border-radius: 11px;
@@ -3685,9 +3693,9 @@ body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
 .staff-order-result {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
+  align-items: start;
   gap: 8px;
-  padding: 9px;
+  padding: 6px 8px;
   border: 1px solid #e5dbd0;
   border-radius: 12px;
   background: #fff;
@@ -3721,7 +3729,7 @@ body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: 8px;
   border-top: 1px solid #ded3c9;
-  padding-top: 9px;
+  padding-top: 4px;
 }
 .staff-order-cart button, .move-confirm button {
   min-height: 50px;
@@ -4917,7 +4925,6 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
 #tableOrderLedgerPanel .party-ledger-panel > p { margin: 0; color: #604d41; font-size: .92rem; }
 
 
-#tableManualOrderPanel:not(:empty),
 #tableOrderLedgerPanel:not(:empty) { padding: 0 16px 12px; }
 .table-bill-layout {
   display: grid;
@@ -5195,15 +5202,12 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
   #tableOrderHistoryModal .table-modal-top p { font-size: .8rem; margin-top: 0; }
   #tableOrderHistoryModal .table-modal-top button { font-size: .84rem; padding: 0 5px; }
   #tableOrderHistoryModal .table-modal-top .modal-close { font-size: 1.2rem; width: 44px; }
-  #tableOrderHistoryModal:has(.is-ordering) { padding: 0; }
-  #tableOrderHistoryModal .table-modal.is-ordering { border-radius: 0; }
-  #tableOrderHistoryModal #tableManualOrderPanel:not(:empty), #tableMovePanel {
+  #tableMovePanel {
     padding: 8px 9px max(8px, env(safe-area-inset-bottom));
+    gap: 7px;
   }
-  #staffMenuBrowse, .staff-order-panel, #staffCartReview, #tableMovePanel { gap: 7px; }
-  .staff-order-cart { padding-top: 6px; }
   .staff-order-cart button { font-size: .87rem; min-height: 46px; }
-  .staff-order-result { gap: 5px; padding: 7px; }
+  .staff-order-result { gap: 5px; }
   .staff-order-result-copy { font-size: .88rem; }
   .staff-order-result-copy small { font-size: .74rem; }
   .staff-order-stepper { grid-template-columns: 44px 26px 44px; }
@@ -5271,84 +5275,54 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
   #tableOrderHistoryModal .table-modal:is(.is-details, .is-payment) { overflow-y: auto; }
   :is(.is-details, .is-payment) .table-bill-layout, :is(.is-details, .is-payment) .table-order-history-list { flex: none; overflow: visible; }
 }
-/* Measure the space above the keyboard, even when the layout viewport stays tall. */
-@container order-viewport (max-height: 600px) {
-  #tableOrderHistoryModal .table-modal.is-ordering { border-radius: 0; }
-  #tableOrderHistoryModal .is-ordering .table-modal-top { padding: 4px 10px; }
-  #tableOrderHistoryModal .is-ordering .table-heading {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0 14px;
-  }
-  #tableOrderHistoryModal .is-ordering h3 { font-size: 1.15rem; }
-  #tableOrderHistoryModal .is-ordering .table-heading p { margin: 0; font-size: .82rem; }
-  #tableOrderHistoryModal #tableManualOrderPanel:not(:empty) {
-    padding: 5px 10px max(5px, env(safe-area-inset-bottom));
-  }
-  #staffMenuBrowse, .staff-order-panel, #staffCartReview { gap: 6px; }
-  .staff-order-cart { padding-top: 4px; }
-  .staff-order-results h4 { padding: 0; }
-  .staff-order-result { padding: 6px 8px; }
+/* The keyboard changes the available height. Keep the dialog, fields and
+   result columns anchored to the same positions throughout that resize. */
+#tableOrderHistoryModal .is-ordering .table-modal-top { padding: 2px 10px; }
+#tableOrderHistoryModal .is-ordering .table-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
 }
-@container order-viewport (min-width: 701px) and (min-height: 601px) {
-  #tableOrderHistoryModal .table-modal.is-ordering {
-    width: min(1120px, calc(100% - 24px));
-    height: min(880px, calc(100% - 24px));
-  }
-}
-@container order-entry (min-width: 680px) {
-  .staff-order-results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@container order-entry (min-width: 680px) and (max-height: 545px) {
-  #staffMenuBrowse {
-    grid-template-columns: minmax(260px, 34%) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  #staffManualMenuResults { grid-column: 1 / -1; }
-}
+#tableOrderHistoryModal .is-ordering h3 { font-size: 1.15rem; }
+#tableOrderHistoryModal .is-ordering .table-heading p { margin: 0; font-size: .82rem; }
+.staff-order-results h4 { padding: 0; }
 
-/* On a short screen keep the active input and actions together, with the
-   entire height of the other column available for scrolling the items. */
-@container order-entry (max-height: 300px) and (min-width: 490px) {
+@container order-entry (min-width: 680px) {
   .staff-order-panel {
-    grid-template-columns: clamp(215px, 38%, 326px) minmax(0, 1fr);
+    grid-template-columns: clamp(220px, 28%, 310px) minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
-    gap: 5px 12px;
+    gap: 6px 12px;
   }
   #staffMenuBrowse:not([hidden]), #staffCartReview:not([hidden]) { display: contents; }
-  #staffManualMenuResults, #staffCartRows {
+  .staff-order-results {
     grid-column: 2;
     grid-row: 1 / 4;
-    grid-template-columns: minmax(0, 1fr);
+    scrollbar-gutter: stable;
+    grid-template-columns: repeat(auto-fit, minmax(265px, 1fr));
   }
-  .staff-order-categories { align-self: start; }
-  .staff-order-category { padding-inline: 10px; }
-  .staff-order-cart { grid-column: 1; grid-row: 3; gap: 5px; padding-top: 0; border: 0; }
-  .staff-order-cart button { min-height: 44px; padding-inline: 3px; font-size: .85rem; }
-  .staff-order-search, .staff-order-note { align-self: start; }
-}
-@container order-entry (min-width: 490px) and (min-height: 194px) and (max-height: 300px) {
   .staff-order-categories {
-    align-self: stretch;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     align-content: start;
-    flex-wrap: wrap;
     overflow: auto;
     overscroll-behavior: contain;
   }
+  .staff-order-category { border-radius: 12px; padding-inline: 6px; overflow-wrap: anywhere; }
+  .staff-order-cart-head { align-self: start; }
+  .staff-order-cart { grid-column: 1; grid-row: 3; gap: 5px; padding-top: 0; border: 0; }
+  .staff-order-cart button { min-height: 44px; padding-inline: 3px; font-size: .85rem; }
 }
-@container order-entry (max-height: 143px) or ((max-height: 245px) and (max-width: 489px)) {
+@container order-entry (max-height: 143px) or ((max-height: 245px) and (width < 680px)) {
   .staff-order-categories, .staff-order-cart-head { display: none; }
 }
-@container order-entry (max-height: 245px) and (max-width: 489px) {
-  #staffMenuBrowse { grid-template-rows: auto minmax(0, 1fr); }
-  #staffCartReview { grid-template-rows: minmax(0, 1fr) auto; }
-  .staff-order-panel { min-height: 185px; }
+@container order-entry (max-height: 245px) and (width < 680px) {
+  #staffMenuBrowse, #staffCartReview { grid-template-rows: auto minmax(0, 1fr); }
+  .staff-order-panel { min-height: 175px; }
 }
-@container order-viewport (max-height: 170px) {
-  #tableOrderHistoryModal .is-ordering .table-modal-top { padding-block: 0; }
-  #tableOrderHistoryModal #tableManualOrderPanel:not(:empty) { padding-block: 1px; }
-  .staff-order-panel { row-gap: 2px; }
+@container order-entry (max-height: 100px) and (min-width: 680px) {
+  .staff-order-panel { row-gap: 1px; }
+  .staff-order-cart button { min-height: 40px; }
 }
 
 .is-summary .table-option-empty { margin: 0; padding: 22px 15px; text-align: center; }
