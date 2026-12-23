@@ -11,7 +11,7 @@ function queen() {
   const state = {
     partyQrPoolAvailable: true, selectedPartyTableCodes: new Set(),
     diningRequests: [{ party_id: 1, kind: "order", items: [{ quantity: 1 }] }],
-    adjustmentSavingIds: new Set()
+    adjustmentSavingIds: new Set(), staffOrderDrafts: new Map(), staffManualCart: {}, staffManualNote: ""
   };
   const context = vm.createContext({
     state, DiningBill, requestCurrency: new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" })
@@ -23,6 +23,8 @@ function queen() {
     "servedCount", "renderFloorTable", "escapeHtml", "renderBillControls", "buildSimpleBillData",
     "receivedRounding", "displayCents", "formatRequestMoney",
     "renderTableSummary", "renderVoidRows", "renderOrderItemCustomizations",
+    "staffCartItems", "staffCartPreviewRows", "hasStaffOrderDraft", "staffOrderLabel",
+    "openTableOrderHistoryModal", "dismissTableOrderHistoryModal", "closeTableOrderHistoryModal",
     "billColor", "renderSplitItems", "renderSplitControls",
     "normalizeDiningRequest", "mergeDiningRequestRows", "submitDiningStaffOrder", "reconcileDiningRequests",
     "refreshDiningPartySnapshot", "loadTableOrderBalance",
@@ -42,6 +44,60 @@ function queen() {
   });
   return context;
 }
+
+test("the live cart shows quantities and line totals even outside the current menu filter", () => {
+  const ctx = queen();
+  Object.assign(ctx.state, {
+    staffManualCart: { 1: 2, 2: 1, 3: 0 }, staffMenuQuery: "치킨", staffMenuCategory: "Chicken",
+    staffMenuItems: [
+      { id: 1, name_ko: "치킨", price: 15.55 },
+      { id: 2, name_en: "Rice & <Soup>", price: 6 },
+      { id: 3, name_en: "Tea", price: 2 }
+    ]
+  });
+  const html = ctx.staffCartPreviewRows(ctx.staffCartItems());
+  assert.match(html, /2×.*치킨\s*<\/span>\s*<strong>\$31\.10/);
+  assert.match(html, /1×.*Rice &amp; &lt;Soup&gt;/);
+  assert.doesNotMatch(html, /Tea/);
+});
+
+test("dismissed drafts stay with one party, retain retry keys and expire when the party leaves", async () => {
+  const ctx = queen();
+  const { state } = ctx;
+  const element = { focus() {}, replaceChildren() {}, setAttribute() {}, classList: { add() {}, remove() {} } };
+  Object.assign(ctx, {
+    document: { getElementById: () => element, querySelector: () => element },
+    paymentDialog: {}, guestDialog: {}, shareDialog: {}, correctionDialog: {},
+    tableMinuteTimer: null, clearTimeout() {}, renderTableOrderHistoryModal() {}, loadTableOrderBalance() {},
+    partyReadId: 0, appliedPartyRead: 0
+  });
+  const table = state.partySnapshot.tables[0];
+  state.partySnapshot.parties.push({ id: 2, status: "ACTIVE" });
+  ctx.openTableOrderHistoryModal("C1");
+  state.staffManualCart = { 7: 2 };
+  state.staffManualNote = "덜 맵게";
+  state.staffOrderAttempt = { key: "retry" };
+  ctx.dismissTableOrderHistoryModal();
+  table.current_party_id = 2;
+  ctx.openTableOrderHistoryModal("C1");
+  assert.equal(ctx.hasStaffOrderDraft(), false);
+  assert.equal(state.staffOrderAttempt, null);
+  ctx.dismissTableOrderHistoryModal();
+  table.current_party_id = 1;
+  ctx.openTableOrderHistoryModal("C1");
+  assert.equal(state.staffManualCart[7], 2);
+  assert.equal(state.staffManualNote, "덜 맵게");
+  assert.equal(state.staffOrderAttempt.key, "retry");
+  ctx.closeTableOrderHistoryModal();
+  ctx.openTableOrderHistoryModal("C1");
+  assert.equal(ctx.hasStaffOrderDraft(), false);
+  state.staffManualCart = { 7: 1 };
+  ctx.dismissTableOrderHistoryModal();
+  assert.equal(state.staffOrderDrafts.size, 1);
+  ctx.fetchDiningAdminSnapshot = async () => ctx.normalizeDiningPartySnapshot({ parties: [{ id: 1, status: "CLOSED" }] });
+  await ctx.refreshDiningPartySnapshot();
+  assert.equal(state.staffOrderDrafts.size, 0);
+});
 
 test("staff orders go to the matching ticket for manual confirmation only on success", async () => {
   const ctx = queen();
