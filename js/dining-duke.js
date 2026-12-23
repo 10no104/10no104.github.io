@@ -18,6 +18,9 @@
   let servedTickets = [];
   let focusedId = null;
   let arrivals = [];
+  const seenOrders = new Set();
+  const freshOrders = new Map();
+  let nextExpiry = Infinity;
   let toastTimeout;
   let audio;
   let wakeLock;
@@ -228,6 +231,7 @@
     const focused = document.activeElement;
     const focusedZone = focused?.closest(".zone-body");
     for (const zone of zones) zone.body.innerHTML = zone.html;
+    highlightOrders();
     updateTimes();
     fitBoard();
     if (focusedZone && focused.dataset.ticket) {
@@ -347,11 +351,34 @@
     });
   }
 
-  function announce(previous) {
+  // Keep each ticket's original arrival time across board rebuilds and later batches.
+  function highlightOrders(now = Date.now()) {
+    if (!freshOrders.size) return;
+    nextExpiry = Infinity;
+    const pending = new Set(tickets.map(ticket => ticket.id));
+    for (const [id, received] of freshOrders) {
+      const until = received + 30000;
+      if (now >= until || !pending.has(id)) freshOrders.delete(id);
+      else nextExpiry = Math.min(nextExpiry, until);
+    }
+    for (const row of document.querySelectorAll("#board .dish-line[data-order]")) {
+      const received = freshOrders.get(Number(row.dataset.order));
+      const fresh = received !== undefined;
+      if (row.classList.contains("is-fresh") === fresh) continue;
+      // Resume the pulse at its original position when the board redraws.
+      row.style.animationDelay = fresh ? `${Math.min(0, received - now)}ms` : "";
+      row.classList.toggle("is-fresh", fresh);
+    }
+  }
+
+  function announce() {
     const scoped = DukeOrders.station(tickets, station);
-    const incoming = scoped.filter(t => !previous.has(t.id));
+    const incoming = scoped.filter(t => !seenOrders.has(t.id));
     arrivals = arrivals.filter(id => scoped.some(t => t.id === id));
     if (incoming.length) {
+      const now = Date.now();
+      for (const ticket of incoming) freshOrders.set(ticket.id, now);
+      highlightOrders(now);
       arrivals.push(...incoming.map(t => t.id));
       chime();
       clearTimeout(toastTimeout);
@@ -359,11 +386,15 @@
     }
     if (!arrivals.length) return clearNotice();
     const latest = scoped.find(t => t.id === arrivals.at(-1));
-    $("arrival").textContent = arrivals.length > 1 ? `${arrivals.length} new tickets · View` : `New ticket · ${latest.table} →`;
+    const korean = $("language").value === "ko";
+    $("arrival").textContent = arrivals.length > 1
+      ? (korean ? `새 주문 ${arrivals.length}건 →` : `${arrivals.length} new tickets →`)
+      : `${korean ? "새 주문" : "New ticket"} · ${latest.table} →`;
     $("arrival").hidden = false;
   }
 
   function clearNotice() {
+    clearTimeout(toastTimeout);
     arrivals = [];
     $("arrival").hidden = true;
   }
@@ -433,7 +464,8 @@
         reloadMenu ? loadMenu() : menu
       ]);
       if (!active) return;
-      const previous = new Set([...tickets, ...servedTickets].map(ticket => ticket.id));
+      // An undo or a table returning after a sync is not a new order.
+      for (const ticket of [...tickets, ...servedTickets]) seenOrders.add(ticket.id);
       const initial = !orders;
       if (reloadMenu && nextMenu) menuCheckedAt = Date.now();
       menu = nextMenu || menu;
@@ -446,7 +478,7 @@
       if (full) reconciledAt = Date.now();
       syncError = false;
       draw();
-      if (!initial) announce(previous);
+      if (!initial) announce();
     } catch (error) {
       if (!active) return;
       for (const id of ids) changed.add(id);
@@ -513,6 +545,9 @@
     clearTimeout(nextCheck);
     clearTimeout(debounce);
     clearNotice();
+    seenOrders.clear();
+    freshOrders.clear();
+    nextExpiry = Infinity;
     if (channel) void client.removeChannel(channel);
     $("focusTicket").close();
     $("preferences").close();
@@ -543,6 +578,7 @@
     void subscribe(session);
     timer = setInterval(() => {
       const now = Date.now();
+      if (now >= nextExpiry) highlightOrders(now);
       if (now >= nextLate) draw();
       else if (now >= nextMinute) updateTimes();
       updateConnection();
