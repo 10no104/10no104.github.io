@@ -3,72 +3,85 @@
 <head>
   <meta charset="utf-8">
   <script src="../js/error-monitor.js?v=20261223-1"></script>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111214">
-  <title>Duke · Downtown Kitchen | EHWA</title>
-  <link rel="icon" href="../assets/duke.svg">
-  <link rel="stylesheet" href="../css/dining-duke.css?v=20261223-1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#1d130f">
+  <title>Duke · Kitchen Orders | EHWA · Downtown</title>
+  <link rel="icon" href="../assets/favicon-dark.webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/global.css?v=20260423-10">
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261223-7">
+  <link rel="stylesheet" href="../css/dining-duke.css?v=20261223-2">
 </head>
 <body>
-  <section id="gate">
-    <form id="login">
-      <h1><span class="brand"><img src="../assets/duke.svg" alt="" width="36" height="32">DUKE</span></h1>
-      <p>Downtown Kitchen</p>
-      <label for="pin">Staff PIN</label>
-      <input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required>
-      <div id="keypad"></div>
-      <button class="primary" id="enter" disabled>Open Duke</button>
-      <div role="status" id="access">Checking staff session…</div>
+  <section class="staff-auth-gate" id="gate" aria-label="Staff sign in">
+    <form class="staff-auth-card" id="login">
+      <h1>Downtown · Staff PIN</h1>
+      <p>Enter your 4-digit EHWA staff PIN to open Duke.</p>
+      <label>4-digit PIN<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required></label>
+      <button type="submit" class="pill-btn primary" id="enter" disabled>Open Duke</button>
+      <p class="staff-auth-status" role="status" id="access">Checking staff session…</p>
     </form>
   </section>
 
-  <div id="kitchen" hidden>
-    <div class="sticky">
-      <header>
-        <h1><span class="brand"><img src="../assets/duke.svg" alt="" width="36" height="32">DUKE</span><span class="location">Downtown</span></h1>
-        <button id="sync" title="Refresh orders"><span class="dot"></span><span id="connection" role="status">Syncing</span></button>
-        <time id="clock"></time>
-        <div class="actions">
-          <button id="sound" class="icon" aria-label="Enable order chime" title="Enable order chime" aria-pressed="false"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#mute"/></svg></button>
-          <button id="fullscreen" class="icon" aria-label="Full screen" title="Full screen"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#expand"/></svg></button>
-          <button id="settings" class="icon" aria-label="Display settings" title="Display settings"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#settings"/></svg></button>
-        </div>
-      </header>
-      <div id="warning" role="alert" hidden></div>
-      <div class="toolbar">
-        <nav id="filters" aria-label="Ticket status">
-          <button data-status="all" aria-pressed="true">All<span class="wide">&nbsp;tickets</span><b>0</b></button>
-          <button data-status="new" aria-pressed="false"><span class="dot"></span>New<b>0</b></button>
-          <button data-status="confirmed" aria-pressed="false"><span class="dot"></span>Confirmed<b>0</b></button>
-          <button data-status="late" aria-pressed="false"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#timer"/></svg>15m+<b>0</b></button>
-        </nav>
-        <div class="tools">
-          <label class="station"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#food"/></svg>
-            <select id="station" aria-label="Station">
-              <option value="food">Food</option>
-              <option value="all">All items</option>
-              <option value="drinks">Drinks</option>
-            </select>
-            <svg aria-hidden="true"><use href="../assets/duke-icons.svg#down"/></svg>
-          </label>
-          <div class="views" role="group" aria-label="View">
-            <button data-view="tickets" aria-pressed="true"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#grid"/></svg>Tickets</button>
-            <button data-view="dishes" aria-pressed="false"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#dish"/></svg>By dish</button>
-          </div>
+  <div id="kitchen" class="shell" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <a class="logo-link" href="../index.html" aria-label="EHWA home">
+          <img src="../assets/logo-dark.webp" alt="EHWA logo">
+        </a>
+        <div class="brand-copy">
+          <p>Kitchen Operations</p>
+          <h1>Downtown</h1>
         </div>
       </div>
-    </div>
-    <main id="board" aria-label="Kitchen orders"></main>
-    <div id="notice" role="status"><button id="arrival" hidden></button></div>
+      <div class="topbar-actions">
+        <div class="business-day-control">
+          <span class="request-sync-status" id="sync">
+            <span id="connection" role="status">Syncing</span>
+            <time id="clock"></time>
+          </span>
+        </div>
+        <a class="pill-btn" href="./queen.html" target="_blank" rel="noopener">Queen</a>
+        <button id="sound" class="pill-btn" aria-label="Enable order chime" title="Enable order chime" aria-pressed="false"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#mute"/></svg></button>
+        <button id="fullscreen" class="pill-btn" aria-label="Full screen" title="Full screen"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#expand"/></svg></button>
+        <button id="settings" class="pill-btn" aria-label="Display settings" title="Display settings"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#settings"/></svg></button>
+      </div>
+    </header>
+
+    <main class="purpose-panel order-workspace">
+      <div id="warning" role="alert" hidden></div>
+      <div class="request-toolbar">
+        <h2>Orders</h2>
+        <div class="order-key" role="group" aria-label="Station">
+          <button data-station="food" aria-pressed="true"><span data-menu-type="food">Food</span></button>
+          <button data-station="drinks" aria-pressed="false"><span data-menu-type="drink">Drink</span></button>
+          <button data-station="all" aria-pressed="false">All</button>
+        </div>
+        <div class="order-tools">
+          <select id="status" class="request-refresh-btn" aria-label="Order status">
+            <option value="all">All orders</option>
+            <option value="new">New</option>
+            <option value="confirmed">In progress</option>
+            <option value="late">15m+</option>
+          </select>
+          <button class="request-refresh-btn" id="byDish" aria-pressed="false">By dish</button>
+          <button class="request-refresh-btn" id="reload">Refresh</button>
+        </div>
+      </div>
+      <div id="board" class="request-queue" aria-label="Kitchen orders"></div>
+    </main>
+    <div id="notice" role="status"><button class="request-action-btn" id="arrival" hidden></button></div>
   </div>
 
-  <dialog id="focusTicket" aria-label="Order details">
-    <div class="dialog-head"><strong>Order details</strong><button id="closeTicket" class="icon" aria-label="Close ticket" title="Close ticket"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#close"/></svg></button></div>
+  <dialog class="order-dialog" id="focusTicket" aria-label="Order details">
+    <div class="dialog-head"><strong>Order details</strong><button id="closeTicket" class="request-refresh-btn" aria-label="Close ticket" title="Close ticket"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#close"/></svg></button></div>
     <div id="detailWarning" role="alert" hidden></div>
     <div id="detail"></div>
   </dialog>
-  <dialog id="preferences" aria-labelledby="displayTitle">
-    <div class="dialog-head"><h2 id="displayTitle">Display settings</h2><button id="closeSettings" class="icon" aria-label="Close settings" title="Close settings"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#close"/></svg></button></div>
+  <dialog class="order-dialog" id="preferences" aria-labelledby="displayTitle">
+    <div class="dialog-head"><h2 id="displayTitle">Display settings</h2><button id="closeSettings" class="request-refresh-btn" aria-label="Close settings" title="Close settings"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#close"/></svg></button></div>
     <label>Menu names<select id="language">
       <option value="en">English first</option>
       <option value="ko">한국어 먼저</option>
@@ -83,15 +96,14 @@
       <option value="recent">Newest first</option>
     </select></label>
     <p id="verified"></p>
-    <button id="reload"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#refresh"/></svg>Refresh orders</button>
     <p>Confirm and serve orders in <a href="./queen.html" target="_blank" rel="noopener">Queen</a>. Signing out also signs out Queen in this browser for Downtown.</p>
-    <button id="logout">Log out</button>
+    <button class="request-refresh-btn" id="logout">Log out</button>
   </dialog>
 
   <script src="../js/dining-branch.js?v=20261217-8"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
   <script src="../js/dining-staff.js?v=20261223-1"></script>
-  <script src="../js/duke-orders.js?v=20261223-1"></script>
-  <script src="../js/dining-duke.js?v=20261223-1"></script>
+  <script src="../js/duke-orders.js?v=20261223-2"></script>
+  <script src="../js/dining-duke.js?v=20261223-2"></script>
 </body>
 </html>

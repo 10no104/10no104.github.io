@@ -18,7 +18,8 @@ function setup(replies, replacement = "new") {
   };
   const context = vm.createContext({
     navigator: { onLine: true }, setTimeout: callback => callback(),
-    window, document, QR_STORE: "uptown", QR_STORE_LABEL: "Uptown", state: { reservationRefreshHandle: 7 },
+    window, document, QR_STORE: "uptown", QR_STORE_LABEL: "Uptown",
+    state: { reservationRefreshHandle: 7, staffOrderDrafts: new Map([[1, {}]]) },
     stopDiningRealtime() {}, stopOrderAlarm() {}, setOrderEditMode() {},
     ReservationAPI: {
       watch: () => () => calls.push("unsubscribe"),
@@ -69,6 +70,7 @@ test("Queen stops polling and clears staff data until PIN login on a definitive 
     const { board, calls, elements, context } = setup(responses, replacement);
     await assert.rejects(board.fetchRows(), /denied/);
     assert.equal(elements.staffAuthGate.hidden, false);
+    assert.equal(context.state.staffOrderDrafts.size, 0);
     assert.equal(board.token(), null);
     assert.deepEqual(calls.slice(-4), ["clear 7", "unsubscribe", "clear cache", "reset"]);
     const count = calls.length;

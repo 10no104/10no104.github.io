@@ -4,13 +4,24 @@ const DukeOrders = (() => {
   const clean = value => String(value ?? "").trim();
   const menuId = item => Number(clean(item.menuId ?? item.menu_id).replace(/^menu-/, ""));
 
+  // Queen also checks the option IDs. Some menus only supply a label like
+  // "Onion" for both additions and removals.
+  function optionText(option) {
+    if (!option) return "";
+    const label = clean(option.label);
+    const group = clean(option.groupLabel);
+    const fields = [option.groupId, group, option.optionId, label].join(" ");
+    if (/remove|without|exclude|omit|no[-\s]|빼|제외|삭제/i.test(fields)) {
+      return "Remove: " + (label || group);
+    }
+    return [group, label].filter(Boolean).join(": ");
+  }
+
   function line(item, menu) {
     const quantity = Number(item.quantity) - Number(item.servedQuantity || 0);
     if (!(quantity > 0) || ["canceled", "completed", "served"].includes(item.status)) return null;
     const category = item.category || menu.get(menuId(item)) || item.menuType;
-    const options = (Array.isArray(item.customizations) ? item.customizations : []).map(option =>
-      [clean(option?.groupLabel), clean(option?.label)].filter(Boolean).join(": ")
-    ).filter(Boolean);
+    const options = (Array.isArray(item.customizations) ? item.customizations : []).map(optionText).filter(Boolean);
     return {
       quantity, menuId: menuId(item),
       en: clean(item.nameEn), ko: clean(item.nameKo),
@@ -47,6 +58,8 @@ const DukeOrders = (() => {
       if (!items.length) continue;
       result.push({
         id: Number(row.id), at, items, note: clean(row.note),
+        tableKey: partyId ? "party-" + partyId : "table-" + clean(row.table_code),
+        joined: parties.get(partyId)?.length > 1,
         table: parties.get(partyId)?.join(" + ") || clean(row.table_code) || "—",
         status: row.status === "new" ? "new" : "confirmed"
       });
@@ -59,6 +72,19 @@ const DukeOrders = (() => {
     return tickets.map(ticket => ({
       ...ticket, items: ticket.items.filter(item => item.drink === (mode === "drinks"))
     })).filter(ticket => ticket.items.length);
+  }
+
+  function byTable(tickets) {
+    const groups = new Map();
+    for (const ticket of tickets) {
+      const key = ticket.status + ":" + ticket.tableKey;
+      if (!groups.has(key)) groups.set(key, { orders: [], left: 0, oldest: ticket.at });
+      const group = groups.get(key);
+      group.orders.push(ticket);
+      group.left += ticket.items.reduce((sum, item) => sum + item.quantity, 0);
+      group.oldest = Math.min(group.oldest, ticket.at);
+    }
+    return [...groups.values()];
   }
 
   function byDish(tickets) {
@@ -98,7 +124,7 @@ const DukeOrders = (() => {
     return [...updates, ...rows.filter(row => !changed.has(Number(row.id)))];
   }
 
-  return { tickets, station, byDish, readOrders };
+  return { tickets, station, byTable, byDish, readOrders };
 })();
 
 if (typeof module !== "undefined") module.exports = DukeOrders;

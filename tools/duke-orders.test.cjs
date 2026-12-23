@@ -77,6 +77,28 @@ test("dish totals keep options, notes and per-ticket counts distinct", () => {
   assert.equal(groups[3].orderNote, "No onions");
 });
 
+test("Queen table groups keep new tickets separate, with outstanding units and the oldest timer", () => {
+  const rows = tickets([
+    order, { ...order, id: 121, status: "preparing" },
+    { ...order, id: 122, created_at: "2026-12-22T23:33:00Z", items: [{ ...dish, servedQuantity: 1 }] }
+  ]).reverse();
+  const [incoming, preparing] = Duke.byTable(rows);
+  assert.deepEqual(incoming.orders.map(t => t.id), [122, 120]);
+  assert.equal(incoming.oldest, Date.parse(order.created_at));
+  assert.equal(incoming.left, 5);
+  assert.equal(incoming.orders[0].joined, true);
+  assert.deepEqual(preparing.orders.map(t => t.id), [121]);
+  assert.equal(preparing.left, 3);
+});
+
+test("a removal given only by the option ID stays separate in the dish tally", () => {
+  const items = ["add", "remove"].map(groupId => ({
+    ...dish, customizations: [{ groupId, label: "Onion" }]
+  }));
+  const groups = Duke.byDish(tickets([{ ...order, items }]));
+  assert.deepEqual(groups.map(g => g.options), [["Onion"], ["Remove: Onion"]]);
+});
+
 test("Duke recovers missed events and fetches only changed rows during reconciliation", async () => {
   const calls = [];
   let remote = [{ id: 1, updated_at: "a" }, { id: 2, updated_at: "b" }, { id: 3, updated_at: "c" }];

@@ -10,10 +10,10 @@
   const lateAfter = 15 * 60000;
   const title = document.title;
   const prefKey = "ehwa_duke:" + QR_STORE + ":";
-  const filters = document.querySelectorAll("[data-status]");
-  const views = document.querySelectorAll("[data-view]");
-  let filter = "all";
-  let view = "tickets";
+  const stations = document.querySelectorAll("[data-station]");
+  let station = "food";
+  let byDish = false;
+  let expandTable = false;
   let tickets = [];
   let markup = "";
   let focusedId = null;
@@ -39,50 +39,65 @@
   let reconcile = false;
   const changed = new Set();
 
-  function lineMarkup(item) {
+  function lineMarkup(item, detail = false) {
     const korean = $("language").value === "ko";
     const primary = korean ? item.ko : item.en;
     const secondary = korean ? item.en : item.ko;
-    return `<div class="line">
-      <b class="quantity">${item.quantity}</b>
-      <div class="menu">
-        <strong>${esc(primary || secondary || "Menu item")}</strong>
-        ${primary && secondary && secondary !== primary ? `<span class="alternate">${esc(secondary)}</span>` : ""}
-        ${item.options.map(option => `<span class="option">${esc(option)}</span>`).join("")}
-        ${item.note ? `<span class="option">${esc(item.note)}</span>` : ""}
+    const alternate = detail && primary && secondary && secondary !== primary;
+    const options = item.options.map(option => {
+      const kind = option.startsWith("Remove:") ? "removed" : "added";
+      return `<div class="order-customization-line is-${kind}">${esc(option)}</div>`;
+    }).join("");
+    return `<div class="request-item-row" data-menu-type="${item.drink ? "drink" : "food"}">
+      <strong class="quantity">${item.quantity}×</strong>
+      <div class="request-item-row-copy">
+        <span>${esc(primary || secondary || "Menu item")}</span>
+        ${alternate ? `<small>${esc(secondary)}</small>` : ""}
+        ${options}
+        ${item.note ? noteMarkup(item.note) : ""}
       </div>
     </div>`;
   }
 
-  const noteMarkup = note => note ? `<div class="note">${icon("note")}<span>${esc(note)}</span></div>` : "";
+  const noteMarkup = note => note ? `<p class="request-note">${esc(note)}</p>` : "";
 
-  function ticketMarkup(ticket, detail = false) {
-    const { id, table, at, status, items, note } = ticket;
-    const label = status === "new" ? "New" : "Confirmed";
-    return `<article class="ticket ${status}" data-order="${id}">
-      <div class="ticket-head">
-        <div class="headline">
-          <strong class="table">${esc(table)}</strong>
-          <span class="age" data-time="${at}">${icon("timer")}<b></b></span>
-        </div>
-        <div class="meta">
-          <span class="state">${status === "new" ? '<span class="dot"></span>' : icon("check")}${label}</span>
-          <span>#${id}</span>
-          <time>${Number.isFinite(at) ? torontoTime.format(at) : "—"}</time>
-        </div>
+  function tableMarkup({ orders, left, oldest }, detail = false) {
+    const first = orders[0];
+    const label = (first.joined ? "Tables " : "Table ") + first.table;
+    const isNew = first.status === "new";
+    return `<article class="table-ticket ${first.joined ? "is-group" : "is-single"}">
+      <div class="ticket-heading">
+        <strong>${esc(label)}</strong>
+        <span class="left">${left} left</span>
+        <time class="age" data-time="${oldest}"><b></b></time>
       </div>
-      <div class="lines">${items.map(lineMarkup).join("")}</div>
-      ${noteMarkup(note)}
-      ${detail ? "" : `<button class="open" data-ticket="${id}" aria-label="Enlarge table ${esc(table)}, order ${id}"></button>`}
+      ${orders.map(order => `
+        <div class="request-card ${isNew ? "is-new" : ""}" data-order="${order.id}">
+          ${detail || orders.length > 1 ? `<div class="ticket-meta">
+            ${detail ? (isNew ? "New" : "In progress") + " · " : ""}#${order.id}
+            · ${Number.isFinite(order.at) ? torontoTime.format(order.at) : "—"}
+          </div>` : ""}
+          <div class="request-items">${order.items.map(item => lineMarkup(item, detail)).join("")}</div>
+          ${noteMarkup(order.note)}
+        </div>`).join("")}
+      ${detail ? "" : `<button class="enlarge" data-ticket="${first.id}" aria-label="Enlarge ${esc(label)}, ${left} left"></button>`}
     </article>`;
+  }
+
+  function sectionMarkup(title, groups) {
+    if (!groups.length) return "";
+    return `<section>
+      <div class="order-section-head"><h3>${title}<span>${groups.length}</span></h3></div>
+      <div class="table-tickets">${groups.map(group => tableMarkup(group)).join("")}</div>
+    </section>`;
   }
 
   function dishMarkup(dish) {
     return `<article class="dish">
       ${lineMarkup(dish)}${noteMarkup(dish.orderNote)}
       <div class="breakdown">${[...dish.orders].map(([ticket, count]) => `
-        <button class="${ticket.status}" data-ticket="${ticket.id}" title="Order #${ticket.id}">
-          <span class="dot"></span>${esc(ticket.table)} <b>×${count}</b>
+        <button class="${ticket.joined ? "is-group" : "is-single"}" data-ticket="${ticket.id}" title="Order #${ticket.id}">
+          ${esc(ticket.table)} ×${count}${ticket.status === "new" ? " · New" : ""}
         </button>`).join("")}
       </div>
     </article>`;
@@ -94,62 +109,45 @@
       $("focusTicket").close();
       return;
     }
-    // An enlarged ticket always includes the entire order, including other stations.
-    $("detail").innerHTML = ticketMarkup(ticket, true);
+    // Keep a tapped table's batches together, while a dish or alert opens one order.
+    const rows = expandTable
+      ? tickets.filter(t => t.tableKey === ticket.tableKey && t.status === ticket.status)
+      : [ticket];
+    $("detail").innerHTML = tableMarkup(DukeOrders.byTable(rows)[0], true);
   }
-
-  // Fill the shortest column first, keeping the DOM in ticket order. Measure
-  // the whole batch before setting spans so long menus need no inner scroll.
-  function packBoard() {
-    const board = $("board");
-    const cards = [...board.querySelectorAll("article")];
-    board.classList.toggle("packed", cards.length > 0);
-    if (!cards.length) return;
-    const style = getComputedStyle(board);
-    const gap = parseFloat(style.columnGap);
-    const step = parseFloat(style.gridAutoRows);
-    const spans = cards.map(card => Math.ceil((card.getBoundingClientRect().height + gap) / step));
-    cards.forEach((card, i) => { card.style.gridRowEnd = "span " + spans[i]; });
-  }
-  window.addEventListener("resize", packBoard);
 
   function draw() {
-    const scoped = DukeOrders.station(tickets, $("station").value);
+    const scoped = DukeOrders.station(tickets, station);
     const now = Date.now();
     nextLate = Infinity;
-    const overdue = scoped.filter(ticket => {
+    const filter = $("status").value;
+    const visible = scoped.filter(ticket => {
       const due = ticket.at + lateAfter;
       if (due > now) nextLate = Math.min(due, nextLate);
-      return due <= now;
+      return filter === "all" || filter === ticket.status || (filter === "late" && due <= now);
     });
-    let visible;
-    for (const button of filters) {
-      const key = button.dataset.status;
-      const rows = key === "all" ? scoped : key === "late" ? overdue : scoped.filter(t => t.status === key);
-      const selected = key === filter;
-      button.setAttribute("aria-pressed", selected);
-      button.querySelector("b").textContent = rows.length;
-      if (selected) visible = rows;
-    }
-    for (const button of views) button.setAttribute("aria-pressed", button.dataset.view === view);
-    if ($("sort").value === "recent") visible = visible.slice().reverse();
-    const resized = document.body.dataset.size !== $("size").value;
+    for (const button of stations) button.setAttribute("aria-pressed", button.dataset.station === station);
+    $("byDish").setAttribute("aria-pressed", byDish);
+    $("byDish").textContent = byDish ? "By table" : "By dish";
+    if ($("sort").value === "recent") visible.reverse();
     document.body.dataset.size = $("size").value;
     document.title = scoped.length ? `(${scoped.length}) ${title}` : title;
     let html;
     if (!reconciledAt) {
-      html = `<div class="empty">${icon("refresh")}<h2>${syncError ? "Waiting for connection" : "Loading orders…"}</h2></div>`;
+      html = `<div class="request-empty">${syncError ? "Waiting for connection" : "Loading orders…"}</div>`;
     } else if (!visible.length) {
-      const reset = tickets.length > 0;
-      html = `<div class="empty">${icon("dish")}<h2>${reset ? "No matching tickets" : "No open orders"}</h2>
-        ${reset ? '<button id="reset">Show all items</button>' : "<p>Incoming orders will appear here.</p>"}</div>`;
+      html = tickets.length
+        ? '<div class="request-empty">No matching orders <button class="request-refresh-btn" id="reset">Show all</button></div>'
+        : '<div class="request-empty">No orders in progress</div>';
+    } else if (byDish) {
+      html = `<div class="table-tickets">${DukeOrders.byDish(visible).map(dishMarkup).join("")}</div>`;
     } else {
-      html = view === "tickets" ? visible.map(ticket => ticketMarkup(ticket)).join("")
-        : DukeOrders.byDish(visible).map(dishMarkup).join("");
+      const groups = DukeOrders.byTable(visible);
+      html = sectionMarkup("New", groups.filter(g => g.orders[0].status === "new"))
+        + sectionMarkup("In progress", groups.filter(g => g.orders[0].status === "confirmed"));
     }
     const board = $("board");
-    const replaced = markup !== html;
-    if (replaced) {
+    if (markup !== html) {
       const focused = document.activeElement?.dataset.ticket;
       board.innerHTML = html;
       markup = html;
@@ -157,7 +155,6 @@
     }
     if ($("focusTicket").open) drawDetail();
     updateTimes();
-    if (replaced || resized) packBoard();
   }
 
   function updateTimes() {
@@ -204,7 +201,7 @@
   }
 
   function announce(previous) {
-    const scoped = DukeOrders.station(tickets, $("station").value);
+    const scoped = DukeOrders.station(tickets, station);
     const incoming = scoped.filter(t => !previous.has(t.id));
     arrivals = arrivals.filter(id => scoped.some(t => t.id === id));
     if (incoming.length) {
@@ -392,16 +389,6 @@
 
   const pin = $("pin");
   pin.addEventListener("input", () => { pin.value = pin.value.replace(/\D/g, "").slice(0, 4); });
-  $("keypad").innerHTML = [..."123456789C0⌫"].map(key =>
-    `<button type="button" data-key="${key}"${key === "⌫" ? ' aria-label="Backspace"' : ""}>
-      ${key === "⌫" ? icon("delete") : key === "C" ? "Clear" : key}
-    </button>`
-  ).join("");
-  $("keypad").addEventListener("click", event => {
-    const key = event.target.closest("button")?.dataset.key;
-    if (!key || pin.disabled) return;
-    pin.value = key === "C" ? "" : key === "⌫" ? pin.value.slice(0, -1) : (pin.value + key).slice(0, 4);
-  });
   $("login").addEventListener("submit", async event => {
     event.preventDefault();
     if ($("enter").disabled) return;
@@ -423,9 +410,18 @@
     draw();
     window.scrollTo(0, 0);
   }
-  for (const button of filters) button.onclick = () => { filter = button.dataset.status; changeView(); };
-  for (const button of views) button.onclick = () => { view = button.dataset.view; changeView(); };
-  for (const key of ["language", "station", "size", "sort"]) {
+  $("status").onchange = changeView;
+  $("byDish").onclick = () => { byDish = !byDish; changeView(); };
+  try {
+    const saved = localStorage.getItem(prefKey + "station");
+    if ([...stations].some(b => b.dataset.station === saved)) station = saved;
+  } catch { /* Storage can be disabled on shared tablets. */ }
+  for (const button of stations) button.onclick = () => {
+    station = button.dataset.station;
+    try { localStorage.setItem(prefKey + "station", station); } catch { /* Session only. */ }
+    changeView();
+  };
+  for (const key of ["language", "size", "sort"]) {
     const input = $(key);
     try {
       const saved = localStorage.getItem(prefKey + key);
@@ -437,7 +433,8 @@
     };
   }
 
-  function showTicket(id) {
+  function showTicket(id, group = false) {
+    expandTable = group;
     focusedId = id;
     drawDetail();
     updateTimes();
@@ -445,18 +442,18 @@
   }
   $("board").onclick = event => {
     if (event.target.id === "reset") {
-      filter = "all";
-      $("station").value = "all";
+      $("status").value = "all";
+      station = "all";
       changeView();
     }
     const id = Number(event.target.closest("[data-ticket]")?.dataset.ticket);
-    if (id) showTicket(id);
+    if (id) showTicket(id, !byDish);
   };
   $("arrival").onclick = () => {
     if (arrivals.length === 1) showTicket(arrivals[0]);
     else {
-      filter = "all";
-      view = "tickets";
+      $("status").value = "all";
+      byDish = false;
       draw();
       $("board").querySelector(`[data-order="${arrivals[0]}"]`)?.scrollIntoView({ block: "center" });
     }
@@ -465,11 +462,7 @@
   $("closeTicket").onclick = () => $("focusTicket").close();
   $("closeSettings").onclick = () => $("preferences").close();
   $("settings").onclick = () => $("preferences").showModal();
-  $("sync").onclick = () => queueCheck();
-  $("reload").onclick = () => {
-    $("preferences").close();
-    queueCheck();
-  };
+  $("reload").onclick = () => queueCheck();
   $("logout").onclick = async () => {
     lock();
     $("enter").disabled = true;
