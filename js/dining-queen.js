@@ -2485,7 +2485,7 @@ function staffMenuRows(items) {
   }).join("");
 }
 
-function refreshStaffMenuSearchResults() {
+function refreshStaffMenuSearchResults(fromCart = null) {
   const rows = document.getElementById("staffManualMenuResults");
   if (!rows) return;
   const category = state.staffMenuCategory;
@@ -2495,10 +2495,43 @@ function refreshStaffMenuSearchResults() {
   const quick = !repeat && !state.staffMenuQuery.trim()
     ? previous.filter(item => items.includes(item) && orderItemType(item) === "drink") : [];
   const rest = quick.length ? items.filter(item => !quick.includes(item)) : items;
-  rows.innerHTML = (quick.length ? `<h4>Drinks ordered here</h4>${staffMenuRows(quick)}` : "")
+  // Keep the active search and category when a cart item falls outside them.
+  const extra = fromCart && !items.some(item => item.id === fromCart.id);
+  rows.innerHTML = (extra ? `<h4 data-from-cart>From cart</h4>${staffMenuRows([fromCart])}` : "")
+    + (quick.length ? `<h4>Drinks ordered here</h4>${staffMenuRows(quick)}` : "")
     + (rest.length ? `<h4>${escapeHtml(repeat ? "Ordered here" : category === "All" ? "Menu" : category)} · ${rest.length}</h4>${staffMenuRows(rest)}` : "")
     + (!items.length ? '<p class="table-option-empty">No matches. Try All or a shorter search.</p>' : "");
   rows.scrollTop = 0;
+}
+
+function showStaffCartItem(id) {
+  const item = state.staffMenuItems.find(entry => entry.id === Number(id));
+  if (!item || !state.staffManualCart[id]) return;
+  const results = document.getElementById("staffManualMenuResults");
+  const selector = `[data-staff-menu-row="${item.id}"]`;
+  let row = results.querySelector(selector);
+  if (!row || results.querySelector("[data-from-cart]")) {
+    refreshStaffMenuSearchResults(item);
+    row = results.querySelector(selector);
+  }
+  if (!row) return;
+  results.querySelector(".is-cart-target")?.classList.remove("is-cart-target");
+  row.classList.add("is-cart-target");
+  row.tabIndex = -1;
+  row.focus({ preventScroll: true });
+  positionStaffCartTarget();
+}
+
+// A closing keyboard can reflow the menu into two columns. Scroll only the
+// two lists while the selected row still has focus, never the popup.
+function positionStaffCartTarget() {
+  const row = document.activeElement;
+  if (!row?.classList.contains("is-cart-target")) return;
+  const results = row.parentElement;
+  const controls = row.querySelector(".staff-order-stepper").getBoundingClientRect();
+  const view = results.getBoundingClientRect();
+  results.scrollTop += controls.top - view.top - (view.height - controls.height) / 2;
+  revealStaffCartLine(row.dataset.staffMenuRow);
 }
 
 function staffCartItems() {
@@ -2510,10 +2543,25 @@ function staffCartPreviewRows(items) {
     const quantity = state.staffManualCart[item.id];
     const name = item.name_ko || item.name_en || `Menu ${item.id}`;
     return `<li data-cart-item="${item.id}">
-      <b>${quantity}×</b><span>${escapeHtml(name)}</span>
-      <strong>${displayCents(DiningBill.cents(item.price) * quantity)}</strong>
+      <button type="button" data-show-cart-item="${item.id}" aria-controls="staffManualMenuResults"
+        aria-label="Show ${escapeHtml(name)} in menu, quantity ${quantity}">
+        <b>${quantity}×</b><span>${escapeHtml(name)}</span>
+        <strong>${displayCents(DiningBill.cents(item.price) * quantity)}</strong>
+      </button>
     </li>`;
   }).join("");
+}
+
+function revealStaffCartLine(id) {
+  const lines = document.querySelector("#staffCartPreview ul");
+  const line = lines.querySelector(`[data-cart-item="${CSS.escape(id)}"]`);
+  if (!line) return;
+  lines.querySelector(".is-changed")?.classList.remove("is-changed");
+  line.classList.add("is-changed");
+  if (line.offsetTop < lines.scrollTop) lines.scrollTop = line.offsetTop;
+  else if (line.offsetTop + line.offsetHeight > lines.scrollTop + lines.clientHeight) {
+    lines.scrollTop = line.offsetTop + line.offsetHeight - lines.clientHeight;
+  }
 }
 
 function refreshStaffCart(changedId) {
@@ -2523,19 +2571,8 @@ function refreshStaffCart(changedId) {
   const preview = document.getElementById("staffCartPreview");
   preview.hidden = !count;
   preview.querySelector("h4").textContent = `In cart · ${count}`;
-  const lines = preview.querySelector("ul");
-  lines.innerHTML = staffCartPreviewRows(items);
-  // Reveal the changed item without scrolling the menu or moving input focus.
-  if (changedId && !state.staffCartOpen) {
-    const line = lines.querySelector(`[data-cart-item="${CSS.escape(changedId)}"]`);
-    if (line) {
-      line.classList.add("is-changed");
-      if (line.offsetTop < lines.scrollTop) lines.scrollTop = line.offsetTop;
-      else if (line.offsetTop + line.offsetHeight > lines.scrollTop + lines.clientHeight) {
-        lines.scrollTop = line.offsetTop + line.offsetHeight - lines.clientHeight;
-      }
-    }
-  }
+  preview.querySelector("ul").innerHTML = staffCartPreviewRows(items);
+  if (changedId && !state.staffCartOpen) revealStaffCartLine(changedId);
   const cart = document.getElementById("staffCartBar");
   const limit = count > 100 || items.length > 60;
   cart.innerHTML = `
@@ -5488,6 +5525,7 @@ function updateQueenViewport() {
     root.style.removeProperty("--queen-height");
     root.style.removeProperty("--queen-top");
   }
+  if (document.activeElement?.classList.contains("is-cart-target")) requestAnimationFrame(positionStaffCartTarget);
 }
 window.visualViewport?.addEventListener("resize", updateQueenViewport);
 window.visualViewport?.addEventListener("scroll", updateQueenViewport);
@@ -5510,6 +5548,7 @@ document.getElementById("tableManualOrderPanel").addEventListener("click", event
   if (!button || button.disabled || state.staffManualOrderSaving) return;
   const data = button.dataset;
   if ("toggleCart" in data) return setStaffCartView(!state.staffCartOpen);
+  if (data.showCartItem) return showStaffCartItem(data.showCartItem);
   if ("submitStaffOrder" in data) return submitDiningStaffOrder();
   if (data.staffMenuCategory) {
     state.staffMenuCategory = data.staffMenuCategory;

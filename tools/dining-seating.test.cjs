@@ -24,6 +24,7 @@ function queen() {
     "receivedRounding", "displayCents", "formatRequestMoney",
     "renderTableSummary", "renderVoidRows", "renderOrderItemCustomizations",
     "staffCartItems", "staffCartPreviewRows", "hasStaffOrderDraft", "staffOrderLabel",
+    "staffMenuRows", "refreshStaffMenuSearchResults",
     "openTableOrderHistoryModal", "dismissTableOrderHistoryModal", "closeTableOrderHistoryModal",
     "billColor", "renderSplitItems", "renderSplitControls",
     "normalizeDiningRequest", "mergeDiningRequestRows", "submitDiningStaffOrder", "reconcileDiningRequests",
@@ -58,7 +59,37 @@ test("the live cart shows quantities and line totals even outside the current me
   const html = ctx.staffCartPreviewRows(ctx.staffCartItems());
   assert.match(html, /2×.*치킨\s*<\/span>\s*<strong>\$31\.10/);
   assert.match(html, /1×.*Rice &amp; &lt;Soup&gt;/);
+  assert.match(html, /data-show-cart-item="2"/);
+  assert.doesNotMatch(html, /data-staff-menu-(increment|decrement)/);
   assert.doesNotMatch(html, /Tea/);
+});
+
+test("jumping from the cart exposes the exact menu item once without changing the current filter", () => {
+  const ctx = queen();
+  const rows = {};
+  const items = [
+    { id: 7, category: "Food", name_ko: "치킨", price: 18 },
+    { id: 8, category: "Special", name_ko: "치킨", price: 21 }
+  ];
+  Object.assign(ctx, {
+    document: { getElementById: () => rows }, DiningMenuSearch: require("../js/dining-menu-search.js"),
+    previousStaffMenuItems: () => [], orderItemType: () => "food"
+  });
+  Object.assign(ctx.state, {
+    staffManualCart: { 8: 2 }, staffMenuItems: items, staffMenuQuery: "치킨", staffMenuCategory: "Food"
+  });
+  ctx.refreshStaffMenuSearchResults(items[1]);
+  assert.match(rows.innerHTML, /From cart[\s\S]*data-staff-menu-row="8"[\s\S]*data-staff-menu-row="7"/);
+  assert.match(rows.innerHTML, /data-staff-menu-decrement="8"[\s\S]*<span>2<\/span>/);
+  assert.equal(ctx.state.staffMenuQuery, "치킨");
+  assert.equal(ctx.state.staffMenuCategory, "Food");
+  assert.deepEqual(ctx.state.staffManualCart, { 8: 2 });
+  ctx.refreshStaffMenuSearchResults();
+  assert.doesNotMatch(rows.innerHTML, /data-staff-menu-row="8"/);
+  ctx.state.staffMenuCategory = "All";
+  ctx.refreshStaffMenuSearchResults(items[1]);
+  assert.doesNotMatch(rows.innerHTML, /From cart/);
+  assert.equal(rows.innerHTML.match(/data-staff-menu-row="8"/g).length, 1);
 });
 
 test("dismissed drafts stay with one party, retain retry keys and expire when the party leaves", async () => {

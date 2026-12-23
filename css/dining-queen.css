@@ -4684,11 +4684,11 @@ body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
   .topbar-actions .pill-btn { padding: 0 9px; font-size: .83rem; }
 }
 
-@media (max-width: 760px) {
-  .topbar { flex-wrap: wrap; }
-  .topbar-actions { flex: 1 0 100%; flex-wrap: wrap; gap: 5px; }
-  .topbar-actions .business-day-control { flex: 1 0 100%; }
-  .topbar-actions .pill-btn { flex: 1 1 auto; padding-inline: 5px; }
+@media (max-width: 700px), (max-width: 760px) and (orientation: portrait) {
+  .topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+  .topbar-actions { display: contents; }
+  .topbar-actions .business-day-control { grid-column: 1 / -1; grid-row: 2; }
+  #staffLogoutBtn { grid-column: 2; grid-row: 1; min-height: 44px; padding-inline: 12px; }
 }
 
 @media (min-width: 900px) and (orientation: landscape) {
@@ -5290,6 +5290,11 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
 #tableOrderHistoryModal .is-ordering h3 { font-size: 1.15rem; }
 #tableOrderHistoryModal .is-ordering .table-heading p { margin: 0; font-size: .82rem; }
 .staff-order-results h4 { padding: 0; }
+#staffManualMenuResults .is-cart-target:focus-within {
+  outline: 3px solid #17745e;
+  outline-offset: -3px;
+  background: #d5f2e7;
+}
 
 #staffCartPreview:not([hidden]) {
   display: grid;
@@ -5303,7 +5308,7 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
   overflow: hidden;
 }
 #staffCartPreview h4 {
-  padding: 5px 9px;
+  padding: 3px 9px;
   color: #175448;
   background: #d9eee7;
 }
@@ -5316,16 +5321,37 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
   padding: 0;
   list-style: none;
 }
-#staffCartPreview li {
+#staffCartPreview button {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  width: 100%;
+  min-height: 44px;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   gap: 6px;
-  align-items: baseline;
-  padding: 7px 9px;
+  align-items: center;
+  padding: 3px 9px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
   font-size: .86rem;
   font-weight: 700;
   line-height: 1.35;
   overflow-wrap: anywhere;
+}
+#staffCartPreview button::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-top: 2px solid #498273;
+  border-right: 2px solid #498273;
+  transform: rotate(45deg);
+}
+#staffCartPreview button:active, #staffCartPreview button:focus-visible {
+  background: #b8e1d4;
+  outline: 2px solid #17745e;
+  outline-offset: -2px;
 }
 #staffCartPreview li + li { border-top: 1px solid #daebe5; }
 #staffCartPreview li.is-changed { background: #c8e8dd; }
@@ -5360,7 +5386,7 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
 }
 @container order-entry (min-width: 600px) and (min-height: 245px) {
   .staff-order-panel:has(#staffMenuBrowse:not([hidden]) #staffCartPreview:not([hidden])) {
-    grid-template-rows: auto minmax(0, .9fr) minmax(0, 1.1fr) auto;
+    grid-template-rows: auto minmax(0, .75fr) minmax(0, 1.25fr) auto;
   }
 }
 @container order-entry (min-width: 600px) and (height < 245px) {
@@ -5380,21 +5406,35 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
 @container order-entry (max-height: 186px) or ((width < 600px) and (max-height: 410px)) {
   #staffCartPreview h4 { display: none; }
   #staffCartPreview:not([hidden]) { grid-template-rows: minmax(0, 1fr); }
-  #staffCartPreview li { padding-block: 2px; }
+  #staffCartPreview button { padding-block: 2px; }
 }
 @container order-entry (width < 600px) and (max-height: 320px) {
-  #staffCartPreview:not([hidden]) { max-height: 30px; }
+  #staffCartPreview:not([hidden]) { max-height: 47px; }
 }
-@container order-entry (width < 600px) and (max-height: 220px) {
+@container order-entry (width < 460px) and (height < 205px) {
+  #staffCartPreview:not([hidden]) { max-height: 30px; }
+  #staffCartPreview button { min-height: 27px; }
+}
+@container order-entry (width < 600px) and (max-height: 245px) {
   .staff-order-results h4 { display: none; }
   .staff-order-panel, #staffMenuBrowse { gap: 2px; }
   .staff-order-cart { padding: 0; border: 0; }
   .staff-order-cart button { min-height: 40px; }
 }
+@container order-entry (460px <= width < 600px) and (height < 205px) {
+  .staff-order-panel:has(#staffMenuBrowse:not([hidden]) #staffCartPreview:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) 244px;
+    grid-template-rows: auto minmax(0, 1fr) 47px;
+    column-gap: 8px;
+    min-height: 0;
+  }
+  #staffMenuBrowse:not([hidden]):has(#staffCartPreview:not([hidden])) { display: contents; }
+  .staff-order-search, #staffManualMenuResults { grid-column: 1 / -1; }
+}
 @container order-entry (max-height: 186px) and (min-width: 600px) {
   .staff-order-panel { row-gap: 1px; }
   .staff-order-cart button { min-height: clamp(32px, calc(100cqh - 46px), 44px); line-height: 1.1; }
-  #staffCartPreview li { padding-block: 0; }
+  #staffCartPreview button { min-height: clamp(26px, calc(100cqh - 95px), 44px); padding-block: 0; }
 }
 /* When only a couple of lines fit above the keyboard, use the space beside the menu. */
 @container order-entry (width >= 600px) and (height < 120px) {
@@ -5402,6 +5442,7 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
     grid-template-columns: clamp(220px, 29%, 310px) minmax(0, 1fr) 26%;
   }
   #staffCartPreview:not([hidden]) { grid-column: 3; grid-row: 1 / -1; }
+  #staffCartPreview button { min-height: 44px; }
   #staffMenuBrowse:has(#staffCartPreview:not([hidden])) .staff-order-results { grid-template-columns: minmax(0, 1fr); }
 }
 @container order-entry (height < 84px) {
