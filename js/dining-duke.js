@@ -15,6 +15,7 @@
   let station = "food";
   let expandTable = false;
   let tickets = [];
+  let servedTickets = [];
   let focusedId = null;
   let arrivals = [];
   let toastTimeout;
@@ -40,7 +41,10 @@
   let reconcile = false;
   const changed = new Set();
 
-  function lineMarkup(item) {
+  const servedLabel = () => $("language").value === "ko" ? "완료" : "Served";
+  const servedCheck = () => `<span class="served-check" role="img" aria-label="${servedLabel()}">${icon("check")}</span>`;
+
+  function lineMarkup(item, served) {
     const korean = $("language").value === "ko";
     const primary = korean ? item.ko : item.en;
     const secondary = korean ? item.en : item.ko;
@@ -49,10 +53,10 @@
       const kind = option.startsWith("Remove:") ? "removed" : "added";
       return `<div class="order-customization-line is-${kind}">${esc(option)}</div>`;
     }).join("");
-    return `<div class="request-item-row" data-cook="${item.method}" data-menu-type="${item.drink ? "drink" : "food"}">
+    return `<div class="request-item-row${served ? " is-served" : ""}" data-cook="${item.method}" data-menu-type="${item.drink ? "drink" : "food"}">
       <strong class="quantity">${item.quantity}×</strong>
       <div class="request-item-row-copy">
-        <span>${esc(primary || secondary || "Menu item")}</span>
+        <span>${served ? servedCheck() : ""}${esc(primary || secondary || "Menu item")}</span>
         ${alternate ? `<small>${esc(secondary)}</small>` : ""}
         ${options}
         ${item.note ? noteMarkup(item.note) : ""}
@@ -66,20 +70,21 @@
     const first = orders[0];
     const label = (first.joined ? "Tables " : "Table ") + first.table;
     const isNew = first.status === "new";
+    const served = first.status === "served";
     return `<article class="table-ticket ${first.joined ? "is-group" : "is-single"}">
       <div class="ticket-heading">
         <strong>${esc(label)}</strong>
-        <span class="left">${left} left</span>
-        <time class="age" data-time="${oldest}"><b></b></time>
+        <span class="left">${served ? servedLabel() : left + " left"}</span>
+        ${served ? "" : `<time class="age" data-time="${oldest}"><b></b></time>`}
       </div>
       ${orders.map(order => `
         <div class="request-card ${isNew ? "is-new" : ""}" data-order="${order.id}">
           <div class="ticket-meta">
-            ${isNew ? "New" : "In progress"} · #${order.id}
+            ${served ? servedLabel() : isNew ? "New" : "In progress"} · #${order.id}
             · ${Number.isFinite(order.at) ? torontoTime.format(order.at) : "—"}
-            ${orders.length > 1 ? `<time class="age" data-time="${order.at}"><b></b></time>` : ""}
+            ${!served && orders.length > 1 ? `<time class="age" data-time="${order.at}"><b></b></time>` : ""}
           </div>
-          <div class="request-items">${order.items.map(lineMarkup).join("")}</div>
+          <div class="request-items">${order.items.map(item => lineMarkup(item, served)).join("")}</div>
           ${noteMarkup(order.note)}
         </div>`).join("")}
     </article>`;
@@ -90,39 +95,45 @@
   }
 
   function dishMarkup(group) {
-    return `<article class="dish">
-      <div class="dish-head">
-        <strong>${esc(displayName(group.name))}</strong>
-        ${group.quantity > 1 ? `<span class="dish-total">×${group.quantity}</span>` : ""}
-      </div>
+    const single = group.lines.length === 1;
+    const heading = `<span class="dish-head">
+      <strong>${esc(displayName(group.name))}</strong>
+      ${group.quantity > 1 ? `<span class="dish-total">×${group.quantity}</span>` : ""}
+    </span>`;
+    return `<article class="dish${single ? " single" : ""}">
+      ${single ? "" : heading}
       <div class="dish-portions">${group.lines.map(({ item, ticket }) => {
         const notes = [item.note, ticket.note].filter(Boolean);
         const extras = [...notes, item.options.join(" · ")].filter(Boolean);
         return `<button class="dish-line" data-ticket="${ticket.id}" data-order="${ticket.id}">
-          <small>${esc(ticket.table)}${ticket.status === "new" ? ' <em title="New order">New</em>' : ""}</small>
-          ${group.lines.length > 1 && item.quantity > 1 ? `<span class="portion">×${item.quantity}</span>` : ""}
-          <time class="age" data-time="${ticket.at}"><b></b></time>
+          ${single ? heading : ""}
+          <span class="dish-source">
+            <small>${ticket.status === "new" ? '<em title="New order">New</em> ' : ""}${esc(ticket.table)}</small>
+            ${!single && item.quantity > 1 ? `<span class="portion">×${item.quantity}</span>` : ""}
+            <time class="age" data-time="${ticket.at}"><b></b></time>
+          </span>
           ${extras.length ? `<span class="prep-notes${notes.length ? " has-note" : ""}">${icon("note")}<span>${extras.map(esc).join("<br>")}</span></span>` : ""}
         </button>`;
       }).join("")}</div>
     </article>`;
   }
 
-  function tableSummary({ orders, oldest, dishes }) {
+  function tableSummary({ orders, oldest, dishes, left }) {
     const first = orders[0];
     const flag = `<span class="memo-flag" title="Note" aria-label="Note">${icon("note")}</span>`;
-    const summary = dishes.map(({ name, quantity, lines }) =>
-      `<span class="table-item">
-        <span>${esc(displayName(name))}</span>
-        ${lines.some(({ item }) => item.note) ? flag : ""}
+    const summary = dishes.map(({ name, quantity, lines, served }) =>
+      `<span class="table-item${served ? " is-served" : ""}">
+        ${served ? servedCheck() : ""}
+        <span class="item-name">${esc(displayName(name))}</span>
+        ${!served && lines.some(({ item }) => item.note) ? flag : ""}
         ${quantity > 1 ? `<b>×${quantity}</b>` : ""}
       </span>`
     ).join("");
-    return `<button class="table-summary" data-ticket="${first.id}">
+    return `<button class="table-summary${left ? "" : " all-served"}" data-ticket="${first.id}">
       <span class="table-info">
         <strong>${esc(first.table)}</strong>
-        ${orders.some(order => order.note) ? flag : ""}
-        <time class="age" data-time="${oldest}"><b></b></time>
+        ${orders.some(order => order.note && order.status !== "served") ? flag : ""}
+        ${left ? `<time class="age" data-time="${oldest}"><b></b></time>` : `<span class="done-label">${servedLabel()}</span>`}
       </span>
       <span class="table-items">${summary}</span>
     </button>`;
@@ -186,7 +197,6 @@
     for (const zone of zones) zone.body.style.removeProperty("min-height");
     if (!screenMode.matches) {
       delete board.dataset.fit;
-      board.classList.remove("rush");
       board.style.removeProperty("--unit");
       return;
     }
@@ -196,7 +206,6 @@
     const kitchen = $("kitchen");
     function layout(unit, dense) {
       board.dataset.fit = dense ? "dense" : "normal";
-      board.classList.toggle("rush", unit <= 12);
       board.style.setProperty("--unit", unit + "px");
       layoutTables(zones[2].body, Math.max(11, unit * .86));
       layoutDishes(zones[0].body, unit, dense);
@@ -231,16 +240,15 @@
   if (window.ResizeObserver) new ResizeObserver(fitBoard).observe($("warning"));
 
   function drawDetail() {
-    const ticket = tickets.find(t => t.id === focusedId);
+    const rows = expandTable ? [...tickets, ...servedTickets] : tickets;
+    const ticket = rows.find(t => t.id === focusedId);
     if (!ticket) {
       $("focusTicket").close();
       return;
     }
     // Keep a tapped table's batches together, while a dish or alert opens one order.
-    const rows = expandTable
-      ? tickets.filter(t => t.tableKey === ticket.tableKey)
-      : [ticket];
-    $("detail").innerHTML = DukeOrders.byTable(rows).map(tableMarkup).join("");
+    const detail = expandTable ? rows.filter(t => t.tableKey === ticket.tableKey) : [ticket];
+    $("detail").innerHTML = DukeOrders.byTable(detail).map(tableMarkup).join("");
   }
 
   function draw() {
@@ -266,7 +274,9 @@
     let changedLayout = document.body.dataset.size !== $("size").value;
     document.body.dataset.size = $("size").value;
     document.title = scoped.length ? `(${scoped.length}) ${title}` : title;
-    const board = DukeOrders.kitchenBoard(visible);
+    // Station and status filters affect the cooking queues only.
+    const tableOrders = $("sort").value === "recent" ? [...tickets].reverse() : tickets;
+    const board = DukeOrders.kitchenBoard(visible, [...tableOrders, ...servedTickets]);
     for (const zone of zones) {
       const groups = board[zone.id];
       const tables = zone.id === "tables";
@@ -409,22 +419,27 @@
     clearTimeout(nextCheck);
     const full = reconcile || !orders || syncError || Date.now() - reconciledAt >= 60000;
     const reloadMenu = !menu || (full && Date.now() - menuCheckedAt >= 300000);
-    const ids = full ? null : [...changed];
+    const ids = [...changed];
+    // A table merge can change request ownership in the same batch as a
+    // snapshot refresh. Re-read signaled orders even if the index stamp matches.
+    const cached = full && ids.length ? orders?.filter(row => !changed.has(Number(row.id))) : orders;
     changed.clear();
     reconcile = false;
     try {
       const [nextOrders, nextSnapshot, nextSessions, nextMenu] = await Promise.all([
-        DukeOrders.readOrders(rpc, orders, ids),
+        DukeOrders.readOrders(rpc, cached, full ? null : ids),
         full ? rpc("get_dining_admin_snapshot") : snapshot,
         full ? rpc("get_dining_admin_qr_sessions", { p_session_ids: null, p_limit: 200 }) : sessions,
         reloadMenu ? loadMenu() : menu
       ]);
       if (!active) return;
-      const previous = new Set(tickets.map(ticket => ticket.id));
+      const previous = new Set([...tickets, ...servedTickets].map(ticket => ticket.id));
       const initial = !orders;
       if (reloadMenu && nextMenu) menuCheckedAt = Date.now();
       menu = nextMenu || menu;
-      tickets = DukeOrders.tickets(nextOrders, nextSnapshot, nextSessions, menu || new Map(), QR_STORE);
+      const service = DukeOrders.service(nextOrders, nextSnapshot, nextSessions, menu || new Map(), QR_STORE);
+      tickets = service.pending;
+      servedTickets = service.served;
       orders = nextOrders;
       snapshot = nextSnapshot;
       sessions = nextSessions;
@@ -434,6 +449,7 @@
       if (!initial) announce(previous);
     } catch (error) {
       if (!active) return;
+      for (const id of ids) changed.add(id);
       syncError = true;
       window.ehwaReportError?.("dashboard-load", error);
       if (!orders) draw();
@@ -441,7 +457,7 @@
       reading = false;
       if (active) {
         updateConnection();
-        if (changed.size || reconcile) queueCheck(false);
+        if (!syncError && (changed.size || reconcile)) queueCheck(false);
         else {
           const wait = syncError || !subscribed ? 8000 : Math.max(0, reconciledAt + 60000 - Date.now());
           nextCheck = setTimeout(() => queueCheck(), wait);
@@ -507,6 +523,7 @@
     }
     $("detail").replaceChildren();
     tickets = [];
+    servedTickets = [];
     orders = snapshot = sessions = menu = null;
     document.title = title;
     $("gate").hidden = false;

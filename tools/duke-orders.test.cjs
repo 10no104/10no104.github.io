@@ -53,6 +53,51 @@ test("adjusted and partially served lines use only the outstanding quantity", ()
   assert.equal(rows[0].status, "confirmed");
 });
 
+function boardFor(rows) {
+  const { pending, served } = Duke.service(rows, snapshot, [], new Map([[5, "Drink"]]), "downtown");
+  return Duke.kitchenBoard(Duke.station(pending, "food"), [...pending, ...served]);
+}
+
+test("table menus retain served units and drinks without sending them back to a cook", () => {
+  const older = { ...order, id: 112, status: "completed", items: [{ ...dish, quantity: 1 }] };
+  const active = { ...order, id: 122, status: "preparing", created_at: "2026-12-22T23:35:00Z", items: [
+    { ...dish, servedQuantity: 1 }, { menuId: 5, nameEn: "Beer", quantity: 1 },
+    { nameEn: "Fries", menuId: 11, category: "Fried", quantity: 2, status: "completed" },
+    { ...dish, status: "canceled" }, { ...dish, quantity: 0, originalQuantity: 9, servedQuantity: 9 }
+  ] };
+  const { other, fry, tables } = boardFor([older, active]);
+  assert.equal(other[0].quantity, 2);
+  assert.equal(other.length, 1);
+  assert.equal(fry.length, 0);
+  assert.equal(tables.length, 1);
+  assert.equal(tables[0].oldest, Date.parse(active.created_at));
+  assert.equal(tables[0].left, 3);
+  assert.deepEqual(tables[0].dishes.map(d => [d.name.en, d.quantity, Boolean(d.served)]), [
+    ["Pancake", 2, false], ["Beer", 1, false], ["Pancake", 2, true], ["Fries", 2, true]
+  ]);
+});
+
+test("served tables have no wait time, update on undo and disappear after checkout", () => {
+  for (const status of ["completed", "served"]) {
+    const done = { ...order, status, items: [{ ...dish, originalQuantity: 6, servedQuantity: 0 }] };
+    const { tables, other, fry } = boardFor([done]);
+    assert.equal(other.length + fry.length, 0);
+    assert.equal(tables[0].oldest, null);
+    assert.equal(tables[0].left, 0);
+    assert.equal(tables[0].dishes[0].quantity, 3);
+    assert.equal(tables[0].dishes[0].served, true);
+    assert.equal(boardFor([{ ...done, party_id: 9 }]).tables.length, 0);
+    assert.equal(boardFor([{ ...done, status: "canceled" }]).tables.length, 0);
+    assert.equal(boardFor([{ ...done, party_id: null }]).tables.length, 0);
+  }
+  const undo = boardFor([{ ...order, status: "preparing", items: [{ ...dish, servedQuantity: 2 }] }]);
+  assert.equal(undo.other[0].quantity, 1);
+  assert.deepEqual(undo.tables[0].dishes.map(d => d.quantity), [1, 2]);
+  const reopened = boardFor([order]);
+  assert.equal(reopened.tables[0].dishes.length, 1);
+  assert.equal(reopened.tables[0].left, 3);
+});
+
 test("food station includes unclassified items and uses the branch menu for manual drinks", () => {
   const rows = tickets([{ ...order, items: [dish, { menuId: "menu-5", quantity: 1 },
     { menuId: 6, quantity: 2, category: "Beverages" }] }]);

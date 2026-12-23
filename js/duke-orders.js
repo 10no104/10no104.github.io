@@ -1,6 +1,7 @@
 // Read Queen's adjusted quantities. Never infer a kitchen state from payment or guest count.
 const DukeOrders = (() => {
   const OPEN = new Set(["new", "acknowledged", "preparing", "ready"]);
+  const SERVED = new Set(["served", "completed"]);
   const clean = value => String(value ?? "").trim();
   const menuId = item => Number(clean(item.menuId ?? item.menu_id).replace(/^menu-/, ""));
 
@@ -40,20 +41,22 @@ const DukeOrders = (() => {
     return [group, label].filter(Boolean).join(": ");
   }
 
-  function line(item, menu) {
-    const quantity = Number(item.quantity) - Number(item.servedQuantity || 0);
-    if (!(quantity > 0) || ["canceled", "completed", "served"].includes(item.status)) return null;
+  function line(item, menu, completed) {
+    const quantity = Number(item.quantity);
+    if (!Number.isFinite(quantity) || quantity <= 0 || item.status === "canceled") return null;
+    const served = completed || SERVED.has(item.status) ? quantity
+      : Math.min(quantity, Math.max(0, Number(item.servedQuantity) || 0));
     const entry = menu.get(menuId(item)) || {};
     const options = (Array.isArray(item.customizations) ? item.customizations : []).map(optionText).filter(Boolean);
     return {
-      quantity, menuId: menuId(item),
+      quantity, served, menuId: menuId(item),
       en: clean(item.nameEn), ko: clean(item.nameKo),
       ...classify(item, typeof entry === "string" ? { category: entry } : entry),
       options, note: clean(item.note)
     };
   }
 
-  function tickets(orders, snapshot, sessions, menu, branch) {
+  function service(orders, snapshot, sessions, menu, branch) {
     const parties = new Map(snapshot.parties
       .filter(p => p.status === "ACTIVE" && (!p.branch || p.branch === branch))
       .map(p => [Number(p.id), []]));
@@ -61,9 +64,11 @@ const DukeOrders = (() => {
       if (!table.left_at && table.table_code) parties.get(Number(table.party_id))?.push(table.table_code);
     }
     const active = sessions.filter(s => s.status === "active" && (!s.branch || s.branch === branch));
-    const result = [];
+    const pending = [];
+    const served = [];
     for (const row of orders) {
-      if (row.branch !== branch || row.kind !== "order" || !OPEN.has(row.status)) continue;
+      const completed = SERVED.has(row.status);
+      if (row.branch !== branch || row.kind !== "order" || !(OPEN.has(row.status) || completed)) continue;
       const at = Date.parse(row.created_at);
       const partyId = Number(row.party_id);
       if (partyId) {
@@ -76,19 +81,32 @@ const DukeOrders = (() => {
             && at >= Date.parse(s.started_at));
         if (!session) continue;
       }
-      const items = (Array.isArray(row.items) ? row.items : []).filter(Boolean)
-        .map(item => line(item, menu)).filter(Boolean);
-      if (!items.length) continue;
-      result.push({
-        id: Number(row.id), at, items, note: clean(row.note),
+      const ticket = {
+        id: Number(row.id), at, note: clean(row.note),
         tableKey: partyId ? "party-" + partyId : "table-" + clean(row.table_code),
         joined: parties.get(partyId)?.length > 1,
         table: parties.get(partyId)?.join(" + ") || clean(row.table_code) || "—",
         status: row.status === "new" ? "new" : "confirmed"
-      });
+      };
+      // Rebuild both lists from Queen's current quantities, including after an
+      // undo. Only unserved portions contribute to kitchen timers and alerts.
+      const waiting = [];
+      const done = [];
+      for (const item of Array.isArray(row.items) ? row.items : []) {
+        const parsed = item && line(item, menu, completed);
+        if (!parsed) continue;
+        const { quantity, served: count, ...details } = parsed;
+        if (quantity > count) waiting.push({ ...details, quantity: quantity - count });
+        if (count) done.push({ ...details, quantity: count });
+      }
+      if (waiting.length) pending.push({ ...ticket, items: waiting });
+      if (done.length) served.push({ ...ticket, items: done, status: "served" });
     }
-    return result.sort((a, b) => a.at - b.at || a.id - b.id);
+    const oldestFirst = (a, b) => a.at - b.at || a.id - b.id;
+    return { pending: pending.sort(oldestFirst), served: served.sort(oldestFirst) };
   }
+
+  const tickets = (...args) => service(...args).pending;
 
   function station(tickets, mode) {
     if (mode === "all") return tickets;
@@ -101,29 +119,33 @@ const DukeOrders = (() => {
     const groups = new Map();
     for (const ticket of tickets) {
       const key = splitStatus ? ticket.status + ":" + ticket.tableKey : ticket.tableKey;
-      if (!groups.has(key)) groups.set(key, { orders: [], left: 0, oldest: ticket.at });
+      if (!groups.has(key)) groups.set(key, { orders: [], left: 0, oldest: null });
       const group = groups.get(key);
       group.orders.push(ticket);
+      if (ticket.status === "served") continue;
       group.left += ticket.items.reduce((sum, item) => sum + item.quantity, 0);
-      group.oldest = Math.min(group.oldest, ticket.at);
+      group.oldest = Math.min(group.oldest ?? ticket.at, ticket.at);
     }
     return [...groups.values()];
   }
 
   // Assign each portion to just one station. A mixed order belongs
   // to both cooks, but the table strip always gets just one entry per party.
-  function kitchenBoard(tickets) {
+  function kitchenBoard(tickets, tableOrders = tickets) {
     const other = [];
     const fry = [];
     for (const ticket of tickets) {
+      if (ticket.status === "served") continue;
       const otherItems = ticket.items.filter(item => item.method !== "fry");
       const friedItems = ticket.items.filter(item => item.method === "fry");
       if (otherItems.length) other.push({ ...ticket, items: otherItems });
       if (friedItems.length) fry.push({ ...ticket, items: friedItems });
     }
-    const tables = byTable(tickets, false).map(group => ({
-      ...group, dishes: timedDishes(group.orders)
-    }));
+    const tables = byTable(tableOrders, false).map(group => {
+      const waiting = timedDishes(group.orders.filter(t => t.status !== "served"));
+      const done = timedDishes(group.orders.filter(t => t.status === "served"));
+      return { ...group, dishes: [...waiting, ...done.map(dish => ({ ...dish, served: true }))] };
+    });
     return { other: timedDishes(other), fry: timedDishes(fry), tables };
   }
 
@@ -185,7 +207,7 @@ const DukeOrders = (() => {
     return [...updates, ...rows.filter(row => !changed.has(Number(row.id)))];
   }
 
-  return { tickets, station, byTable, byDish, timedDishes, kitchenBoard, readOrders };
+  return { service, tickets, station, byTable, byDish, timedDishes, kitchenBoard, readOrders };
 })();
 
 if (typeof module !== "undefined") module.exports = DukeOrders;
