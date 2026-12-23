@@ -310,6 +310,7 @@ const state = {
   guestLookupBill: null,
   paymentSaving: false,
   businessDate: getBusinessDateValue(),
+  businessDay: null,
   activeTableReservation: null,
   selectedTableAssignments: [],
   pendingRemoveReservation: null,
@@ -1401,8 +1402,9 @@ async function submitGuestStep(event) {
     guestDialog.close();
   } catch (error) {
     let message = step.partyId ? "Unable to confirm the guest count. Check and retry."
-      : /BUSINESS_DAY_NOT_OPEN/i.test(error.message) ? "Business Day unavailable. Refresh and try again."
+      : /BUSINESS_DAY_NOT_OPEN/i.test(error.message) ? "Check the business day at the top of Queen before seating."
       : "Check the table map before retrying. The table or QR may already be in use.";
+    if (/BUSINESS_DAY_NOT_OPEN/i.test(error.message)) void refreshBusinessDay();
     if (step.partyId && /PARTY_CHANGED/.test(error.message)) {
       try {
         await refreshDiningPartySnapshot();
@@ -2330,28 +2332,42 @@ async function callQueenDiningRpc(functionName, payload) {
   return responseText ? JSON.parse(responseText) : null;
 }
 
+const businessDayButton = document.getElementById("businessDayButton");
 let businessDayRefreshId = 0;
-async function refreshBusinessDay() {
-  const refreshId = ++businessDayRefreshId;
+let businessDayBusy = false;
+
+function displayBusinessDay(day) {
   const status = document.getElementById("businessDayStatus");
-  let day;
-  try {
-    day = await callQueenDiningRpc("get_current_dining_business_day", {
-      p_branch: branchLabel.toLowerCase()
-    });
-    if (!day?.business_date) throw new Error("Missing Business Day");
-  } catch (error) {
-    if (refreshId !== businessDayRefreshId) return;
-    console.error("Business Day refresh failed", error);
+  const action = document.getElementById("businessDayAction");
+  businessDayButton.disabled = businessDayBusy;
+  action.hidden = false;
+  if (!day) {
+    state.businessDay = null;
+    businessDayButton.dataset.state = "unknown";
     status.textContent = "Business Day unavailable";
+    action.textContent = "Retry";
     return;
   }
-  if (refreshId !== businessDayRefreshId) return;
   const previous = state.businessDate;
+  const previousId = state.businessDay?.id;
+  state.businessDay = day;
   state.businessDate = day.business_date;
-  status.textContent = `Business Day ${day.business_date}`;
+  const open = day.status === "OPEN";
+  const overdue = open && day.can_seat === false;
+  businessDayButton.dataset.state = open ? (overdue ? "overdue" : "open") : day.can_open ? "ready" : "closed";
+  const label = open ? (overdue ? "Close due" : "Open") : day.can_open ? "Ready" : "Closed";
+  status.textContent = `${label} · ${day.can_open ? day.target_date : day.business_date}`;
+  action.textContent = !day.can_manage ? "Details" : open ? "Close day" : day.can_open ? "Open day" : "Details";
 
-  // Follow the rollover unless staff are browsing an older date.
+  if ((!open || overdue || (previousId && previousId !== day.id)) && !state.partySetupSaving) {
+    if (guestDialog.open && !guestStep?.partyId) guestDialog.close();
+    if (state.selectedPartyTableCodes.size) {
+      state.selectedMapTableCode = null;
+      closeQrAssignmentModal();
+    }
+  }
+
+  // Follow a newly opened date unless staff are browsing older orders.
   if (previous !== state.businessDate) {
     if (state.orderHistoryDate === previous) state.orderHistoryDate = state.businessDate;
     if (state.servedOrderHistoryDate === previous) state.servedOrderHistoryDate = state.businessDate;
@@ -2359,6 +2375,102 @@ async function refreshBusinessDay() {
     renderServedOrderHistory();
   }
 }
+
+async function refreshBusinessDay({ review = false } = {}) {
+  const refreshId = ++businessDayRefreshId;
+  try {
+    const day = await callQueenDiningRpc(review ? "review_dining_business_day" : "get_current_dining_business_day", {
+      p_branch: QR_STORE
+    });
+    if (!day?.business_date || !["OPEN", "CLOSED"].includes(day.status)) throw new Error("Missing business day");
+    if (refreshId === businessDayRefreshId) displayBusinessDay(day);
+    return day;
+  } catch (error) {
+    if (refreshId === businessDayRefreshId) displayBusinessDay(null);
+    console.error("Business Day refresh failed", error);
+    return null;
+  }
+}
+
+function businessDayPrompt(day) {
+  const closing = day.status === "OPEN";
+  const date = closing ? day.business_date : day.target_date;
+  const weekday = new Intl.DateTimeFormat("en-CA", { weekday: "long", timeZone: "UTC" })
+    .format(new Date(date + "T00:00:00Z"));
+  const heading = `${branchLabel} · ${weekday}, ${date}`;
+  if (!day.can_manage) return {
+    title: heading, message: "Ask a manager to open or close the business day."
+  };
+  if (!closing) {
+    if (!day.can_open) return {
+      title: heading, message: "This business day is closed. The next date starts at 6 AM Toronto time."
+    };
+    const previous = day.last_closed_date ? `\nLast closed · ${day.last_closed_date}` : "";
+    return {
+      title: "Open business day?", date, action: `Open ${date}`,
+      message: `${heading}${previous}\n\nConfirm the business date. Service starts with all tables closed.`
+    };
+  }
+  if (day.unpaid.length) {
+    const bills = day.unpaid.map(bill =>
+      `Table ${bill.tables.join(" + ")} · ${formatRequestMoney(bill.remaining)} due`
+    );
+    return {
+      title: "Settle bills before closing",
+      message: `${heading}\n\n${bills.join("\n")}\n\nPay the remaining balance in Tables, then close this day.`
+    };
+  }
+  if (Number(day.total) !== Number(day.paid)) return {
+    title: "Check the day’s payments",
+    message: `${heading}\n\nOrders · ${formatRequestMoney(day.total)}\nPaid · ${formatRequestMoney(day.paid)}\n\nThese amounts must match before closing.`
+  };
+  const next = day.business_date < day.target_date ? `\nClose this day before opening ${day.target_date}.` : "";
+  const tables = `${day.table_count} active table${day.table_count === 1 ? "" : "s"}`;
+  return {
+    title: "Close business day?", date, action: `Close ${date}`,
+    message: `${heading}\n${tables} · ${formatRequestMoney(day.paid)} paid\n\nConfirm the date. Closing ends all remaining tables and QR sessions for this day.${next}`
+  };
+}
+
+async function manageBusinessDay() {
+  if (businessDayBusy || staffLocked) return;
+  businessDayBusy = true;
+  businessDayButton.disabled = true;
+  try {
+    const day = await refreshBusinessDay({ review: true });
+    if (staffLocked) return;
+    if (!day) return await queenMessage("Business day unavailable", "Check the connection and retry.");
+    const prompt = businessDayPrompt(day);
+    const confirmed = await queenMessage(prompt.title, prompt.message, prompt.action);
+    if (!confirmed || !prompt.action || staffLocked) return;
+    const closing = day.status === "OPEN";
+    const result = await callQueenDiningRpc(closing ? "close_dining_business_day" : "open_dining_business_day", {
+      p_branch: QR_STORE, p_business_date: prompt.date,
+      ...(closing ? { p_business_day_id: day.id, p_party_ids: day.party_ids } : {})
+    });
+    if (result?.business_date !== prompt.date || result.status !== (closing ? "CLOSED" : "OPEN")) {
+      throw new Error("Unexpected business day response");
+    }
+    await Promise.all([refreshBusinessDay(), refreshDiningRequests()]);
+    if (!staffLocked) await queenMessage(`${closing ? "Closed" : "Opened"} · ${prompt.date}`,
+      closing ? "All tables for this business day are closed." : `${branchLabel} is ready for seating.`);
+  } catch (error) {
+    await refreshBusinessDay();
+    if (staffLocked) return;
+    const message = /BALANCE_REMAINING/.test(error.message) ? "Settle unpaid tables, then try closing again."
+      : /BUSINESS_DAY_TABLES_ACTIVE/.test(error.message) ? "All tables and QR sessions must be closed before opening."
+      : /BUSINESS_DATE_CHANGED|BUSINESS_DAY_ALREADY_OPEN|BUSINESS_DAY_TABLES_CHANGED/.test(error.message)
+        ? "The date or tables changed. Review the current business day and try again."
+      : error.status === 403 ? "A manager PIN is required for this location."
+      : "Check the current business day before trying again.";
+    await queenMessage("Business day not confirmed", message);
+  } finally {
+    businessDayBusy = false;
+    businessDayButton.disabled = false;
+  }
+}
+
+businessDayButton.addEventListener("click", manageBusinessDay);
 
 function createPaymentIdempotencyKey() {
   if (typeof crypto?.randomUUID === "function") return crypto.randomUUID();
@@ -2781,6 +2893,10 @@ function isTableAvailableForPartySelection(tableCode) {
 
 function selectTableForQrAssignment(tableCode) {
   if (state.partySetupSaving) return;
+  if (state.businessDay?.status !== "OPEN" || state.businessDay.can_seat === false) {
+    void manageBusinessDay();
+    return;
+  }
   const tableRecord = getDiningTableRecord(tableCode);
   const normalizedTableCode = tableRecord?.table_code || String(tableCode || "").trim();
   if (!state.partyQrPoolAvailable) {
@@ -3904,7 +4020,7 @@ function handleDiningRealtimeChange(message = {}) {
     if (zone) state.diningRealtimePendingLayoutZones.add(zone);
     else state.diningRealtimeNeedsLayoutRefresh = true;
   } else if (entity === "dining_business_days") {
-    refreshBusinessDay().catch((error) => console.error("Business Day Realtime refresh failed", error));
+    queueDiningReconciliation();
     return;
   } else if (["dining_payments", "dining_order_item_adjustments"].includes(entity)) {
     state.diningRealtimeNeedsPartyRefresh = true;
@@ -5493,6 +5609,7 @@ document.getElementById("tableOrderHistoryModal").addEventListener("click", asyn
 });
 
 document.getElementById("refreshRequestsBtn").addEventListener("click", () => {
+  void refreshBusinessDay();
   refreshDiningRequests({ manual: true });
 });
 

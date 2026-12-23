@@ -290,6 +290,35 @@ a { color: inherit; text-decoration: none; }
   font-size: .78rem;
   white-space: nowrap;
 }
+#businessDayButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  min-height: 44px;
+  padding: 4px 5px 4px 10px;
+  border: 1px solid #dccabe;
+  border-radius: 14px;
+  background: #fffaf5;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#businessDayButton:disabled { opacity: .65; cursor: wait; }
+#businessDayAction {
+  padding: 7px 9px;
+  border-radius: 10px;
+  color: #fff;
+  background: var(--wine);
+  font-size: .78rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+#businessDayButton[data-state="open"] strong { color: #16574a; }
+#businessDayButton[data-state="ready"] #businessDayAction { background: #17594d; }
+#businessDayButton[data-state="overdue"] { background: #fff1db; border-color: #d89041; }
+#businessDayButton[data-state="closed"] #businessDayAction { background: #605147; }
 .floor-status {
   display: flex;
   justify-content: center;

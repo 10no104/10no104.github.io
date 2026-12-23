@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261223-1" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261223-3" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261219-1" />
   <link rel="stylesheet" href="../css/uptown-map.css?v=20261219-1" />
 </head>
@@ -51,7 +51,10 @@
       </div>
       <div class="topbar-actions">
         <div class="business-day-control">
-          <strong id="businessDayStatus" title="Starts automatically at 6 AM Toronto time">Business Day · checking</strong>
+          <button id="businessDayButton" type="button" aria-haspopup="dialog" disabled>
+            <strong id="businessDayStatus">Checking business day…</strong>
+            <span id="businessDayAction" hidden></span>
+          </button>
           <div class="floor-status">
             <strong id="activeTableCount">— active tables</strong>
             <strong id="silentAlerts" role="status" hidden>Sound off · Visual alerts only</strong>
@@ -218,7 +221,7 @@
       <section class="purpose-hero">
         <p class="purpose-kicker">EHWA Uptown</p>
         <h2>Staff notes</h2>
-        <p>The business day starts automatically at 6 AM Toronto time. Tables still in service stay on their original bill.</p>
+        <p>Use Close day after every bill is paid. Check the date before confirming. Closing releases the remaining tables and QR cards. From 6 AM Toronto time, use Open day to start the next business date.</p>
       </section>
 
       <section class="purpose-panel">
@@ -535,6 +538,6 @@
   <script src="../js/queen-reservations.js?v=20261222-7"></script>
   <script src="../js/dining-bill.js?v=20261222-6"></script>
   <script src="../js/dining-menu-search.js?v=20261221-1"></script>
-  <script src="../js/dining-queen.js?v=20261223-1"></script>
+  <script src="../js/dining-queen.js?v=20261223-3"></script>
 </body>
 </html>
