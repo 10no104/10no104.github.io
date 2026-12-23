@@ -6352,6 +6352,39 @@ document.getElementById("staffAuthPin").addEventListener("input", (event) => {
 });
 (() => {
   const settings = document.getElementById("queenSettings");
+  const shortcut = document.getElementById("queenFullscreen");
+  const option = document.getElementById("queenSettingsFullscreen");
+  if (document.fullscreenEnabled && document.documentElement.requestFullscreen && document.exitFullscreen) {
+    const syncFullscreen = () => {
+      const active = Boolean(document.fullscreenElement);
+      const label = active ? "Exit full screen" : "Full screen";
+      shortcut.title = label;
+      shortcut.setAttribute("aria-label", label);
+      option.querySelector("span").textContent = label;
+      for (const button of [shortcut, option]) {
+        const icon = button.querySelector("use");
+        const sprite = icon.getAttribute("href").split("#")[0];
+        icon.setAttribute("href", sprite + (active ? "#collapse" : "#expand"));
+      }
+    };
+    const toggleFullscreen = async () => {
+      if (settings.open) settings.close();
+      shortcut.disabled = option.disabled = true;
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+      } catch {
+        queenMessage("Full screen unavailable", "The browser couldn’t switch display modes. Try again from the browser menu.");
+      } finally {
+        shortcut.disabled = option.disabled = false;
+      }
+    };
+    shortcut.hidden = option.hidden = false;
+    shortcut.addEventListener("click", toggleFullscreen);
+    option.addEventListener("click", toggleFullscreen);
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    syncFullscreen();
+  }
   const key = "ehwa_queen:" + QR_STORE + ":language";
   const choices = settings.querySelectorAll("button[value]");
   try {

@@ -4746,7 +4746,7 @@ body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
   .topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; }
   .topbar-actions { display: contents; }
   .topbar-actions .business-day-control { grid-column: 1 / -1; grid-row: 2; }
-  #queenSettingsButton { grid-column: 2; grid-row: 1; }
+  .queen-display-actions { grid-column: 2; grid-row: 1; }
   #staffLogoutBtn { grid-column: 3; grid-row: 1; min-height: 44px; padding-inline: 12px; }
 }
 @media (max-width: 365px) {
@@ -4754,19 +4754,39 @@ body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
   .topbar .brand-copy h1 { font-size: 1.1rem; }
 }
 
-#queenSettingsButton {
+.queen-display-actions { display: flex; gap: 6px; }
+#queenSettingsButton, #queenFullscreen {
   width: 44px;
   min-height: 44px;
   padding: 0;
   flex: none;
 }
-#queenSettingsButton svg {
+.queen-display-actions svg, #queenSettingsFullscreen svg {
   width: 22px;
   height: 22px;
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
   stroke-width: 2;
+}
+#queenFullscreen { display: none; }
+#queenSettingsFullscreen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 48px;
+  color: #513a2d;
+  background: #f5efe9;
+  border: 1px solid #e1d5cc;
+  font-size: 1rem;
+}
+#queenSettingsFullscreen[hidden] { display: none; }
+/* Keep the shortcut beside Settings on portrait and landscape tablets.
+   On phones the same action lives under Display settings. */
+@media (min-width: 500px) and (min-height: 440px), (min-width: 960px) {
+  #queenFullscreen:not([hidden]) { display: inline-flex; }
+  #queenSettingsFullscreen { display: none; }
 }
 #queenSettings { width: min(100% - 24px, 360px); }
 .queen-settings-head { display: flex; align-items: center; justify-content: space-between; }
@@ -6106,6 +6126,17 @@ body:has(.order-dialog[open]) { overflow: hidden; }
 /* On portrait tablets the legend and seating actions share one slot, so the
    next table stays under the same fingertip after a selection. */
 @media (min-width: 500px) and (min-height: 620px) and (orientation: portrait) {
+  /* The saved overview has side-by-side floor bounds. Stack the previews
+     on tall tablets without moving the tables inside either floor. */
+  html[data-branch="downtown"] #tableMapGrid .table-map-zone-preview {
+    left: 1% !important;
+    width: 98% !important;
+    height: 48.5% !important;
+    top: 1% !important;
+  }
+  html[data-branch="downtown"] #tableMapGrid .table-map-zone-preview[data-zone="second"] {
+    top: 50.5% !important;
+  }
   .table-workspace .seat-key, .table-workspace .party-selection-bar {
     min-height: 58px;
     align-items: center;

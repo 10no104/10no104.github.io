@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261223-13" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261223-15" />
   <link rel="stylesheet" href="../css/queen-receipts.css?v=20261223-1" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261219-1" />
   <link rel="stylesheet" href="../css/uptown-map.css?v=20261219-1" />
@@ -66,10 +66,15 @@
           </div>
           <span id="reservationSyncStatus" role="status" hidden></span>
         </div>
-        <button class="pill-btn" id="queenSettingsButton" type="button" aria-label="Display settings"
-          aria-haspopup="dialog" aria-controls="queenSettings" title="Display settings">
-          <svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#settings"/></svg>
-        </button>
+        <div class="queen-display-actions">
+          <button class="pill-btn" id="queenFullscreen" type="button" aria-label="Full screen" title="Full screen" hidden>
+            <svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#expand"/></svg>
+          </button>
+          <button class="pill-btn" id="queenSettingsButton" type="button" aria-label="Display settings"
+            aria-haspopup="dialog" aria-controls="queenSettings" title="Display settings">
+            <svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#settings"/></svg>
+          </button>
+        </div>
         <button class="pill-btn" id="staffLogoutBtn" type="button">Log out</button>
       </div>
     </header>
@@ -321,6 +326,10 @@
           <button type="submit" value="ko" aria-pressed="false" lang="ko">한국어 먼저</button>
         </div>
       </div>
+      <button id="queenSettingsFullscreen" type="button" hidden>
+        <svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#expand"/></svg>
+        <span>Full screen</span>
+      </button>
     </form>
   </dialog>
 
@@ -573,7 +582,7 @@
   <script src="../js/dining-bill.js?v=20261222-6"></script>
   <script src="../js/dining-menu-search.js?v=20261221-1"></script>
   <script src="../js/dining-staff.js?v=20261223-1"></script>
-  <script src="../js/dining-queen.js?v=20261223-13"></script>
+  <script src="../js/dining-queen.js?v=20261223-15"></script>
   <script src="../js/queen-receipts.js?v=20261223-2"></script>
 </body>
 </html>
