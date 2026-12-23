@@ -186,28 +186,97 @@ const DukeOrders = (() => {
     return [...groups.values()];
   }
 
-  // Broadcasts are invalidation signals. Reconcile missed changes using the same
-  // 1,000-request window as Queen, without downloading every closed bill each time.
-  async function readOrders(rpc, previous, ids) {
+  // The compact index is authoritative for membership, even after checkout,
+  // table merges and missed broadcasts. Adjusted totals may mask the raw status.
+  function unchanged(row, stamp, compact) {
+    return stamp && row.updated_at === stamp.updated_at && (!compact || (
+      row.party_id === stamp.party_id && row.qr_session_id === stamp.qr_session_id
+      && row.table_code === stamp.table_code && (row.original_status ?? row.status) === stamp.status
+    ));
+  }
+
+  async function readOrders(rpc, previous, ids, kitchen) {
     const read = (ids, indexOnly = false) => rpc("get_dining_admin_requests", {
       p_request_ids: ids, p_index_only: indexOnly, p_limit: ids?.length || 1000
     });
     if (!previous) return read(null);
     let rows = previous;
     if (!ids) {
-      const index = await read(null, true);
-      const stamps = new Map(index.map(row => [row.id, row.updated_at]));
-      rows = previous.filter(row => stamps.has(row.id) && stamps.get(row.id) === row.updated_at);
-      const unchanged = new Set(rows.map(row => row.id));
-      ids = index.filter(row => !unchanged.has(row.id)).map(row => row.id);
+      const index = kitchen ? kitchen.requests : await read(null, true);
+      const stamps = new Map(index.map(row => [row.id, row]));
+      rows = previous.filter(row => unchanged(row, stamps.get(row.id), kitchen));
+      const retained = new Set(rows.map(row => row.id));
+      ids = index.filter(row => !retained.has(row.id)).map(row => row.id);
     }
     if (!ids.length) return rows;
     const changed = new Set(ids.map(Number));
-    const updates = await read(ids);
+    const updates = [];
+    for (let i = 0; i < ids.length; i += 100) {
+      const batch = ids.slice(i, i + 100);
+      const details = await read(batch);
+      // Never publish a partial kitchen board as a successful reconciliation.
+      if (kitchen) {
+        const missing = new Set(batch);
+        for (const row of details) {
+          if (!missing.delete(row.id) || row.branch !== kitchen.branch || row.kind !== "order"
+              || !Array.isArray(row.items)) throw new Error("Invalid kitchen order");
+        }
+        if (missing.size) throw new Error("Missing kitchen orders");
+      }
+      updates.push(...details);
+    }
     return [...updates, ...rows.filter(row => !changed.has(Number(row.id)))];
   }
 
-  return { service, tickets, station, byTable, byDish, timedDishes, kitchenBoard, readOrders };
+  function validKitchen(state, branch) {
+    const id = value => Number.isSafeInteger(value) && value > 0;
+    const optionalId = value => value === null || id(value);
+    const text = value => typeof value === "string" && value.trim().length > 0;
+    if (state?.branch !== branch || ![state.parties, state.party_tables, state.sessions, state.requests].every(Array.isArray)) {
+      return false;
+    }
+    const parties = new Set(state.parties.map(p => p?.id));
+    return state.parties.every(p => id(p?.id) && p.status === "ACTIVE")
+      && state.party_tables.every(t => parties.has(t?.party_id) && text(t.table_code))
+      && state.sessions.every(s => id(s?.id) && s.status === "active"
+        && text(s.table_code) && Number.isFinite(Date.parse(s.started_at)))
+      && state.requests.every(r => id(r?.id) && Number.isFinite(Date.parse(r.updated_at))
+        && (r.party_id === null || parties.has(r.party_id)) && optionalId(r.qr_session_id)
+        && text(r.table_code) && text(r.status))
+      && new Set(state.requests.map(r => r.id)).size === state.requests.length;
+  }
+
+  function createKitchenReader(rpc, branch) {
+    let unavailable = false;
+    return async (previous, ids = []) => {
+      // A signal always forces a detail read, even with the same timestamp.
+      const signaled = new Set(ids);
+      const cached = ids.length ? previous?.filter(row => !signaled.has(Number(row.id))) : previous;
+      let state;
+      if (!unavailable) {
+        try {
+          state = await rpc("get_dining_kitchen_state");
+        } catch (error) {
+          if (error.code === "42501" || error.status === 401 || error.status === 403) throw error;
+          if (error.code === "PGRST202") unavailable = true;
+        }
+      }
+      if (validKitchen(state, branch)) {
+        const orders = await readOrders(rpc, cached || [], null, state);
+        return { orders, snapshot: state, sessions: state.sessions };
+      }
+      // Support older deployments and transient state failures. A failed
+      // detail read above must leave the previous board visible for retry.
+      const [orders, snapshot, sessions] = await Promise.all([
+        readOrders(rpc, cached, null),
+        rpc("get_dining_admin_snapshot"),
+        rpc("get_dining_admin_qr_sessions", { p_session_ids: null, p_limit: 200 })
+      ]);
+      return { orders, snapshot, sessions };
+    };
+  }
+
+  return { service, tickets, station, byTable, byDish, timedDishes, kitchenBoard, readOrders, createKitchenReader };
 })();
 
 if (typeof module !== "undefined") module.exports = DukeOrders;

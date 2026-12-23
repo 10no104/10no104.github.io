@@ -253,6 +253,95 @@ test("Duke recovers missed events and fetches only changed rows during reconcili
   assert.deepEqual(await Duke.readOrders(rpc, next, [1]), remote);
 });
 
+const currentOrder = { ...order, updated_at: "2026-12-22T23:29:00Z", qr_session_id: null };
+function kitchenState(rows) {
+  return {
+    branch: "downtown", parties: [{ id: 8, status: "ACTIVE" }, { id: 9, status: "ACTIVE" }],
+    party_tables: [{ party_id: 8, table_code: "A1" }, { party_id: 9, table_code: "B2" }],
+    sessions: [{ id: 21, status: "active", table_code: "A1", started_at: "2026-12-22T23:21:00Z" }],
+    requests: rows.map(({ id, party_id, qr_session_id, table_code, status, updated_at }) =>
+      ({ id, party_id, qr_session_id, table_code, status, updated_at }))
+  };
+}
+
+test("one compact read verifies an unchanged kitchen, and ownership and realtime signals force details", async () => {
+  let rows = [currentOrder, { ...currentOrder, id: 121, status: "completed", party_id: null, qr_session_id: 21 }];
+  const calls = [];
+  const read = Duke.createKitchenReader(async (name, args) => {
+    calls.push(args?.p_request_ids ?? name);
+    if (name === "get_dining_kitchen_state") return kitchenState(rows);
+    assert.equal(name, "get_dining_admin_requests");
+    assert.equal(args.p_index_only, false);
+    return rows.filter(row => args.p_request_ids.includes(row.id));
+  }, "downtown");
+  const initial = await read(null);
+  const same = await read(initial.orders);
+  assert.deepEqual(calls, ["get_dining_kitchen_state", [120, 121], "get_dining_kitchen_state"]);
+  assert.deepEqual(Duke.service(same.orders, same.snapshot, same.sessions, new Map(), "downtown").served
+    .map(t => t.id), [121]);
+  rows = [{ ...currentOrder, party_id: 9 }];
+  const merged = await read(same.orders);
+  assert.deepEqual(calls.at(-1), [120]);
+  assert.deepEqual(merged.orders, rows);
+  rows = [{ ...rows[0], note: "No onion" }];
+  assert.deepEqual((await read(merged.orders, [120])).orders, rows);
+  assert.deepEqual(calls.at(-1), [120]);
+  rows = [];
+  assert.deepEqual((await read(merged.orders)).orders, []);
+  assert.equal(calls.at(-1), "get_dining_kitchen_state");
+});
+
+test("Duke bounds detail batches and rejects incomplete results without changing the previous board", async () => {
+  const rows = Array.from({ length: 205 }, (_, i) => ({ ...currentOrder, id: 300 + i }));
+  const previous = [currentOrder];
+  const sizes = [];
+  let fail = true;
+  const read = Duke.createKitchenReader(async (name, args) => {
+    if (name === "get_dining_kitchen_state") return kitchenState(rows);
+    assert.equal(name, "get_dining_admin_requests");
+    sizes.push(args.p_limit);
+    if (fail && sizes.length === 2) return [];
+    return rows.filter(row => args.p_request_ids.includes(row.id));
+  }, "downtown");
+  await assert.rejects(read(previous), /Missing kitchen orders/);
+  assert.deepEqual(previous, [currentOrder]);
+  fail = false;
+  assert.deepEqual((await read(previous)).orders, rows);
+  assert.deepEqual(sizes, [100, 100, 100, 100, 5]);
+});
+
+test("invalid or unavailable kitchen state uses the original reads and caches only a missing RPC", async () => {
+  for (const result of [null, { ...kitchenState([]), branch: "uptown" },
+    { ...kitchenState([]), requests: [{ id: 120 }] }, new Error("timeout"), { code: "PGRST202" }]) {
+    const calls = [];
+    const read = Duke.createKitchenReader(async name => {
+      calls.push(name);
+      if (name === "get_dining_kitchen_state") {
+        if (result instanceof Error || result?.code) throw result;
+        return result;
+      }
+      if (name === "get_dining_admin_snapshot") return snapshot;
+      if (name === "get_dining_admin_qr_sessions") return [];
+      if (name === "get_dining_admin_requests") return [currentOrder];
+      assert.fail(name);
+    }, "downtown");
+    const first = await read(null);
+    assert.deepEqual(first, { orders: [currentOrder], snapshot, sessions: [] });
+    assert.deepEqual((await read(first.orders)).orders, first.orders);
+    assert.equal(calls.filter(n => n === "get_dining_kitchen_state").length, result?.code ? 1 : 2);
+    assert.equal(calls.length, result?.code ? 7 : 8);
+  }
+});
+
+test("Duke never retries a failed authorization through legacy endpoints", async () => {
+  for (const error of [{ status: 401 }, { status: 403 }, { code: "42501" }]) {
+    const calls = [];
+    const read = Duke.createKitchenReader(async name => { calls.push(name); throw error; }, "downtown");
+    await assert.rejects(read(null), err => err === error);
+    assert.deepEqual(calls, ["get_dining_kitchen_state"]);
+  }
+});
+
 test("Queen and Duke share staff login but activation still requires the correct branch", async () => {
   const calls = [];
   const client = {

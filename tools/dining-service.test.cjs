@@ -84,6 +84,7 @@ test("Undo Serve is direct in progress and requires Edit orders on completed tic
   q.state.orderEditMode = true;
   assert.deepEqual(undoTargets(q.renderCompletedNote(done)), [[8, 81], [8, 82]]);
   assert.match(q.renderCompletedNote(done), /data-correction="reopen"/);
+  assert.doesNotMatch(q.renderCompletedNote({ ...done, visit: { id: done.id } }), /data-correction/);
   assert.match(q.renderOrderTicket(ticket), /data-correction="delete"/);
   assert.deepEqual(undoTargets(q.renderOrderTicket(ticket)), [[9, 91], [9, 92]]);
   q.state.orderEditMode = false;

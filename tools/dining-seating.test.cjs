@@ -28,7 +28,8 @@ function queen() {
     "renderTableOrigin", "billItemSources", "renderTableDetails", "formatRequestClock",
     "staffCartItems", "staffCartPreviewRows", "hasStaffOrderDraft", "staffOrderLabel",
     "staffMenuRows", "refreshStaffMenuSearchResults",
-    "loadPastOrderArchive", "pastOrderRequests", "getPastOrderHistorySessions",
+    "loadPastOrderArchive", "pastOrderRequests", "getPastOrderHistorySessions", "findOrderHistoryQrSession",
+    "getServedOrderHistoryRequests", "getRequestBusinessDate", "renderServedOrderHistory",
     "getOrderHistorySessionItems", "formatOrderItemCustomizations", "orderItemType",
     "openTableOrderHistoryModal", "dismissTableOrderHistoryModal", "closeTableOrderHistoryModal",
     "billColor", "renderSplitItems", "renderSplitControls",
@@ -347,6 +348,7 @@ test("past orders fetch only missing tickets by date and never overwrite a reuse
     qrSessions: [{ id: 1, table_code: "C1", status: "active", started_at: "2026-12-01T22:00:00Z" }] });
   Object.assign(q, {
     branchLabel: "Uptown", staffLocked: false, renderPastOrderHistory() {}, getBusinessDateValue: () => day,
+    fetchQueenBoardIndex: async () => null,
     callQueenDiningRpc: async (name, args) => {
       assert.equal(name, "get_queen_past_order_index");
       assert.equal(args.p_branch, "uptown");
@@ -372,17 +374,119 @@ test("a late archive response cannot replace another date or hide a failed read"
   const q = queen();
   let resolveOld;
   Object.assign(q, { branchLabel: "Downtown", staffLocked: false, renderPastOrderHistory() {},
-    callQueenDiningRpc: () => new Promise(resolve => { resolveOld = resolve; }) });
+    fetchQueenBoardIndex: () => new Promise(resolve => { resolveOld = resolve; }) });
   q.state.orderHistoryDate = "2026-12-01";
   const old = q.loadPastOrderArchive();
   q.state.orderHistoryDate = "2026-12-02";
-  q.callQueenDiningRpc = async () => { throw new Error("offline"); };
+  q.fetchQueenBoardIndex = async () => { throw new Error("offline"); };
   await q.loadPastOrderArchive();
-  resolveOld([]);
+  resolveOld({ requests: [], sessions: [] });
   await old;
   assert.equal(q.state.pastOrderArchive.date, "2026-12-02");
   assert.equal(q.state.pastOrderArchive.unavailable, true);
   assert.equal(q.pastOrderRequests(), q.state.diningRequests);
+});
+
+test("a past date groups legacy orders by their old QR visits without changing live sessions", async () => {
+  const q = queen();
+  const day = "2026-11-01";
+  const sessions = [1, 2].map(id => ({
+    id, table_code: "C1", status: "closed",
+    started_at: `${day}T1${id}:00:00.000Z`, ended_at: `${day}T1${id}:59:00.000Z`
+  }));
+  const live = [{ id: 3, table_code: "C1", status: "active", started_at: "2026-12-23T22:00:00Z" }];
+  Object.assign(q.state, { orderHistoryDate: day, orderHistoryTableCode: "", diningRequests: [], qrSessions: live });
+  Object.assign(q, {
+    staffLocked: false, renderPastOrderHistory() {}, getBusinessDateValue: () => day,
+    fetchQueenBoardIndex: async date => ({
+      sessions, requests: [1, 2, 3].map(id => ({ id, party_id: null, active: id === 3, business_date: date }))
+    }),
+    fetchDiningRequests: async ({ ids }) => ids.map(id => ({
+      id, party_id: null, status: "completed", kind: "order", business_date: null,
+      table_code: "C1", created_at: `${day}T1${id}:30:00Z`, item_count: 1
+    }))
+  });
+  await q.loadPastOrderArchive();
+  const visits = q.getPastOrderHistorySessions();
+  assert.equal(visits.length, 2);
+  assert.equal(visits[0].closedAt, sessions[1].ended_at);
+  assert.equal(visits[1].closedAt, sessions[0].ended_at);
+  assert.equal(q.state.qrSessions, live);
+  assert.equal(q.state.diningRequests.length, 0);
+});
+
+test("Completed reads only older dates, never reinstating a reopened ticket or replacing a live one", async () => {
+  const q = queen();
+  const day = "2026-11-01";
+  const calls = [];
+  const order = id => ({ id, party_id: 1, kind: "order", status: "completed", business_date: day });
+  const live = [order(1)];
+  Object.assign(q.state, { boardDate: "2026-12-01", diningRequests: live });
+  Object.assign(q, {
+    staffLocked: false, renderServedOrderHistory() {},
+    fetchQueenBoardIndex: async date => {
+      calls.push(date);
+      return { requests: [order(1), order(2), { ...order(3), status: "canceled" }], sessions: [] };
+    },
+    fetchDiningRequests: async ({ ids }) => {
+      calls.push(...ids);
+      return ids.map(order);
+    }
+  });
+  for (const date of ["2026-12-01", "2026-11-30", day]) {
+    q.state.servedOrderHistoryDate = date;
+    await q.loadPastOrderArchive({ completed: true });
+  }
+  assert.deepEqual(calls, [day, 2]);
+  const rows = q.getServedOrderHistoryRequests();
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0], live[0]);
+  assert.equal(rows[1].visit.id, 2);
+  live.push({ ...order(2), status: "preparing" });
+  assert.equal(q.getServedOrderHistoryRequests().length, 1);
+  assert.equal(q.state.pastOrderArchive, undefined);
+});
+
+test("Completed shows retry on a partial date and discards a late response after a date switch", async () => {
+  const q = queen();
+  const list = {};
+  let finish;
+  Object.assign(q.state, { servedOrderHistoryDate: "2026-11-01", diningRequests: [], boardDate: "2026-12-01" });
+  Object.assign(q, {
+    staffLocked: false, document: { getElementById: id => id === "servedOrderHistoryList" ? list : {} },
+    fetchQueenBoardIndex: async () => ({ requests: [{ id: 9, status: "served" }], sessions: [] }),
+    fetchDiningRequests: async () => []
+  });
+  await q.loadPastOrderArchive({ completed: true });
+  assert.match(list.innerHTML, /data-retry-completed/);
+  q.fetchQueenBoardIndex = () => new Promise(resolve => { finish = resolve; });
+  const pending = q.loadPastOrderArchive({ completed: true });
+  assert.match(list.innerHTML, /Loading history/);
+  q.state.servedOrderHistoryDate = q.state.boardDate;
+  await q.loadPastOrderArchive({ completed: true });
+  finish({ requests: [], sessions: [] });
+  await pending;
+  assert.equal(q.state.servedOrderArchive, null);
+  assert.match(list.innerHTML, /No completed orders/);
+});
+
+test("a selected Completed date is fetched once when it leaves the two-day window", async () => {
+  const q = queen();
+  const dates = [];
+  const selected = "2026-12-22";
+  Object.assign(q.state, { servedOrderHistoryDate: selected, diningRequests: [], boardDate: "2026-12-23" });
+  Object.assign(q, {
+    staffLocked: false, document: { getElementById: () => ({}) },
+    fetchQueenBoardIndex: async date => { dates.push(date); return { requests: [], sessions: [] }; }
+  });
+  q.renderServedOrderHistory();
+  assert.equal(dates.length, 0);
+  q.state.boardDate = "2026-12-24";
+  q.renderServedOrderHistory();
+  await new Promise(resolve => setImmediate(resolve));
+  q.renderServedOrderHistory();
+  assert.deepEqual(dates, [selected]);
+  assert.equal(q.state.servedOrderArchive.loading, false);
 });
 
 test("a slow floor read cannot revert a newer seating update", async () => {

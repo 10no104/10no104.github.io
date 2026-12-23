@@ -237,6 +237,8 @@ const state = {
   selectedTableAssignments: [],
   pendingRemoveReservation: null,
   diningRequests: [],
+  boardIndex: null,
+  boardDate: "",
   requestsLoadedAt: null,
   requestLoadError: false,
   requestActionError: "",
@@ -244,6 +246,7 @@ const state = {
   orderHistoryTableCode: "",
   pastOrderArchive: null,
   servedOrderHistoryDate: getBusinessDateValue(),
+  servedOrderArchive: null,
   completedLimit: 12,
   qrSessions: [],
   qrSessionLoadError: false,
@@ -394,7 +397,9 @@ function normalizeDiningTableLayout(row = {}) {
     }
   }
   return {
-    zone: ["overview", "first", "second", "patio"].includes(row.zone) ? row.zone : "first",
+    id: row.id,
+    branch: row.branch,
+    zone: row.zone,
     canvasWidth: clampTableMapNumber(row.canvas_width || 1200, 600, 2400),
     canvasHeight: clampTableMapNumber(row.canvas_height || 800, 400, 1800),
     items: Array.isArray(items) ? items.map(normalizeDiningTableMapItem) : [],
@@ -579,10 +584,10 @@ function formatRequestClock(value) {
   }).format(date);
 }
 
-function findOrderHistoryQrSession(request) {
+function findOrderHistoryQrSession(request, sessions = state.qrSessions) {
   const directSessionId = Number(request.qr_session_id) || null;
   if (directSessionId) {
-    const directSession = state.qrSessions.find((session) => session.id === directSessionId);
+    const directSession = sessions.find((session) => session.id === directSessionId);
     if (directSession) return directSession;
   }
 
@@ -590,7 +595,7 @@ function findOrderHistoryQrSession(request) {
   if (!Number.isFinite(requestTime)) return null;
   const tableCode = String(request.table_code || "").trim().toLowerCase();
   const qrNumber = Number(request.qr_number) || null;
-  return state.qrSessions
+  return sessions
     .filter((session) => {
       const startedAt = new Date(session.started_at || 0).getTime();
       const endedAt = session.ended_at ? new Date(session.ended_at).getTime() : Number.POSITIVE_INFINITY;
@@ -653,36 +658,55 @@ function getOrderHistorySessionItems(requests) {
 
 // Fetch only missing tickets for the selected business day. Keep the archive
 // separate so old requests cannot displace active orders or trigger alerts.
-async function loadPastOrderArchive() {
-  const date = state.orderHistoryDate;
-  const archive = state.pastOrderArchive = { date, loading: true, rows: [] };
-  renderPastOrderHistory();
-  const outdated = () => staffLocked || archive !== state.pastOrderArchive || state.orderHistoryDate !== date;
+async function loadPastOrderArchive({ completed = false } = {}) {
+  const dateKey = completed ? "servedOrderHistoryDate" : "orderHistoryDate";
+  const archiveKey = completed ? "servedOrderArchive" : "pastOrderArchive";
+  const render = completed ? renderServedOrderHistory : renderPastOrderHistory;
+  const date = state[dateKey];
+  // The live index covers today's and yesterday's Toronto business dates.
+  // Past orders still needs the separate visit opening and closing times.
+  if (completed && state.boardDate && [0, 86400000].includes(Date.parse(state.boardDate) - Date.parse(date))) {
+    state.servedOrderArchive = null;
+    return render();
+  }
+  const archive = state[archiveKey] = { date, loading: true, rows: [], sessions: [] };
+  render();
+  const outdated = () => staffLocked || archive !== state[archiveKey] || state[dateKey] !== date;
   try {
-    const visits = await callQueenDiningRpc("get_queen_past_order_index", {
+    const index = await fetchQueenBoardIndex(date);
+    if (outdated()) return;
+    const visits = index === null ? await callQueenDiningRpc("get_queen_past_order_index", {
       p_branch: branchLabel.toLowerCase(), p_business_date: date
-    });
+    }) : index.requests.filter(visit => completed
+      ? ["completed", "served"].includes(visit.status) : !visit.active);
     if (outdated()) return;
     const orders = new Map(state.diningRequests.map(request => [request.id, request]));
-    const missing = visits.map(visit => Number(visit.id)).filter(id => !orders.has(id));
+    const missing = [];
+    for (const visit of visits) {
+      const id = Number(visit.id);
+      if (visit.updated_at && orders.get(id)?.updated_at !== visit.updated_at) orders.delete(id);
+      if (!orders.has(id)) missing.push(id);
+    }
     for (let i = 0; i < missing.length; i += 500) {
       const ids = missing.slice(i, i + 500);
-      const requests = await fetchDiningRequests({ ids, limit: ids.length });
+      const requests = await fetchDiningRequests({ ids });
       if (outdated()) return;
       for (const request of requests) orders.set(request.id, request);
     }
     archive.rows = visits.map(visit => {
       const request = orders.get(Number(visit.id));
-      if (request?.party_id !== Number(visit.party_id) || request.business_date !== date) {
+      if (request?.kind !== "order" || request.party_id !== (Number(visit.party_id) || null)
+          || (request.business_date || visit.business_date) !== date) {
         throw new Error("Incomplete history");
       }
-      return { ...request, visit };
+      return { ...request, business_date: date, qr_session_id: visit.qr_session_id ?? request.qr_session_id, visit };
     });
+    archive.sessions = index?.sessions || [];
   } catch {
     archive.unavailable = true;
   }
   archive.loading = false;
-  if (!outdated()) renderPastOrderHistory();
+  if (!outdated()) render();
 }
 
 function pastOrderRequests() {
@@ -694,13 +718,16 @@ function pastOrderRequests() {
 
 function getPastOrderHistorySessions() {
   const groupedSessions = new Map();
+  const archive = state.pastOrderArchive;
+  const sessions = archive?.date === state.orderHistoryDate
+    ? [...state.qrSessions, ...archive.sessions] : state.qrSessions;
 
   pastOrderRequests().forEach((request) => {
     if (request.kind !== "order") return;
     const partyId = Number(request.party_id) || null;
     const qrSession = partyId
-      ? state.qrSessions.find(session => session.id === request.qr_session_id)
-      : findOrderHistoryQrSession(request);
+      ? sessions.find(session => session.id === request.qr_session_id)
+      : findOrderHistoryQrSession(request, sessions);
     const isLegacyPastOrder = ["completed", "served", "canceled"].includes(request.status);
     if (!qrSession && !partyId && !isLegacyPastOrder) return;
 
@@ -740,7 +767,7 @@ function getPastOrderHistorySessions() {
       const activeParty = group.partyId ? getDiningParty(group.partyId) : null;
       const visit = group.requests[0]?.visit;
       const isActive = activeParty?.status === "ACTIVE"
-        || (!visit && qrSessions.some((session) => session.status === "active"));
+        || ((!visit || !group.partyId) && qrSessions.some((session) => session.status === "active"));
       const openedAt = visit?.opened_at || (sessionStartTimes.length ? new Date(Math.min(...sessionStartTimes)).toISOString() : null);
       const closedAt = visit?.closed_at || (sessionEndTimes.length ? new Date(Math.max(...sessionEndTimes)).toISOString() : null);
       const firstOrderAt = requestTimes.length ? new Date(Math.min(...requestTimes)).toISOString() : null;
@@ -1947,7 +1974,8 @@ async function moveDiningParty() {
         });
     moved = true;
     const survivor = approval.args?.p_expected_state.survivor ?? partyId;
-    await Promise.all([refreshPartyOperationData(), move.partner && reconcileDiningRequests()]);
+    const board = fetchQueenBoardIndex();
+    await Promise.all([refreshPartyOperationData(board), move.partner && reconcileDiningRequests(board)]);
     const code = move.action === "move" ? result.table_codes[0] : move.destination;
     const expected = move.action === "merge" ? [code] : [...move.selected];
     if (Number(result.party_id) !== survivor || getDiningPartyTables(survivor, { activeOnly: true }).length !== expected.length
@@ -1975,8 +2003,9 @@ async function moveDiningParty() {
       : /TABLE_OCCUPIED/.test(error.message) ? "That table is in use. Choose another seat."
       : "Check the latest tables and bills before trying again.";
     if (!moved && !/MERGE_/.test(error.message)) {
-      await refreshPartyOperationData().catch(() => {});
-      if (move.partner) await reconcileDiningRequests().catch(() => {});
+      const board = fetchQueenBoardIndex();
+      await refreshPartyOperationData(board).catch(() => {});
+      if (move.partner) await reconcileDiningRequests(board).catch(() => {});
     }
     if (moved || /PARTY_CHANGED/.test(error.message)) state.tableMove = null;
     reload = moved;
@@ -2593,8 +2622,10 @@ function displayBusinessDay(day) {
 
   // Follow a newly opened date unless staff are browsing older orders.
   if (previous !== state.businessDate) {
-    if (state.orderHistoryDate === previous) state.orderHistoryDate = state.businessDate;
-    if (state.servedOrderHistoryDate === previous) state.servedOrderHistoryDate = state.businessDate;
+    // A closed store can have a last ledger date older than the live window.
+    const current = day.target_date || state.businessDate;
+    if (state.orderHistoryDate === previous) state.orderHistoryDate = current;
+    if (state.servedOrderHistoryDate === previous) state.servedOrderHistoryDate = current;
     renderPastOrderHistory();
     renderServedOrderHistory();
   }
@@ -3240,10 +3271,10 @@ function selectTableForQrAssignment(tableCode) {
   renderTableMap();
 }
 
-async function refreshPartyOperationData() {
+async function refreshPartyOperationData(board) {
   await Promise.all([
     refreshDiningPartySnapshot(),
-    fetchQrSessions().then(sessions => {
+    fetchQrSessions({ board }).then(sessions => {
       state.qrSessions = sessions;
       state.qrSessionLoadError = false;
     }).catch(() => { state.qrSessionLoadError = true; })
@@ -3893,6 +3924,8 @@ function renderActiveRequestBoard(requests) {
 
 function getRequestBusinessDate(request) {
   if (request.business_date) return request.business_date;
+  const legacyDate = state.boardIndex?.legacyDates?.get(request.id);
+  if (legacyDate) return legacyDate;
   const party = request.party_id ? getDiningParty(request.party_id) : null;
   const qrSession = findOrderHistoryQrSession(request);
   return getBusinessDateValue(
@@ -3903,7 +3936,14 @@ function getRequestBusinessDate(request) {
 }
 
 function getServedOrderHistoryRequests() {
-  return state.diningRequests
+  const archive = state.servedOrderArchive;
+  let rows = state.diningRequests;
+  if (archive?.date === state.servedOrderHistoryDate && archive.rows.length) {
+    // A live ticket may have been reopened or served again since the history read.
+    const live = new Set(rows.map(request => request.id));
+    rows = rows.concat(archive.rows.filter(request => !live.has(request.id)));
+  }
+  return rows
     .filter((request) => (
       request.kind === "order"
       && ["completed", "served"].includes(request.status)
@@ -3918,7 +3958,7 @@ function getServedOrderHistoryRequests() {
 function renderCompletedNote(request) {
   const items = getServiceItems(request);
   const time = request.updated_at || request.created_at;
-  const editing = state.orderEditMode && request.party_id && request.status === "completed"
+  const editing = !request.visit && state.orderEditMode && request.party_id && request.status === "completed"
     && isRequestInCurrentDiningSession(request);
   return `<article class="completed-note ${getDiningPartyToneClass(request.party_id)}">
     <header>
@@ -3934,7 +3974,7 @@ function renderCompletedNote(request) {
           <span>${escapeHtml(queenMenuName(item))}
           ${options ? `<small>${escapeHtml(options)}</small>` : ""}
           ${renderOrderItemCustomizations([], item.note)}</span>
-          ${canUndoServe(request, item) ? correctionButton(request, item, "undo") : ""}
+          ${editing && canUndoServe(request, item) ? correctionButton(request, item, "undo") : ""}
         </li>`;
       }).join("") || `<li>${Number(request.item_count || 0)} items</li>`}
     </ul>
@@ -3950,6 +3990,12 @@ function renderServedOrderHistory() {
   const summary = document.getElementById("servedOrderHistorySummary");
   const list = document.getElementById("servedOrderHistoryList");
   if (!dateInput || !summary || !list) return;
+  const archive = state.servedOrderArchive?.date === state.servedOrderHistoryDate ? state.servedOrderArchive : null;
+  // A previously selected "yesterday" can roll out of the live window at 06:00.
+  if (!archive && Date.parse(state.boardDate) - Date.parse(state.servedOrderHistoryDate) > 86400000) {
+    void loadPastOrderArchive({ completed: true });
+    return;
+  }
   if (dateInput.value !== state.servedOrderHistoryDate) {
     dateInput.value = state.servedOrderHistoryDate;
     state.completedLimit = 12;
@@ -3957,10 +4003,12 @@ function renderServedOrderHistory() {
   }
   const requests = getServedOrderHistoryRequests();
   summary.textContent = String(requests.length);
-  list.innerHTML = requests.length
+  const notice = archive?.loading ? '<div class="request-empty">Loading history…</div>'
+    : archive?.unavailable ? '<button class="request-refresh-btn" type="button" data-retry-completed>History may be incomplete · Retry</button>' : "";
+  list.innerHTML = notice + (requests.length
     ? requests.slice(0, state.completedLimit).map(renderCompletedNote).join("")
       + (requests.length > state.completedLimit ? '<button class="request-refresh-btn" type="button" data-more-completed>Show more</button>' : "")
-    : '<div class="request-empty">No completed orders</div>';
+    : notice ? "" : '<div class="request-empty">No completed orders</div>');
 }
 
 let orderStaleTimer;
@@ -4023,19 +4071,70 @@ function renderDiningRequests() {
   queue.innerHTML = renderActiveRequestBoard(activeRequests);
 }
 
-async function fetchDiningRequests({ ids = [], limit = 1000 } = {}) {
-  const requestIds = [...new Set(ids.map(Number).filter(Number.isFinite))];
-  const rows = await callQueenDiningRpc("get_dining_admin_requests", {
-    p_branch: branchLabel.toLowerCase(),
-    p_request_ids: requestIds.length ? requestIds : null,
-    p_index_only: false,
-    p_limit: Math.max(requestIds.length, limit)
-  });
-  return (Array.isArray(rows) ? rows : []).map(normalizeDiningRequest);
+// Cache only the server's index. Even when unchanged, compare it with the
+// current screen so a failed detail fetch or a missed event is recoverable.
+async function fetchQueenBoardIndex(date = null) {
+  const branch = branchLabel.toLowerCase();
+  const cached = !date && state.boardIndex?.branch === branch ? state.boardIndex : null;
+  let result;
+  try {
+    result = await callQueenDiningRpc("get_queen_board_index", {
+      p_branch: branch, p_history_date: date, p_known_revision: cached?.revision || null
+    });
+  } catch (error) {
+    // Older deployments still have the previous staff RPCs.
+    if (error.status === 404 && error.message.includes("PGRST202")) return null;
+    throw error;
+  }
+  if (result?.branch !== branch || !result.business_date || !result.revision) {
+    throw new Error("Invalid board response");
+  }
+  if (result.unchanged) {
+    if (cached?.revision !== result.revision) throw new Error("Missing board index");
+    return { ...cached, business_date: result.business_date };
+  }
+  if (!Array.isArray(result.requests) || !Array.isArray(result.sessions)
+      || result.requests.some(row => !Number.isSafeInteger(row?.id) || !row.updated_at)
+      || new Set(result.requests.map(row => row.id)).size !== result.requests.length
+      || result.sessions.some(row => row?.branch !== branch || !Number.isSafeInteger(row.id))) {
+    throw new Error("Incomplete board response");
+  }
+  result.sessions = result.sessions.map(normalizeQrSession);
+  if (!date) {
+    result.legacyDates = new Map(result.requests.filter(row => row.business_date)
+      .map(row => [row.id, row.business_date]));
+    state.boardIndex = result;
+  }
+  return result;
 }
 
-async function fetchQrSessions({ ids = [] } = {}) {
+async function fetchDiningRequests({ ids, board } = {}) {
+  const index = board && await board;
+  const branch = branchLabel.toLowerCase();
+  const requestIds = index ? index.requests.map(row => row.id)
+    : ids && [...new Set(ids.map(Number).filter(Number.isFinite))];
+  const results = [];
+  // A valid empty board must never become a query for all historical orders.
+  for (let offset = 0; offset < (requestIds?.length ?? 1); offset += 500) {
+    const batch = requestIds?.slice(offset, offset + 500) ?? null;
+    const rows = await callQueenDiningRpc("get_dining_admin_requests", {
+      p_branch: branch, p_request_ids: batch, p_index_only: false, p_limit: batch?.length ?? 1000
+    });
+    const expected = batch && new Set(batch);
+    if (!Array.isArray(rows) || rows.some(row => row?.branch !== branch || (expected && !expected.delete(row.id)))
+        || (index && expected.size)) throw new Error("Incomplete dining orders");
+    results.push(...rows.map(normalizeDiningRequest));
+  }
+  if (board) state.boardDate = index?.business_date || "";
+  return results;
+}
+
+async function fetchQrSessions({ ids = [], board } = {}) {
   const sessionIds = [...new Set(ids.map(Number).filter(Number.isFinite))];
+  if (!sessionIds.length) {
+    const index = await (board || fetchQueenBoardIndex());
+    if (index) return index.sessions;
+  }
   const rows = await callQueenDiningRpc("get_dining_admin_qr_sessions", {
     p_branch: branchLabel.toLowerCase(),
     p_session_ids: sessionIds.length ? sessionIds : null,
@@ -4044,23 +4143,33 @@ async function fetchQrSessions({ ids = [] } = {}) {
   return (Array.isArray(rows) ? rows : []).map(normalizeQrSession);
 }
 
-async function fetchDiningTableLayouts({ zones = [] } = {}) {
+async function fetchDiningTableLayouts({ zones = [], revisionsOnly = false } = {}) {
   const { url, anonKey } = SUPABASE_CONFIG;
   if (!url || !anonKey) throw new Error("Missing Supabase configuration");
   const layoutZones = [...new Set(zones.map((zone) => String(zone || "").trim()).filter(Boolean))];
   const endpoint = new URL(`${url}/rest/v1/${DINING_TABLE_LAYOUTS_TABLE}`);
-  endpoint.searchParams.set("select", "id,branch,zone,canvas_width,canvas_height,items,revision,updated_at");
+  endpoint.searchParams.set("select", revisionsOnly
+    ? "id,branch,zone,revision,updated_at"
+    : "id,branch,zone,canvas_width,canvas_height,items,revision,updated_at");
   endpoint.searchParams.set("branch", `eq.${branchLabel.toLowerCase()}`);
   if (layoutZones.length) endpoint.searchParams.set("zone", `in.(${layoutZones.join(",")})`);
   endpoint.searchParams.set("order", "zone.asc");
   const response = await fetch(endpoint.toString(), {
+    cache: "no-store",
     signal: AbortSignal.timeout?.(20000),
     headers: await getStaffApiHeaders()
   });
   if (!response.ok) {
     throw new Error(`Table layouts failed (${response.status}): ${await response.text()}`);
   }
-  return (await response.json()).map(normalizeDiningTableLayout);
+  const rows = await response.json();
+  if (!Array.isArray(rows) || rows.some(row => row.branch !== branchLabel.toLowerCase()
+      || !["overview", "first", "second", "patio"].includes(row.zone)
+      || (layoutZones.length && !layoutZones.includes(row.zone)))
+      || new Set(rows.map(row => row.zone)).size !== rows.length) {
+    throw new Error("Invalid floor plan response");
+  }
+  return revisionsOnly ? rows : rows.map(normalizeDiningTableLayout);
 }
 
 async function fetchDiningAdminSnapshot() {
@@ -4074,14 +4183,17 @@ async function fetchDiningAdminSnapshot() {
   return normalizeDiningPartySnapshot(payload);
 }
 
-async function fetchDiningRequestIndex() {
+async function fetchDiningRequestIndex(board) {
+  const index = board && await board;
+  if (index) return index.requests;
   const rows = await callQueenDiningRpc("get_dining_admin_requests", {
     p_branch: branchLabel.toLowerCase(),
     p_request_ids: null,
     p_index_only: true,
     p_limit: 1000
   });
-  return Array.isArray(rows) ? rows : [];
+  if (!Array.isArray(rows)) throw new Error("Incomplete order index");
+  return rows;
 }
 
 function mergeDiningRequestRows(rows, { replaceIds = [] } = {}) {
@@ -4094,34 +4206,37 @@ function mergeDiningRequestRows(rows, { replaceIds = [] } = {}) {
     requestsById.set(request.id, request);
   });
   state.diningRequests = [...requestsById.values()]
-    .sort((left, right) => new Date(right.created_at || 0) - new Date(left.created_at || 0))
-    .slice(0, 1000);
+    .sort((left, right) => new Date(right.created_at || 0) - new Date(left.created_at || 0));
   state.requestsLoadedAt = new Date().toISOString();
 }
 
 async function refreshDiningRequestIds(requestChanges) {
   const ids = [...requestChanges.keys()].map(Number).filter(Number.isFinite);
   if (!ids.length) return;
-  const rows = await fetchDiningRequests({ ids, limit: ids.length });
+  const rows = await fetchDiningRequests({ ids });
   mergeDiningRequestRows(rows, { replaceIds: ids });
 }
 
-async function reconcileDiningRequests() {
+async function reconcileDiningRequests(board, signaled = new Map()) {
   // A read started before submission must not remove the ticket awaiting confirmation.
   const localById = new Map(state.diningRequests.map((request) => [Number(request.id), request]));
-  const indexRows = await fetchDiningRequestIndex();
+  const indexRows = await fetchDiningRequestIndex(board);
   const remoteIds = new Set(indexRows.map((row) => Number(row.id)).filter(Number.isFinite));
   const changedIds = indexRows
     .filter((row) => {
       const local = localById.get(Number(row.id));
-      return !local || String(local.updated_at || "") !== String(row.updated_at || "");
+      return !local || signaled.has(Number(row.id)) || local.updated_at !== row.updated_at
+        || ("party_id" in row && local.party_id !== row.party_id)
+        || (row.status && (local.original_status || local.status) !== row.status);
     })
     .map((row) => Number(row.id));
   const removedIds = [...localById.keys()].filter((id) => !remoteIds.has(id));
   const changedRows = changedIds.length
-    ? await fetchDiningRequests({ ids: changedIds, limit: changedIds.length })
+    ? await fetchDiningRequests({ ids: changedIds })
     : [];
-  mergeDiningRequestRows(changedRows, { replaceIds: [...changedIds, ...removedIds] });
+  if (changedRows.length !== changedIds.length) throw new Error("Incomplete changed orders");
+  mergeDiningRequestRows(changedRows, { replaceIds: removedIds });
+  if (board) state.boardDate = (await board)?.business_date || "";
   state.orderVerifiedAt = Date.now();
   state.requestLoadError = false;
 }
@@ -4134,17 +4249,33 @@ async function refreshQrSessionIds(sessionIds) {
   ids.forEach((id) => sessionsById.delete(id));
   rows.forEach((session) => sessionsById.set(Number(session.id), session));
   state.qrSessions = [...sessionsById.values()]
-    .sort((left, right) => new Date(right.started_at || 0) - new Date(left.started_at || 0))
-    .slice(0, 200);
+    .sort((left, right) => new Date(right.started_at || 0) - new Date(left.started_at || 0));
   state.qrSessionLoadError = false;
 }
 
-async function refreshDiningLayoutZones(layoutZones) {
-  const zones = [...layoutZones].filter(Boolean);
-  if (!zones.length) return;
+async function refreshDiningLayouts({ zones = [], checkRevisions = false } = {}) {
+  const previous = state.tableLayouts;
+  // The editor increments revision on save. Compare the complete zone list
+  // and row identities too, since a map can be deleted and recreated.
+  if (checkRevisions && !zones.length && previous.size && !state.tableLayoutLoadError) {
+    try {
+      const index = await fetchDiningTableLayouts({ revisionsOnly: true });
+      if (index.length === previous.size && index.every(row => {
+        const saved = previous.get(row.zone);
+        return saved && row.id != null && row.id === saved.id && row.branch === saved.branch
+          && Number.isInteger(row.revision) && row.revision === saved.revision
+          && row.updated_at && row.updated_at === saved.updatedAt;
+      })) return;
+    } catch {
+      // A failed or ambiguous check must never count as an unchanged map.
+    }
+  }
   const rows = await fetchDiningTableLayouts({ zones });
-  zones.forEach((zone) => state.tableLayouts.delete(zone));
-  rows.forEach((layout) => state.tableLayouts.set(layout.zone, layout));
+  if (state.tableLayouts !== previous) return; // A newer manual refresh won.
+  const layouts = zones.length ? new Map(previous) : new Map();
+  zones.forEach((zone) => layouts.delete(zone));
+  rows.forEach((layout) => layouts.set(layout.zone, layout));
+  state.tableLayouts = layouts;
   state.tableLayoutLoadError = false;
 }
 
@@ -4184,9 +4315,10 @@ async function refreshDiningRequests({ manual = false } = {}) {
   if (manual && refreshButton) refreshButton.disabled = true;
   if (manual && !state.staffMenuLoaded) void loadDiningStaffMenu();
   try {
+    const board = fetchQueenBoardIndex();
     const [requestResult, qrSessionResult, tableLayoutResult, partyResult] = await Promise.allSettled([
-      fetchDiningRequests(),
-      fetchQrSessions(),
+      fetchDiningRequests({ board }),
+      fetchQrSessions({ board }),
       fetchDiningTableLayouts(),
       refreshDiningPartySnapshot()
     ]);
@@ -4286,13 +4418,15 @@ async function flushDiningRealtimeRefresh() {
   state.diningRealtimeNeedsPartyRefresh = false;
 
   const refreshes = [];
+  const fullOrders = needsRequestReconcile || (requestChanges.size && state.requestLoadError);
+  const board = fullOrders || needsSessionRefresh ? fetchQueenBoardIndex() : null;
   if (needsRequestReconcile || requestChanges.size) {
     refreshes.push(refreshBusinessDay());
-    refreshes.push(needsRequestReconcile || state.requestLoadError
-      ? reconcileDiningRequests() : refreshDiningRequestIds(requestChanges));
+    refreshes.push(fullOrders
+      ? reconcileDiningRequests(board, requestChanges) : refreshDiningRequestIds(requestChanges));
   }
   if (needsSessionRefresh) {
-    refreshes.push(fetchQrSessions().then((sessions) => {
+    refreshes.push(fetchQrSessions({ board }).then((sessions) => {
       state.qrSessions = sessions;
       state.qrSessionLoadError = false;
     }));
@@ -4300,12 +4434,9 @@ async function flushDiningRealtimeRefresh() {
     refreshes.push(refreshQrSessionIds(qrSessionIds));
   }
   if (needsLayoutRefresh) {
-    refreshes.push(fetchDiningTableLayouts().then((layouts) => {
-      state.tableLayouts = new Map(layouts.map((layout) => [layout.zone, layout]));
-      state.tableLayoutLoadError = false;
-    }));
+    refreshes.push(refreshDiningLayouts({ checkRevisions: !layoutZones.size }));
   } else if (layoutZones.size) {
-    refreshes.push(refreshDiningLayoutZones(layoutZones));
+    refreshes.push(refreshDiningLayouts({ zones: [...layoutZones] }));
   }
   if (needsPartyRefresh) refreshes.push(refreshDiningPartySnapshot());
   if (state.tableOrderHistoryPartyId && (needsRequestReconcile || (needsPartyRefresh && requestChanges.size)
@@ -5424,14 +5555,15 @@ function bindFormSubmission(form, extraFields = {}) {
 }
 
 function bootstrapAdmin() {
+  const board = fetchQueenBoardIndex();
   return Promise.all([
-    fetchDiningRequests().catch((error) => {
+    fetchDiningRequests({ board }).catch((error) => {
       window.ehwaReportError?.("dashboard-load", error);
       console.error("Dining request load failed", error);
       state.requestLoadError = true;
       return [];
     }),
-    fetchQrSessions().catch((error) => {
+    fetchQrSessions({ board }).catch((error) => {
       window.ehwaReportError?.("qr-refresh", error);
       console.error("QR session load failed", error);
       state.qrSessionLoadError = true;
@@ -5645,10 +5777,11 @@ document.getElementById("servedOrderHistoryDate").addEventListener("change", (ev
   state.servedOrderHistoryDate = event.currentTarget.value || state.businessDate;
   state.completedLimit = 12;
   document.getElementById("servedOrderHistoryList").scrollTop = 0;
-  renderServedOrderHistory();
+  loadPastOrderArchive({ completed: true });
 });
 
 document.getElementById("servedOrderHistoryList").addEventListener("click", event => {
+  if (event.target.closest("[data-retry-completed]")) return loadPastOrderArchive({ completed: true });
   if (!event.target.closest("[data-more-completed]")) return handleServiceAction(event);
   state.completedLimit += 12;
   renderServedOrderHistory();

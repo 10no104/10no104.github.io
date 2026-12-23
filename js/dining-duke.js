@@ -43,6 +43,7 @@
   let reading = false;
   let reconcile = false;
   const changed = new Set();
+  const readKitchen = DukeOrders.createKitchenReader(rpc, QR_STORE);
 
   const servedLabel = () => $("language").value === "ko" ? "완료" : "Served";
   const servedCheck = () => `<span class="served-check" role="img" aria-label="${servedLabel()}">${icon("check")}</span>`;
@@ -400,13 +401,18 @@
   }
 
   async function rpc(name, args = {}) {
+    if (!active) throw new Error("Staff access ended");
     const query = client.rpc(name, { p_branch: QR_STORE, ...args });
     if (AbortSignal.timeout) query.abortSignal(AbortSignal.timeout(18000));
     const { data, error, status } = await query;
     if (error) {
-      if (status === 401 || status === 403 || error.code === "42501") lock();
+      if (status === 401 || status === 403 || error.code === "42501") {
+        lock();
+        throw Object.assign(new Error(error.message), { code: error.code, status });
+      }
       throw error;
     }
+    if (name === "get_dining_kitchen_state") return data;
     if (name === "get_dining_admin_snapshot" ? !data?.parties || !data.party_tables : !Array.isArray(data)) {
       throw new Error("Missing dining data");
     }
@@ -451,16 +457,12 @@
     const full = reconcile || !orders || syncError || Date.now() - reconciledAt >= 60000;
     const reloadMenu = !menu || (full && Date.now() - menuCheckedAt >= 300000);
     const ids = [...changed];
-    // A table merge can change request ownership in the same batch as a
-    // snapshot refresh. Re-read signaled orders even if the index stamp matches.
-    const cached = full && ids.length ? orders?.filter(row => !changed.has(Number(row.id))) : orders;
     changed.clear();
     reconcile = false;
     try {
-      const [nextOrders, nextSnapshot, nextSessions, nextMenu] = await Promise.all([
-        DukeOrders.readOrders(rpc, cached, full ? null : ids),
-        full ? rpc("get_dining_admin_snapshot") : snapshot,
-        full ? rpc("get_dining_admin_qr_sessions", { p_session_ids: null, p_limit: 200 }) : sessions,
+      const [next, nextMenu] = await Promise.all([
+        full ? readKitchen(orders, ids)
+          : DukeOrders.readOrders(rpc, orders, ids).then(orders => ({ orders, snapshot, sessions })),
         reloadMenu ? loadMenu() : menu
       ]);
       if (!active) return;
@@ -469,12 +471,12 @@
       const initial = !orders;
       if (reloadMenu && nextMenu) menuCheckedAt = Date.now();
       menu = nextMenu || menu;
-      const service = DukeOrders.service(nextOrders, nextSnapshot, nextSessions, menu || new Map(), QR_STORE);
+      const service = DukeOrders.service(next.orders, next.snapshot, next.sessions, menu || new Map(), QR_STORE);
       tickets = service.pending;
       servedTickets = service.served;
-      orders = nextOrders;
-      snapshot = nextSnapshot;
-      sessions = nextSessions;
+      orders = next.orders;
+      snapshot = next.snapshot;
+      sessions = next.sessions;
       if (full) reconciledAt = Date.now();
       syncError = false;
       draw();
