@@ -2273,14 +2273,14 @@ function displayBusinessDay(day) {
   const previousId = state.businessDay?.id;
   state.businessDay = day;
   state.businessDate = day.business_date;
-  const open = day.status === "OPEN";
-  const overdue = open && day.can_seat === false;
-  businessDayButton.dataset.state = open ? (overdue ? "overdue" : "open") : day.can_open ? "ready" : "closed";
-  const label = open ? (overdue ? "Close due" : "Open") : day.can_open ? "Ready" : "Closed";
+  const open = day.status === "OPEN" && day.can_seat;
+  businessDayButton.dataset.state = open ? "open" : day.can_open ? "ready" : "closed";
+  const label = open ? "Open" : day.can_open ? "Not open" : "Closed";
   status.textContent = `${label} · ${day.can_open ? day.target_date : day.business_date}`;
-  action.textContent = !day.can_manage ? "Details" : open ? "Close day" : day.can_open ? "Open day" : "Details";
+  action.hidden = !day.can_open;
+  action.textContent = day.can_manage ? "Open day" : "Details";
 
-  if ((!open || overdue || (previousId && previousId !== day.id)) && !state.partySetupSaving) {
+  if ((!open || (previousId && previousId !== day.id)) && !state.partySetupSaving) {
     if (guestDialog.open && !guestStep?.partyId) guestDialog.close();
     if (state.selectedPartyTableCodes.size) {
       state.selectedMapTableCode = null;
@@ -2314,42 +2314,49 @@ async function refreshBusinessDay({ review = false } = {}) {
 }
 
 function businessDayPrompt(day) {
-  const closing = day.status === "OPEN";
-  const date = closing ? day.business_date : day.target_date;
+  const date = day.target_date;
   const weekday = new Intl.DateTimeFormat("en-CA", { weekday: "long", timeZone: "UTC" })
     .format(new Date(date + "T00:00:00Z"));
   const heading = `${branchLabel} · ${weekday}, ${date}`;
+  if (!day.can_open) return {
+    title: heading,
+    message: day.can_seat ? "This business day is already open."
+      : "This business day is closed. The next date starts at 6 AM Toronto time."
+  };
+  if (!Array.isArray(day.previous_days)) return {
+    title: heading, message: "Could not verify the previous tables. Refresh Queen and try again."
+  };
+  const sections = [heading];
+  let unpaid = false;
+  let hasTables = false;
+  for (const previous of day.previous_days) {
+    const rows = previous.parties.map(party => {
+      const due = Number(party.remaining) > 0;
+      if (due) unpaid = true;
+      const amount = due ? `${formatRequestMoney(party.remaining)} due` : "No balance";
+      return `Table ${party.tables.join(" + ")} · ${amount}`;
+    });
+    if (rows.length) hasTables = true;
+    else rows.push("No open tables");
+    if (Number(previous.total) !== Number(previous.paid)) {
+      unpaid = true;
+      rows.push(`Orders · ${formatRequestMoney(previous.total)}  /  Paid · ${formatRequestMoney(previous.paid)}`);
+    }
+    sections.push([previous.business_date, ...rows].join("\n"));
+  }
+  if (unpaid) return {
+    title: "Settle bills before opening",
+    message: [...sections, "Check the remaining balances in Tables, then try opening again."].join("\n\n")
+  };
   if (!day.can_manage) return {
-    title: heading, message: "Ask a manager to open or close the business day."
+    title: "Manager required", message: [...sections, "Ask a manager to open the business day."].join("\n\n")
   };
-  if (!closing) {
-    if (!day.can_open) return {
-      title: heading, message: "This business day is closed. The next date starts at 6 AM Toronto time."
-    };
-    const previous = day.last_closed_date ? `\nLast closed · ${day.last_closed_date}` : "";
-    return {
-      title: "Open business day?", date, action: `Open ${date}`,
-      message: `${heading}${previous}\n\nConfirm the business date. Service starts with all tables closed.`
-    };
-  }
-  if (day.unpaid.length) {
-    const bills = day.unpaid.map(bill =>
-      `Table ${bill.tables.join(" + ")} · ${formatRequestMoney(bill.remaining)} due`
-    );
-    return {
-      title: "Settle bills before closing",
-      message: `${heading}\n\n${bills.join("\n")}\n\nPay the remaining balance in Tables, then close this day.`
-    };
-  }
-  if (Number(day.total) !== Number(day.paid)) return {
-    title: "Check the day’s payments",
-    message: `${heading}\n\nOrders · ${formatRequestMoney(day.total)}\nPaid · ${formatRequestMoney(day.paid)}\n\nThese amounts must match before closing.`
-  };
-  const next = day.business_date < day.target_date ? `\nClose this day before opening ${day.target_date}.` : "";
-  const tables = `${day.table_count} active table${day.table_count === 1 ? "" : "s"}`;
+  if (!day.previous_days.length) sections.push("No open tables from previous days.");
+  sections.push(hasTables ? "Opening closes the listed tables and releases their QR cards."
+    : "Confirm the business date to start service.");
   return {
-    title: "Close business day?", date, action: `Close ${date}`,
-    message: `${heading}\n${tables} · ${formatRequestMoney(day.paid)} paid\n\nConfirm the date. Closing ends all remaining tables and QR sessions for this day.${next}`
+    title: hasTables ? "Close tables and open?" : "Open business day?",
+    date, action: `Open ${date}`, message: sections.join("\n\n")
   };
 }
 
@@ -2364,21 +2371,18 @@ async function manageBusinessDay() {
     const prompt = businessDayPrompt(day);
     const confirmed = await queenMessage(prompt.title, prompt.message, prompt.action);
     if (!confirmed || !prompt.action || staffLocked) return;
-    const closing = day.status === "OPEN";
-    const result = await callQueenDiningRpc(closing ? "close_dining_business_day" : "open_dining_business_day", {
-      p_branch: QR_STORE, p_business_date: prompt.date,
-      ...(closing ? { p_business_day_id: day.id, p_party_ids: day.party_ids } : {})
+    const result = await callQueenDiningRpc("open_dining_business_day", {
+      p_branch: QR_STORE, p_business_date: prompt.date, p_previous_days: day.previous_days
     });
-    if (result?.business_date !== prompt.date || result.status !== (closing ? "CLOSED" : "OPEN")) {
+    if (result?.business_date !== prompt.date || result.status !== "OPEN") {
       throw new Error("Unexpected business day response");
     }
     await Promise.all([refreshBusinessDay(), refreshDiningRequests()]);
-    if (!staffLocked) await queenMessage(`${closing ? "Closed" : "Opened"} · ${prompt.date}`,
-      closing ? "All tables for this business day are closed." : `${branchLabel} is ready for seating.`);
+    if (!staffLocked) await queenMessage(`Opened · ${prompt.date}`, `${branchLabel} is ready for seating.`);
   } catch (error) {
     await refreshBusinessDay();
     if (staffLocked) return;
-    const message = /BALANCE_REMAINING/.test(error.message) ? "Settle unpaid tables, then try closing again."
+    const message = /BALANCE_REMAINING/.test(error.message) ? "Settle unpaid tables, then try opening again."
       : /BUSINESS_DAY_TABLES_ACTIVE/.test(error.message) ? "All tables and QR sessions must be closed before opening."
       : /BUSINESS_DATE_CHANGED|BUSINESS_DAY_ALREADY_OPEN|BUSINESS_DAY_TABLES_CHANGED/.test(error.message)
         ? "The date or tables changed. Review the current business day and try again."

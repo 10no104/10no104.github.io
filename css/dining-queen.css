@@ -317,8 +317,7 @@ a { color: inherit; text-decoration: none; }
 }
 #businessDayButton[data-state="open"] strong { color: #16574a; }
 #businessDayButton[data-state="ready"] #businessDayAction { background: #17594d; }
-#businessDayButton[data-state="overdue"] { background: #fff1db; border-color: #d89041; }
-#businessDayButton[data-state="closed"] #businessDayAction { background: #605147; }
+#businessDayButton:has(#businessDayAction[hidden]) { padding-inline: 12px; }
 .floor-status {
   display: flex;
   justify-content: center;

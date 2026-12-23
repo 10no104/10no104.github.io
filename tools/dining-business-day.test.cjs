@@ -6,14 +6,17 @@ const vm = require("node:vm");
 const source = fs.readFileSync(require.resolve("../js/dining-queen.js"), "utf8");
 const yesterday = "2026-12-22";
 const today = "2026-12-23";
-const opened = {
+const prior = {
+  id: 40, business_date: yesterday, total: 11.30, paid: 11.30,
+  parties: [{ id: 11, tables: ["A"], remaining: 0 }, { id: 12, tables: ["B","C"], remaining: 0 }]
+};
+const pending = {
   id: 40, status: "OPEN", business_date: yesterday, target_date: today,
-  can_manage: true, can_seat: false, table_count: 3, party_ids: [11, 12],
-  unpaid: [], total: 11.30, paid: 11.30
+  can_manage: true, can_seat: false, can_open: true, previous_days: [prior]
 };
 const closed = {
   status: "CLOSED", business_date: yesterday, target_date: today, last_closed_date: yesterday,
-  can_manage: true, can_open: true
+  can_manage: true, can_open: true, previous_days: []
 };
 
 function queen(day) {
@@ -39,8 +42,7 @@ function queen(day) {
       if (name === "get_current_dining_business_day" || name === "review_dining_business_day") return ctx.day;
       ctx.writes.push({ name, args: { ...args } });
       if (ctx.failure) throw new Error(ctx.failure);
-      ctx.day = name === "close_dining_business_day" ? closed
-        : { ...opened, id: 41, business_date: today, can_seat: true, party_ids: [], table_count: 0 };
+      ctx.day = { ...pending, id: 41, business_date: today, can_seat: true, can_open: false, previous_days: [] };
       return ctx.day;
     }
   });
@@ -49,43 +51,53 @@ function queen(day) {
   return ctx;
 }
 
-test("a missed close and the next opening each require their own location and date confirmation", async () => {
-  const q = queen(opened);
+test("one confirmation reviews every previous table and opens today with one request", async () => {
+  const q = queen(pending);
   const button = q.elements.businessDayButton;
   await q.refreshBusinessDay();
-  assert.equal(button.dataset.state, "overdue");
+  assert.equal(button.dataset.state, "ready");
+  assert.equal(q.elements.businessDayAction.textContent, "Open day");
+  assert.match(q.elements.businessDayStatus.textContent, /Not open · 2026-12-23/);
   q.confirm = false;
   await button.click();
-  assert.match(q.prompts[0].message, /Uptown · Tuesday, 2026-12-22\n3 active tables/);
-  assert.equal(q.prompts[0].action, "Close " + yesterday);
+  assert.match(q.prompts[0].message, /Uptown · Wednesday, 2026-12-23/);
+  assert.match(q.prompts[0].message, /2026-12-22\nTable A · No balance\nTable B \+ C · No balance/);
+  assert.equal(q.prompts[0].action, "Open " + today);
   assert.equal(q.writes.length, 0);
   q.confirm = true;
   await Promise.all([button.click(), button.click()]);
-  assert.deepEqual(q.writes, [{ name: "close_dining_business_day", args: {
-    p_branch: "uptown", p_business_day_id: 40, p_business_date: yesterday, p_party_ids: [11, 12]
+  assert.deepEqual(q.writes, [{ name: "open_dining_business_day", args: {
+    p_branch: "uptown", p_business_date: today, p_previous_days: [prior]
   } }]);
-  assert.equal(button.dataset.state, "ready");
-  assert.match(q.elements.businessDayStatus.textContent, /Ready · 2026-12-23/);
-  q.confirm = false;
-  await button.click();
-  assert.equal(q.writes.length, 1);
-  assert.match(q.prompts.at(-1).message, /Wednesday, 2026-12-23\nLast closed · 2026-12-22/);
-  assert.equal(q.prompts.at(-1).action, "Open " + today);
-  q.confirm = true;
-  await button.click();
-  assert.deepEqual(q.writes[1], { name: "open_dining_business_day",
-    args: { p_branch: "uptown", p_business_date: today } });
   assert.equal(button.dataset.state, "open");
-  assert.equal(q.floorReads, 2);
+  assert.equal(q.elements.businessDayAction.hidden, true);
+  assert.equal(q.floorReads, 1);
   assert.equal(q.state.servedOrderHistoryDate, today);
   assert.equal(q.state.orderHistoryDate, "2026-10-01");
+  await button.click();
+  assert.match(q.prompts.at(-1).message, /already open/);
+  assert.equal(q.writes.length, 1);
+});
+
+test("a previously closed day or an empty floor still requires date confirmation", async () => {
+  for (const day of [closed, { ...pending, previous_days: [{ ...prior, parties: [] }] }]) {
+    const q = queen(day);
+    await q.manageBusinessDay();
+    assert.match(q.prompts[0].message, /No open tables/);
+    assert.equal(q.prompts[0].action, "Open " + today);
+    assert.equal(q.writes.length, 1);
+    assert.deepEqual(q.writes[0].args.p_previous_days, day.previous_days);
+  }
 });
 
 test("an unpaid group, mismatched totals, staff permissions and same-day closure block writes", async () => {
   for (const [day, message] of [
-    [{ ...opened, paid: 5, unpaid: [{ tables: ["B","C"], remaining: 6.3 }] }, /B \+ C · \$6.30 due/],
-    [{ ...opened, paid: 2 }, /must match/],
-    [{ ...opened, can_manage: false }, /manager/],
+    [{ ...pending, previous_days: [{ ...prior, paid: 5, parties: [
+      prior.parties[0], { ...prior.parties[1], remaining: 6.30 }
+    ] }] }, /Table A · No balance\nTable B \+ C · \$6.30 due/],
+    [{ ...pending, previous_days: [{ ...prior, paid: 2 }] }, /Paid · \$2.00/],
+    [{ ...pending, previous_days: undefined }, /Could not verify/],
+    [{ ...pending, can_manage: false }, /manager/],
     [{ ...closed, business_date: today, can_open: false }, /already closed|is closed/]
   ]) {
     const q = queen(day);
@@ -98,7 +110,7 @@ test("an unpaid group, mismatched totals, staff permissions and same-day closure
 
 test("a new bill or seating change during confirmation leaves the day open for review", async () => {
   for (const failure of ["BUSINESS_DAY_BALANCE_REMAINING", "BUSINESS_DAY_TABLES_CHANGED"]) {
-    const q = queen(opened);
+    const q = queen(pending);
     q.failure = failure;
     await q.manageBusinessDay();
     assert.equal(q.prompts.at(-1).title, "Business day not confirmed");
