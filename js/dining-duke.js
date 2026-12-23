@@ -12,7 +12,7 @@
   const prefKey = "ehwa_duke:" + QR_STORE + ":";
   const stations = document.querySelectorAll("[data-station]");
   let station = "food";
-  let byDish = false;
+  let byDish = true;
   let expandTable = false;
   let tickets = [];
   let markup = "";
@@ -32,6 +32,7 @@
   let snapshot;
   let sessions;
   let menu;
+  let menuCheckedAt = 0;
   let nextCheck;
   let timer;
   let debounce;
@@ -48,7 +49,7 @@
       const kind = option.startsWith("Remove:") ? "removed" : "added";
       return `<div class="order-customization-line is-${kind}">${esc(option)}</div>`;
     }).join("");
-    return `<div class="request-item-row" data-menu-type="${item.drink ? "drink" : "food"}">
+    return `<div class="request-item-row" data-method="${item.method}" data-menu-type="${item.drink ? "drink" : "food"}">
       <strong class="quantity">${item.quantity}×</strong>
       <div class="request-item-row-copy">
         <span>${esc(primary || secondary || "Menu item")}</span>
@@ -68,6 +69,7 @@
     return `<article class="table-ticket ${first.joined ? "is-group" : "is-single"}">
       <div class="ticket-heading">
         <strong>${esc(label)}</strong>
+        ${isNew && !detail ? '<em>New</em>' : ""}
         <span class="left">${left} left</span>
         <time class="age" data-time="${oldest}"><b></b></time>
       </div>
@@ -76,6 +78,7 @@
           ${detail || orders.length > 1 ? `<div class="ticket-meta">
             ${detail ? (isNew ? "New" : "In progress") + " · " : ""}#${order.id}
             · ${Number.isFinite(order.at) ? torontoTime.format(order.at) : "—"}
+            ${orders.length > 1 ? `<time class="age" data-time="${order.at}"><b></b></time>` : ""}
           </div>` : ""}
           <div class="request-items">${order.items.map(item => lineMarkup(item, detail)).join("")}</div>
           ${noteMarkup(order.note)}
@@ -84,23 +87,139 @@
     </article>`;
   }
 
-  function sectionMarkup(title, groups) {
-    if (!groups.length) return "";
-    return `<section>
-      <div class="order-section-head"><h3>${title}<span>${groups.length}</span></h3></div>
-      <div class="table-tickets">${groups.map(group => tableMarkup(group)).join("")}</div>
-    </section>`;
+  function displayName(item) {
+    return ($("language").value === "ko" ? item.ko : item.en) || item.en || item.ko || "Menu item";
   }
 
-  function dishMarkup(dish) {
-    return `<article class="dish">
-      ${lineMarkup(dish)}${noteMarkup(dish.orderNote)}
-      <div class="breakdown">${[...dish.orders].map(([ticket, count]) => `
-        <button class="${ticket.joined ? "is-group" : "is-single"}" data-ticket="${ticket.id}" title="Order #${ticket.id}">
-          ${esc(ticket.table)} ×${count}${ticket.status === "new" ? " · New" : ""}
-        </button>`).join("")}
+  function dishMarkup(group) {
+    const name = displayName(group.name);
+    return `<article class="dish" data-method="${group.method}">
+      <div class="dish-head">
+        <strong>${esc(name)}</strong>
+        <span class="dish-total">×${group.quantity}</span>
       </div>
+      ${group.lines.map(({ item, ticket }) => {
+        const variant = displayName(item);
+        const extras = [...item.options, item.note, ticket.note].filter(Boolean);
+        return `<button class="dish-line" data-method="${item.method}" data-ticket="${ticket.id}" data-order="${ticket.id}">
+          <time class="age" data-time="${ticket.at}"><b></b></time>
+          <span class="portion">${item.quantity}×</span>
+          <span class="line-label">
+            ${variant !== name ? `<strong>${esc(variant)}</strong>` : ""}
+            <small>${esc(ticket.table)}${ticket.status === "new" ? ' <em>New</em>' : ""}</small>
+          </span>
+          ${extras.length ? `<span class="prep-notes">${extras.map(esc).join(" · ")}</span>` : ""}
+        </button>`;
+      }).join("")}
     </article>`;
+  }
+
+  function showLegend(rows) {
+    const methods = new Set(rows.flatMap(t => t.items.map(i => i.method)));
+    const language = $("language").value === "ko" ? 1 : 0;
+    $("legend").innerHTML = Object.entries(DukeOrders.methods)
+      .filter(([key]) => methods.has(key))
+      .map(([key, labels]) => `<span data-method="${key}">${labels[language]}</span>`).join("");
+  }
+
+  // Short columns take the next card. A landscape display cycles through
+  // overflow pages without needing touch input during service.
+  const screenMode = matchMedia("(min-width: 740px) and (min-height: 440px) and (orientation: landscape)");
+  let page = 0;
+  let pageCount = 1;
+  let rotateAt = 0;
+
+  function displayPage(index) {
+    page = index % pageCount;
+    for (const card of $("board").children) card.hidden = Number(card.dataset.page || 0) !== page;
+    $("pages").hidden = pageCount < 2;
+    $("pages").textContent = `${page + 1} / ${pageCount} ›`;
+    rotateAt = Date.now() + 10000;
+  }
+
+  function arrangeBoard() {
+    const board = $("board");
+    if (!active || !markup) return;
+    const focused = document.activeElement?.dataset.ticket;
+    const scroll = window.scrollY;
+    board.innerHTML = markup;
+    updateTimes();
+    pageCount = 1;
+    board.classList.remove("dense");
+    if (screenMode.matches && !board.querySelector(".request-empty")) {
+      const height = board.clientHeight;
+      const gap = 10;
+
+      function pack() {
+        const cards = [...board.children];
+        const min = parseFloat(getComputedStyle(board).getPropertyValue("--card-min"));
+        const columns = Math.min(cards.length, Math.max(1, Math.floor((board.clientWidth + gap) / (min + gap))));
+        const width = (board.clientWidth + gap) / columns - gap;
+        board.style.setProperty("--card-width", width + "px");
+        const used = Array(columns).fill(0);
+        let screen = 0;
+        for (const card of cards) {
+          const h = Math.min(height, Math.ceil(card.getBoundingClientRect().height));
+          let col = used.indexOf(Math.min(...used));
+          if (used[col] + h > height) {
+            screen++;
+            used.fill(0);
+            col = 0;
+          }
+          card.dataset.page = screen;
+          card.style.left = (width + gap) * col + "px";
+          card.style.top = used[col] + "px";
+          used[col] += h + gap;
+        }
+        return screen + 1;
+      }
+
+      pageCount = pack();
+      if (pageCount > 1 && $("size").value === "normal") {
+        board.classList.add("dense");
+        pageCount = pack();
+      }
+      // Split unusually long queues between whole portions, repeating the
+      // dish heading so no preparation is stranded without its name.
+      let split = false;
+      for (const card of board.querySelectorAll(".dish")) {
+        if (card.scrollHeight <= height) continue;
+        const heading = card.firstElementChild;
+        const rows = [...card.querySelectorAll(".dish-line")];
+        const sizes = rows.map(row => row.offsetHeight);
+        const base = heading.offsetHeight + 4;
+        let part = card;
+        let used = base;
+        rows.forEach((row, index) => {
+          if (used > base && used + sizes[index] > height) {
+            const next = card.cloneNode(false);
+            next.append(heading.cloneNode(true));
+            next.querySelector("strong").prepend("↳ ");
+            part.after(next);
+            part = next;
+            used = base;
+            split = true;
+          }
+          if (part !== card) part.append(row);
+          used += sizes[index];
+        });
+      }
+      if (split) pageCount = pack();
+    }
+    const deadline = rotateAt;
+    displayPage(Math.min(page, pageCount - 1));
+    if (deadline > Date.now()) rotateAt = deadline;
+    if (focused) board.querySelector(`[data-ticket="${Number(focused)}"]`)?.focus({ preventScroll: true });
+    if (!screenMode.matches) window.scrollTo(0, scroll);
+  }
+
+  $("pages").onclick = () => displayPage(page + 1);
+  window.addEventListener("resize", arrangeBoard);
+  document.fonts?.ready.then(arrangeBoard);
+  if (window.ResizeObserver) {
+    new ResizeObserver(() => {
+      if (screenMode.matches) arrangeBoard();
+    }).observe($("board"));
   }
 
   function drawDetail() {
@@ -127,9 +246,13 @@
       return filter === "all" || filter === ticket.status || (filter === "late" && due <= now);
     });
     for (const button of stations) button.setAttribute("aria-pressed", button.dataset.station === station);
-    $("byDish").setAttribute("aria-pressed", byDish);
+    const scope = [station === "food" ? "" : station === "all" ? "All items" : "Drinks",
+      filter === "all" ? "" : $("status").selectedOptions[0].textContent].filter(Boolean);
+    $("boardTitle").textContent = [byDish ? "By dish" : "By table", ...scope].join(" · ");
+    showLegend(visible);
     $("byDish").textContent = byDish ? "By table" : "By dish";
     if ($("sort").value === "recent") visible.reverse();
+    const sizeChanged = document.body.dataset.size !== $("size").value;
     document.body.dataset.size = $("size").value;
     document.title = scoped.length ? `(${scoped.length}) ${title}` : title;
     let html;
@@ -140,18 +263,15 @@
         ? '<div class="request-empty">No matching orders <button class="request-refresh-btn" id="reset">Show all</button></div>'
         : '<div class="request-empty">No orders in progress</div>';
     } else if (byDish) {
-      html = `<div class="table-tickets">${DukeOrders.byDish(visible).map(dishMarkup).join("")}</div>`;
+      html = DukeOrders.timedDishes(visible).map(dishMarkup).join("");
     } else {
       const groups = DukeOrders.byTable(visible);
-      html = sectionMarkup("New", groups.filter(g => g.orders[0].status === "new"))
-        + sectionMarkup("In progress", groups.filter(g => g.orders[0].status === "confirmed"));
+      groups.sort((a, b) => Number(b.orders[0].status === "new") - Number(a.orders[0].status === "new"));
+      html = groups.map(group => tableMarkup(group)).join("");
     }
-    const board = $("board");
-    if (markup !== html) {
-      const focused = document.activeElement?.dataset.ticket;
-      board.innerHTML = html;
+    if (markup !== html || sizeChanged) {
       markup = html;
-      if (focused) board.querySelector(`[data-ticket="${Number(focused)}"]`)?.focus({ preventScroll: true });
+      arrangeBoard();
     }
     if ($("focusTicket").open) drawDetail();
     updateTimes();
@@ -236,9 +356,28 @@
   }
 
   async function loadMenu() {
+    // Same public branch menu as QR ordering. King controls the subcategory
+    // and flavor groups. Keep the staff RPC as a fallback for older menus.
+    try {
+      const endpoint = new URL(SUPABASE_CONFIG.url + "/rest/v1/menu_items");
+      endpoint.search = new URLSearchParams({
+        select: "id,category,label,tags,flavor_group",
+        is_available: "eq.true", or: `(branches.eq.both,branches.eq.${QR_STORE})`
+      });
+      const { anonKey } = SUPABASE_CONFIG;
+      const response = await fetch(endpoint, {
+        headers: { apikey: anonKey, Authorization: "Bearer " + anonKey },
+        signal: AbortSignal.timeout?.(4000)
+      });
+      if (response.ok) {
+        const rows = await response.json();
+        if (rows.length) return new Map(rows.map(row => [Number(row.id), row]));
+      }
+    } catch { /* Read the staff menu below. */ }
+
     try {
       const rows = await rpc("get_dining_staff_menu");
-      return new Map(rows.map(row => [Number(row.id), row.category]));
+      return new Map(rows.map(row => [Number(row.id), row]));
     } catch (error) {
       // A missing classification must never hide a manual order from the kitchen.
       window.ehwaReportError?.("menu-load", error);
@@ -253,6 +392,7 @@
     reading = true;
     clearTimeout(nextCheck);
     const full = reconcile || !orders || syncError || Date.now() - reconciledAt >= 60000;
+    const reloadMenu = !menu || (full && Date.now() - menuCheckedAt >= 300000);
     const ids = full ? null : [...changed];
     changed.clear();
     reconcile = false;
@@ -261,16 +401,17 @@
         DukeOrders.readOrders(rpc, orders, ids),
         full ? rpc("get_dining_admin_snapshot") : snapshot,
         full ? rpc("get_dining_admin_qr_sessions", { p_session_ids: null, p_limit: 200 }) : sessions,
-        menu || loadMenu()
+        reloadMenu ? loadMenu() : menu
       ]);
       if (!active) return;
       const previous = new Set(tickets.map(ticket => ticket.id));
       const initial = !orders;
-      tickets = DukeOrders.tickets(nextOrders, nextSnapshot, nextSessions, nextMenu || new Map(), QR_STORE);
+      if (reloadMenu && nextMenu) menuCheckedAt = Date.now();
+      menu = nextMenu || menu;
+      tickets = DukeOrders.tickets(nextOrders, nextSnapshot, nextSessions, menu || new Map(), QR_STORE);
       orders = nextOrders;
       snapshot = nextSnapshot;
       sessions = nextSessions;
-      menu = nextMenu;
       if (full) reconciledAt = Date.now();
       syncError = false;
       draw();
@@ -345,6 +486,7 @@
     $("preferences").close();
     $("kitchen").hidden = true;
     $("board").replaceChildren();
+    $("legend").replaceChildren();
     $("detail").replaceChildren();
     tickets = [];
     markup = "";
@@ -359,6 +501,7 @@
     // Rebuild subscriptions after signing in again on a locked screen.
     if (timer) return location.reload();
     active = true;
+    void keepAwake();
     $("gate").hidden = true;
     $("kitchen").hidden = false;
     draw();
@@ -367,6 +510,9 @@
     timer = setInterval(() => {
       if (Date.now() >= nextLate) draw();
       else updateTimes();
+      if (pageCount > 1 && Date.now() >= rotateAt && !document.hidden && !document.querySelector("dialog[open]")) {
+        displayPage(page + 1);
+      }
       updateConnection();
     }, 1000);
   }
@@ -406,6 +552,9 @@
   });
 
   function changeView() {
+    page = 0;
+    rotateAt = 0;
+    markup = "";
     clearNotice();
     draw();
     window.scrollTo(0, 0);
@@ -453,16 +602,23 @@
     if (arrivals.length === 1) showTicket(arrivals[0]);
     else {
       $("status").value = "all";
-      byDish = false;
       draw();
-      $("board").querySelector(`[data-order="${arrivals[0]}"]`)?.scrollIntoView({ block: "center" });
+      const row = $("board").querySelector(`[data-order="${arrivals[0]}"]`);
+      if (row) {
+        displayPage(Number(row.closest("article").dataset.page || 0));
+        row.scrollIntoView({ block: "center" });
+      }
     }
     clearNotice();
   };
   $("closeTicket").onclick = () => $("focusTicket").close();
   $("closeSettings").onclick = () => $("preferences").close();
   $("settings").onclick = () => $("preferences").showModal();
-  $("reload").onclick = () => queueCheck();
+  $("reload").onclick = () => {
+    $("preferences").close();
+    menuCheckedAt = 0;
+    queueCheck();
+  };
   $("logout").onclick = async () => {
     lock();
     $("enter").disabled = true;
@@ -490,11 +646,11 @@
   async function keepAwake() {
     if (!navigator.wakeLock) return;
     try {
-      if (!active || !document.fullscreenElement || document.hidden) {
+      if (!active || document.hidden) {
         await wakeLock?.release();
       } else if (!wakeLock || wakeLock.released) {
         wakeLock = await navigator.wakeLock.request("screen");
-        if (!active || !document.fullscreenElement) await wakeLock.release();
+        if (!active || document.hidden) await wakeLock.release();
       }
     } catch { /* The device may require power saving. */ }
   }

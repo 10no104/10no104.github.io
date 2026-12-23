@@ -11,8 +11,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/global.css?v=20260423-10">
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261223-7">
-  <link rel="stylesheet" href="../css/dining-duke.css?v=20261223-2">
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261223-9">
+  <link rel="stylesheet" href="../css/dining-duke.css?v=20261223-3">
 </head>
 <body>
   <section class="staff-auth-gate" id="gate" aria-label="Staff sign in">
@@ -43,7 +43,6 @@
             <time id="clock"></time>
           </span>
         </div>
-        <a class="pill-btn" href="./queen.html" target="_blank" rel="noopener">Queen</a>
         <button id="sound" class="pill-btn" aria-label="Enable order chime" title="Enable order chime" aria-pressed="false"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#mute"/></svg></button>
         <button id="fullscreen" class="pill-btn" aria-label="Full screen" title="Full screen"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#expand"/></svg></button>
         <button id="settings" class="pill-btn" aria-label="Display settings" title="Display settings"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#settings"/></svg></button>
@@ -53,24 +52,14 @@
     <main class="purpose-panel order-workspace">
       <div id="warning" role="alert" hidden></div>
       <div class="request-toolbar">
-        <h2>Orders</h2>
-        <div class="order-key" role="group" aria-label="Station">
-          <button data-station="food" aria-pressed="true"><span data-menu-type="food">Food</span></button>
-          <button data-station="drinks" aria-pressed="false"><span data-menu-type="drink">Drink</span></button>
-          <button data-station="all" aria-pressed="false">All</button>
-        </div>
+        <h2 id="boardTitle">By dish</h2>
+        <div class="method-key" id="legend" aria-label="Cooking types"></div>
         <div class="order-tools">
-          <select id="status" class="request-refresh-btn" aria-label="Order status">
-            <option value="all">All orders</option>
-            <option value="new">New</option>
-            <option value="confirmed">In progress</option>
-            <option value="late">15m+</option>
-          </select>
-          <button class="request-refresh-btn" id="byDish" aria-pressed="false">By dish</button>
-          <button class="request-refresh-btn" id="reload">Refresh</button>
+          <button class="request-refresh-btn" id="pages" title="Next page" hidden></button>
+          <button class="request-refresh-btn" id="byDish">By table</button>
         </div>
       </div>
-      <div id="board" class="request-queue" aria-label="Kitchen orders"></div>
+      <div id="board" aria-labelledby="boardTitle"></div>
     </main>
     <div id="notice" role="status"><button class="request-action-btn" id="arrival" hidden></button></div>
   </div>
@@ -82,6 +71,17 @@
   </dialog>
   <dialog class="order-dialog" id="preferences" aria-labelledby="displayTitle">
     <div class="dialog-head"><h2 id="displayTitle">Display settings</h2><button id="closeSettings" class="request-refresh-btn" aria-label="Close settings" title="Close settings"><svg aria-hidden="true"><use href="../assets/duke-icons.svg#close"/></svg></button></div>
+    <div class="order-key" role="group" aria-label="Station">
+      <button data-station="food" aria-pressed="true"><span data-menu-type="food">Food</span></button>
+      <button data-station="drinks" aria-pressed="false"><span data-menu-type="drink">Drink</span></button>
+      <button data-station="all" aria-pressed="false">All</button>
+    </div>
+    <label>Order status<select id="status">
+      <option value="all">All orders</option>
+      <option value="new">New</option>
+      <option value="confirmed">In progress</option>
+      <option value="late">15m+</option>
+    </select></label>
     <label>Menu names<select id="language">
       <option value="en">English first</option>
       <option value="ko">한국어 먼저</option>
@@ -97,13 +97,14 @@
     </select></label>
     <p id="verified"></p>
     <p>Confirm and serve orders in <a href="./queen.html" target="_blank" rel="noopener">Queen</a>. Signing out also signs out Queen in this browser for Downtown.</p>
+    <button class="request-refresh-btn" id="reload">Refresh orders</button>
     <button class="request-refresh-btn" id="logout">Log out</button>
   </dialog>
 
   <script src="../js/dining-branch.js?v=20261217-8"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
   <script src="../js/dining-staff.js?v=20261223-1"></script>
-  <script src="../js/duke-orders.js?v=20261223-2"></script>
-  <script src="../js/dining-duke.js?v=20261223-2"></script>
+  <script src="../js/duke-orders.js?v=20261223-3"></script>
+  <script src="../js/dining-duke.js?v=20261223-3"></script>
 </body>
 </html>

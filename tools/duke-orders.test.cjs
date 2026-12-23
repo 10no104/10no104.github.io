@@ -99,6 +99,60 @@ test("a removal given only by the option ID stays separate in the dish tally", (
   assert.deepEqual(groups.map(g => g.options), [["Onion"], ["Remove: Onion"]]);
 });
 
+test("one chicken total retains each order's own clock, flavor, and outstanding count", () => {
+  const fried = { menuId: 12, category: "Fried-Chicken", nameEn: "Original", quantity: 3, servedQuantity: 1 };
+  const soy = { menuId: 13, category: "Fried-Chicken", nameEn: "Soy", quantity: 1 };
+  const recent = { ...order, id: 123, created_at: "2026-12-22T23:35:00Z" };
+  const rows = tickets([
+    { ...recent, items: [soy, soy, { ...fried, quantity: 1, servedQuantity: 0 }], note: "To go" },
+    { ...order, status: "preparing", items: [fried] }
+  ]);
+  const [chicken] = Duke.timedDishes(rows);
+  assert.equal(chicken.name.ko, "치킨");
+  assert.equal(chicken.quantity, 5);
+  assert.equal(chicken.method, "fry");
+  assert.deepEqual(chicken.lines.map(({ ticket, item }) => [ticket.at, item.en, item.quantity]), [
+    [Date.parse(order.created_at), "Original", 2],
+    [Date.parse(recent.created_at), "Soy", 2],
+    [Date.parse(recent.created_at), "Original", 1]
+  ]);
+  assert.equal(chicken.lines[1].ticket.note, "To go");
+});
+
+test("King subcategories take priority and toppings never count as tteokbokki portions", () => {
+  const menu = new Map([
+    [1, {category: "Rice-Cakes", label: "Tteokbokki"}],
+    [2, {category: "Rice-Cakes", label: "Toppings"}],
+    [3, {category: "Mains", label: "Stir-fried"}],
+    [4, {category: "Mains", label: "Deep-fried"}],
+    [5, {category: "Mains", tags: "Popular, 볶음류|red"}],
+    [6, {category: "Drink"}]
+  ]);
+  const items = ["Chicken Tteokbokki", "Cheese", "Chicken", "Fish", "Beef", "Soju"]
+    .map((nameEn, i) => ({ menuId: "menu-" + (i + 1), nameEn, quantity: 2 }));
+  const rows = Duke.tickets([{ ...order, items }], snapshot, [], menu, "downtown");
+  const groups = Duke.timedDishes(Duke.station(rows, "food"));
+  assert.deepEqual(groups.map(g => g.method), ["tteok", "other", "wok", "fry", "wok"]);
+  assert.equal(groups[0].quantity, 2);
+  assert.equal(groups[0].name.en, "Tteokbokki");
+  assert.equal(groups[1].name.en, "Cheese");
+  assert.equal(Duke.timedDishes(Duke.station(rows, "drinks"))[0].method, "drink");
+});
+
+test("King flavor families share a heading without merging different preparation notes", () => {
+  const family = { id: "pasta-7", nameEn: "Pasta", nameKo: "파스타" };
+  const entry = { category: "Rice & Noodles", label: "Noodles & Pasta", flavor_group: family };
+  const menu = new Map([[7, entry], [8, entry]]);
+  const items = [{ menuId: 7, nameEn: "Cream", quantity: 1 }, { menuId: 8, nameEn: "Tomato", quantity: 2 }];
+  const rows = Duke.tickets([{ ...order, items: [...items, { ...items[0], note: "No salt" }] }], snapshot, [], menu, "downtown");
+  const groups = Duke.timedDishes(rows);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].method, "noodle");
+  assert.equal(groups[0].quantity, 4);
+  assert.equal(groups[0].lines.length, 3);
+  assert.equal(groups[0].lines[2].item.note, "No salt");
+});
+
 test("Duke recovers missed events and fetches only changed rows during reconciliation", async () => {
   const calls = [];
   let remote = [{ id: 1, updated_at: "a" }, { id: 2, updated_at: "b" }, { id: 3, updated_at: "c" }];
