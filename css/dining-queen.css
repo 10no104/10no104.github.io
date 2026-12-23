@@ -3736,7 +3736,6 @@ body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
     row-gap: 3px;
     padding-block: 3px;
   }
-  .staff-order-result:is(.is-cart-target, :has([data-staff-item-note]:focus)) .staff-order-result-copy small { display: none; }
 }
 @container menu-list (height < 100px) and (min-width: 440px) {
   .staff-order-result:is(.is-cart-target, :has([data-staff-item-note]:focus)) {
@@ -3745,9 +3744,8 @@ body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
   }
   .staff-order-result:is(.is-cart-target, :has([data-staff-item-note]:focus)) [data-staff-item-note] { grid-column: 3; }
 }
-.staff-order-result-copy { color: #34251d; font-size: .96rem; line-height: 1.35; }
+.staff-order-result-copy { align-self: center; color: #34251d; font-size: .96rem; line-height: 1.35; }
 .staff-order-result-copy b { color: #793347; white-space: nowrap; font-size: .86rem; }
-.staff-order-result-copy small { display: block; margin-top: 3px; color: #715c4b; font-size: .79rem; }
 .staff-order-stepper {
   display: grid;
   grid-template-columns: 44px 31px 44px;
@@ -4749,9 +4747,14 @@ body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
   .queen-display-actions { grid-column: 2; grid-row: 1; }
   #staffLogoutBtn { grid-column: 3; grid-row: 1; min-height: 44px; padding-inline: 12px; }
 }
-@media (max-width: 365px) {
-  .topbar .brand-copy p { display: none; }
-  .topbar .brand-copy h1 { font-size: 1.1rem; }
+@media (max-width: 420px) {
+  .topbar:has(#queenFullscreen) .brand-copy p { display: none; }
+  .topbar:has(#queenFullscreen) .brand-copy h1 { font-size: 1.1rem; }
+  .topbar:has(#queenFullscreen) .logo-link { width: 40px; height: 40px; }
+  .topbar:has(#queenFullscreen) .logo-link img { width: 30px; height: 30px; }
+}
+@media (max-width: 354px) {
+  .topbar:has(#queenFullscreen) .logo-link { display: none; }
 }
 
 .queen-display-actions { display: flex; gap: 6px; }
@@ -4761,7 +4764,7 @@ body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
   padding: 0;
   flex: none;
 }
-.queen-display-actions svg, #queenSettingsFullscreen svg {
+.queen-display-actions svg, #queenAlertSound svg {
   width: 22px;
   height: 22px;
   fill: none;
@@ -4769,25 +4772,7 @@ body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
   stroke-linecap: round;
   stroke-width: 2;
 }
-#queenFullscreen { display: none; }
-#queenSettingsFullscreen {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  min-height: 48px;
-  color: #513a2d;
-  background: #f5efe9;
-  border: 1px solid #e1d5cc;
-  font-size: 1rem;
-}
-#queenSettingsFullscreen[hidden] { display: none; }
-/* Keep the shortcut beside Settings on portrait and landscape tablets.
-   On phones the same action lives under Display settings. */
-@media (min-width: 500px) and (min-height: 440px), (min-width: 960px) {
-  #queenFullscreen:not([hidden]) { display: inline-flex; }
-  #queenSettingsFullscreen { display: none; }
-}
+#queenFullscreen[hidden] { display: none; }
 #queenSettings { width: min(100% - 24px, 360px); }
 .queen-settings-head { display: flex; align-items: center; justify-content: space-between; }
 #queenSettings .queen-settings-head button {
@@ -4800,14 +4785,34 @@ body:has(#tableOrderHistoryModal.is-open) { overflow: hidden; }
   font-size: 1.4rem;
 }
 .queen-name-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
-#queenSettings .queen-name-options button {
-  min-height: 50px;
+#queenSettings .queen-setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(120px, 46%);
+  align-items: center;
+  gap: 8px;
+  font-size: .95rem;
+  font-weight: 750;
+}
+#queenMenuLanguage, #queenSettings #queenAlertSound {
+  min-height: 48px;
+  min-width: 0;
+  padding: 6px 12px;
   color: #513a2d;
   background: white;
   border: 1px solid #d8c9b9;
-  font-size: .95rem;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
 }
-#queenSettings .queen-name-options [aria-pressed="true"] { background: var(--wine); color: white; }
+#queenAlertSound {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+#queenSettings #queenAlertSound[aria-checked="true"] { background: var(--wine); color: white; border-color: var(--wine); }
+#queenSettings #queenSoundStatus { margin-top: -5px; font-size: .82rem; color: #705746; }
 
 @media (min-width: 900px) and (orientation: landscape) {
   .shell {
@@ -5410,7 +5415,6 @@ button.item-served:disabled, #tableOrderHistoryModal button.item-served:disabled
   .staff-order-cart button { font-size: .87rem; min-height: 46px; }
   .staff-order-result { gap: 5px; }
   .staff-order-result-copy { font-size: .88rem; }
-  .staff-order-result-copy small { font-size: .74rem; }
   .staff-order-stepper { grid-template-columns: 44px 26px 44px; }
   .staff-order-category { padding: 0 12px; font-size: .81rem; }
   .table-bill-layout { grid-template-columns: minmax(0,1fr); }
@@ -6121,6 +6125,115 @@ body:has(.order-dialog[open]) { overflow: hidden; }
   #tableMapGrid .table-map-zone-focus { padding: 0; }
   .table-workspace .party-selection-bar { padding: 5px 8px; }
   .table-workspace .party-selection-actions .no-qr { min-height: 46px; }
+}
+
+/* Use each saved seat's actual dimensions. A floor preview can be half
+   the size of the same table in the expanded map. */
+.floor-table-metrics {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  font-size: .85rem;
+  font-variant-numeric: tabular-nums;
+}
+.table-map-amount { font-weight: 750; }
+@media (max-width: 700px) {
+  /* Don't squeeze eight rows on each floor into unreadable slivers. */
+  #tableMapGrid.is-overview { min-height: 500px; }
+}
+#tableMapGrid .queen-map-table.is-assigned {
+  container: map-seat / size;
+  border-width: 0;
+  box-shadow: 0 2px 4px #3e251833;
+}
+.map-seat-info {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: min(2cqh, 2px);
+  white-space: nowrap;
+  font: 600 min(13px, 20cqw, 22cqh)/1 Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+#tableMapGrid .map-seat-info .queen-map-table-label {
+  font-size: min(18px, 30cqw, 28cqh);
+  line-height: 1;
+  max-width: none;
+  padding: 0;
+}
+#tableMapGrid .map-seat-info .queen-map-table-state {
+  position: static;
+  padding: 0;
+  min-height: 0;
+  min-width: 0;
+  background: none;
+  box-shadow: none;
+  font-size: min(11px, 20cqw, 18cqh);
+  border: none;
+  color: inherit;
+}
+.map-seat-info [data-table-opened] { color: #fff4d8; font-weight: 500; }
+#tableMapGrid .is-assigned .queen-map-open-count {
+  top: max(-5px, -21cqh);
+  right: max(-7px, -14cqw);
+  bottom: auto;
+  min-width: clamp(10px, 23cqw, 15px);
+  height: clamp(10px, 23cqw, 15px);
+  font: 800 clamp(7px, 15cqw, 10px)/1 Arial, sans-serif;
+  padding: 0 1px;
+  border-width: 1px;
+}
+@container map-seat (height < 46px) {
+  #tableMapGrid .map-seat-info .queen-map-table-state { display: none; }
+  .map-seat-info { font-size: min(12px, 20cqw, 31cqh); gap: 0; }
+  #tableMapGrid .map-seat-info .queen-map-table-label { font-size: min(16px, 30cqw, 37cqh); }
+}
+@container map-seat (width < 76px) {
+  #tableMapGrid .map-seat-info:has(+ .queen-map-open-count) .queen-map-table-label {
+    margin-right: min(11px, 31cqw);
+    font-size: min(16px, 24cqw, 36cqh);
+  }
+}
+@container map-seat (height < 32px) and (width >= 48px) {
+  .map-seat-info {
+    grid-template-columns: auto auto;
+    column-gap: 3cqw;
+    font-size: min(12px, 20cqw, 45cqh);
+    align-items: center;
+  }
+  #tableMapGrid .map-seat-info .queen-map-table-label,
+  #tableMapGrid .map-seat-info:has(+ .queen-map-open-count) .queen-map-table-label {
+    font-size: min(14px, 15cqw, 50cqh);
+    margin-right: 0;
+  }
+  .map-seat-info [data-table-opened] { font-size: min(11px, 13cqw, 42cqh); }
+  .map-seat-info:has(+ .queen-map-open-count) { padding-right: min(10px, 14cqw); }
+  .map-seat-info .table-map-amount { grid-column: 1 / -1; }
+}
+@container map-seat (width >= 70px) and (height < 46px) {
+  #tableMapGrid .queen-floor-canvas .map-seat-info {
+    grid-template-columns: 37% 61%;
+    gap: 1px 1%;
+    align-items: center;
+    padding: 0;
+    font-size: min(12px, 12cqw, 38cqh);
+  }
+  #tableMapGrid .queen-floor-canvas .map-seat-info .queen-map-table-label {
+    font-size: min(15px, 13cqw, 40cqh);
+    margin: 0;
+  }
+  #tableMapGrid .queen-floor-canvas .map-seat-info .queen-map-table-state {
+    display: block;
+    grid-area: 2 / 1;
+    font-size: min(11px, 11cqw, 34cqh);
+  }
+  .queen-floor-canvas .map-seat-info [data-table-opened] { grid-area: 1 / 2; font-size: inherit; }
+  .queen-floor-canvas .map-seat-info:has(+ .queen-map-open-count) [data-table-opened] { padding-right: 8px; }
+  .queen-floor-canvas .map-seat-info .table-map-amount { grid-area: 2 / 2; }
 }
 
 /* On portrait tablets the legend and seating actions share one slot, so the

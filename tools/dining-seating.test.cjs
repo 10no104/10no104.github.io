@@ -20,9 +20,10 @@ function queen() {
     "normalizeDiningPartySnapshot", "getTableMapPreviewStatus", "getDiningPartyTables",
     "openTableMove", "seatingMatches", "isTableAvailableForPartySelection", "getActiveTableSession",
     "canChooseSeat", "canSubmitSeating", "toggleTableSeat", "confirmTableMerge",
-    "getDiningTableRecord", "getDiningParty", "getDiningPartyQrs", "getDiningPartyToneClass",
+    "getDiningTableRecord", "getDiningParty", "getDiningPartyQrs", "getDiningTableQrs", "getDiningPartyToneClass",
     "getServiceItems", "getCurrentTableSessionRequests", "isOpenRequest", "countOutstanding",
-    "servedCount", "renderFloorTable", "escapeHtml", "renderBillControls", "buildSimpleBillData",
+    "servedCount", "renderFloorTable", "renderFallbackTableCards", "tableMapMinutes", "renderTableMetrics",
+    "escapeHtml", "renderBillControls", "buildSimpleBillData",
     "receivedRounding", "displayCents", "formatRequestMoney", "queenMenuName",
     "renderTableSummary", "renderTableSummaryAmounts", "renderVoidRows", "renderOrderItemCustomizations",
     "renderTableOrigin", "billItemSources", "renderTableDetails", "formatRequestClock",
@@ -157,13 +158,13 @@ test("the device language changes labels without changing menu search, cart note
   });
   Object.assign(ctx.state, { staffMenuItems: [menu], staffManualCart: { 7: 2 },
     staffItemNotes: { 7: "No salt" }, staffMenuCategory: "Food" });
-  assert.match(ctx.staffMenuRows([menu]), /<strong>치킨 /);
+  assert.match(ctx.staffMenuRows([menu]), /<strong>Chicken /);
   assert.equal(ctx.queenMenuName(line), "Chicken");
   for (const [language, first, second] of [["en", "Chicken", "치킨"], ["ko", "치킨", "Chicken"]]) {
     Object.assign(ctx.state, { menuLanguage: language, staffMenuQuery: second });
     ctx.refreshStaffMenuSearchResults();
     assert.ok(results.innerHTML.includes("<strong>" + first + " "));
-    assert.ok(results.innerHTML.includes("<small>" + second + "</small>"));
+    assert.ok(!results.innerHTML.includes(second), "search matches both languages but displays only the selected name");
     assert.match(results.innerHTML, /value="No salt"/);
     assert.ok(ctx.staffCartPreviewRows([menu]).includes("2×</b><span>" + first));
     const history = ctx.getOrderHistorySessionItems(requests);
@@ -780,6 +781,48 @@ test("staff and numbered QR tables use the same single/group rules, independent 
   assert.match(table(), /is-group/);
   state.diningRequests = [];
   assert.match(table(), /is-no-orders/);
+});
+
+test("map, expanded floor and list use the active party's tax-inclusive total before payments", () => {
+  const q = queen();
+  const now = Date.now();
+  const opened = now - 125 * 60000 - 5000;
+  q.state.partySnapshot.parties[0].created_at = new Date(opened).toISOString();
+  const table = { tableCode: "C1", shape: "rectangle", x: 0, y: 0, w: 12, h: 10 };
+  const ticket = { kind: "order", party_id: 1, table_code: "C1", items: [{ quantity: 1 }], status: "completed", total: 11.30 };
+  q.state.diningRequests = [
+    { ...ticket, paid: 5, remaining: 6.30 },
+    { ...ticket, table_code: "C9", status: "preparing", total: 10.71 },
+    { ...ticket, status: "canceled" },
+    { ...ticket, kind: "service" },
+    { ...ticket, party_id: 2 },
+    { ...ticket, party_id: null, qr_session_id: 42 }
+  ];
+  for (const html of [q.renderFloorTable(table), q.renderFloorTable(table, true), q.renderFallbackTableCards(["C1"])]) {
+    assert.match(html, /125 min/);
+    assert.match(html, /table-map-amount">\$22\.01</);
+    assert.equal(html.match(/\$/g).length, 1);
+  }
+  assert.equal(q.tableMapMinutes(opened, opened - 1), 0);
+  assert.equal(q.tableMapMinutes(opened, opened + 59999), 0);
+  assert.equal(q.tableMapMinutes(opened, opened + 60000), 1);
+  q.state.diningRequests = [];
+  assert.match(q.renderFloorTable(table), /\$0\.00/);
+  q.state.requestLoadError = true;
+  assert.match(q.renderFloorTable(table), /table-map-amount">—</);
+  q.state.partySnapshot.tables[0].current_party_id = null;
+  assert.doesNotMatch(q.renderFloorTable(table), /data-table-opened|table-map-amount/);
+});
+
+test("legacy QR tables use only tickets and start time from the current session", () => {
+  const q = queen();
+  q.state.partyQrPoolAvailable = false;
+  q.state.partySnapshot.tables[0].current_party_id = null;
+  q.state.qrSessions = [{ id: 8, table_code: "C1", status: "active", started_at: new Date(Date.now() - 91000).toISOString() }];
+  q.state.diningRequests = [7, 8].map(id => ({
+    table_code: "C1", kind: "order", status: "completed", items: [], qr_session_id: id, total: id
+  }));
+  assert.match(q.renderFallbackTableCards(["C1"]), /1 min[\s\S]*\$8\.00/);
 });
 
 test("checkout opens as one bill even for six guests, and only offers close when settled", () => {

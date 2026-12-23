@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261223-15" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261223-16" />
   <link rel="stylesheet" href="../css/queen-receipts.css?v=20261223-1" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261219-1" />
   <link rel="stylesheet" href="../css/downtown-map.css?v=20261219-1" />
@@ -70,8 +70,8 @@
           <button class="pill-btn" id="queenFullscreen" type="button" aria-label="Full screen" title="Full screen" hidden>
             <svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#expand"/></svg>
           </button>
-          <button class="pill-btn" id="queenSettingsButton" type="button" aria-label="Display settings"
-            aria-haspopup="dialog" aria-controls="queenSettings" title="Display settings">
+          <button class="pill-btn" id="queenSettingsButton" type="button" aria-label="Settings"
+            aria-haspopup="dialog" aria-controls="queenSettings" title="Settings">
             <svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#settings"/></svg>
           </button>
         </div>
@@ -322,20 +322,24 @@
   <dialog class="order-dialog" id="queenSettings" aria-labelledby="queenSettingsTitle">
     <form method="dialog">
       <div class="queen-settings-head">
-        <h3 id="queenSettingsTitle">Display settings</h3>
+        <h3 id="queenSettingsTitle">Settings</h3>
         <button type="submit" aria-label="Close settings">×</button>
       </div>
-      <div role="group" aria-labelledby="queenMenuLanguage">
-        <strong id="queenMenuLanguage">Menu names</strong>
-        <div class="queen-name-options">
-          <button type="submit" value="en" aria-pressed="false">English first</button>
-          <button type="submit" value="ko" aria-pressed="false" lang="ko">한국어 먼저</button>
-        </div>
+      <label class="queen-setting">Menu name
+        <select id="queenMenuLanguage">
+          <option value="en">English</option>
+          <option value="ko" lang="ko">한국어</option>
+        </select>
+      </label>
+      <div class="queen-setting">
+        <span id="queenSoundLabel">Alert sound</span>
+        <button id="queenAlertSound" type="button" role="switch" aria-checked="false"
+          aria-labelledby="queenSoundLabel" aria-describedby="queenSoundStatus">
+          <svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#mute"/></svg>
+          <span>Off</span>
+        </button>
       </div>
-      <button id="queenSettingsFullscreen" type="button" hidden>
-        <svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#expand"/></svg>
-        <span>Full screen</span>
-      </button>
+      <p id="queenSoundStatus" role="status">Orders, calls and reservations</p>
     </form>
   </dialog>
 
@@ -588,7 +592,7 @@
   <script src="../js/dining-bill.js?v=20261222-6"></script>
   <script src="../js/dining-menu-search.js?v=20261221-1"></script>
   <script src="../js/dining-staff.js?v=20261223-1"></script>
-  <script src="../js/dining-queen.js?v=20261223-board1"></script>
+  <script src="../js/dining-queen.js?v=20261223-16"></script>
   <script src="../js/queen-receipts.js?v=20261223-2"></script>
 </body>
 </html>

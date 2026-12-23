@@ -32,6 +32,7 @@ const DINING_SAFETY_REFRESH_MS = 5 * 60 * 1000;
 const ORDER_ALARM_REPEAT_MS = 2200;
 const DEFAULT_DOCUMENT_TITLE = document.title;
 let orderAlarmAudioContext = null;
+let resumingOrderAlarm = null;
 let orderAlarmIntervalHandle = null;
 let staffSupabaseClient = null;
 let staffSession = null;
@@ -261,7 +262,7 @@ const state = {
   tableOrderBalanceBusy: false,
   deferredPaymentRefreshPartyId: null,
   staffMenuItems: [],
-  menuLanguage: null,
+  menuLanguage: "en",
   menuCategories: new Map(),
   staffMenuLoaded: false,
   staffMenuBusy: false,
@@ -283,6 +284,7 @@ const state = {
   tableMoveSaving: false,
   staffCartOpen: false,
   tableSessionEnding: false,
+  orderSoundEnabled: true,
   orderAlarmUnlocked: false,
   orderAlarmUnsupported: false,
   dismissedFullscreenRequestIds: new Set(),
@@ -984,12 +986,11 @@ function isOpenRequest(request) {
   return !["completed", "served", "canceled"].includes(request.status);
 }
 
-// Until a device preference is set, keep the staff menu Korean-first
-// and tickets English-first. Search and billing use the original item data.
-function queenMenuName(item, fallback = "Menu item", initial = "en") {
+// Use the same name on the menu, tickets and bill. Search still indexes both.
+function queenMenuName(item, fallback = "Menu item") {
   const ko = (item?.nameKo || item?.name_ko || "").trim();
   const en = (item?.nameEn || item?.name_en || "").trim();
-  return ((state.menuLanguage || initial) === "ko" ? ko || en : en || ko) || fallback;
+  return (state.menuLanguage === "ko" ? ko || en : en || ko) || fallback;
 }
 
 function orderItemType(item) {
@@ -1042,6 +1043,41 @@ function formatDiningQrList(partyQrs) {
     .join(" + ");
 }
 
+function tableMapMinutes(opened, now) {
+  return Math.max(0, Math.floor((now - opened) / 60000));
+}
+
+function renderTableMetrics(party, session, requests) {
+  const opened = Date.parse(party?.created_at || session?.started_at);
+  const time = Number.isFinite(opened)
+    ? `<span data-table-opened="${opened}" aria-live="off">${tableMapMinutes(opened, Date.now())} min</span>`
+    : "";
+  // The active request feed includes served and partially paid tickets.
+  // Its totals include tax and corrections, independently of payments.
+  const cents = requests.reduce((sum, request) => request.kind === "order" && request.status !== "canceled"
+    ? sum + DiningBill.cents(request.total ?? 0) : sum, 0);
+  const amount = state.requestLoadError || !Number.isFinite(cents) ? "—" : displayCents(cents);
+  return `${time}<span class="table-map-amount">${amount}</span>`;
+}
+
+let mapMinuteTimer;
+function refreshMapMinutes() {
+  clearTimeout(mapMinuteTimer);
+  if (document.hidden) return;
+  const now = Date.now();
+  let next = Infinity;
+  // Only update the minute labels. Rebuilding the floor interrupts taps.
+  for (const label of document.querySelectorAll('.app-view.is-active #tableMapGrid [data-table-opened]')) {
+    const opened = Number(label.dataset.tableOpened);
+    const minutes = tableMapMinutes(opened, now);
+    const text = `${minutes} min`;
+    if (label.textContent !== text) label.textContent = text;
+    next = Math.min(next, opened + (minutes + 1) * 60000);
+  }
+  if (Number.isFinite(next)) mapMinuteTimer = setTimeout(refreshMapMinutes, Math.min(60000, next - now + 50));
+}
+document.addEventListener("visibilitychange", refreshMapMinutes);
+
 function renderFallbackTableCards(tableOptions) {
   if (!tableOptions.length) {
     return '<div class="table-map-empty">No tables are configured for this area.</div>';
@@ -1067,7 +1103,8 @@ function renderFallbackTableCards(tableOptions) {
           <strong class="floor-table-name">${escapeHtml(tableCode)}</strong>
           <span class="floor-table-state">${selected ? "Selected" : occupied ? escapeHtml(qr) : "Empty"}</span>
         </span>
-        ${occupied ? `<span class="floor-table-session">${progress}</span>` : ""}
+        ${occupied ? `<span class="floor-table-metrics">${renderTableMetrics(activeParty, activeSession, requests)}</span>
+          <span class="floor-table-session">${progress}</span>` : ""}
       </button>
     `;
   }).join("");
@@ -1101,6 +1138,8 @@ function renderFloorTable(item, preview = false) {
     partySelected ? "is-party-selected" : ""
   ].filter(Boolean).join(" ");
   const style = `left:${x}%;top:${y}%;width:${item.w}%;height:${height}%;transform:rotate(${item.rotation}deg)`;
+  const code = `<span class="queen-map-table-label">${escapeHtml(item.label || item.tableCode)}</span>`;
+  const qr = `<span class="queen-map-table-state">${partySelected ? "SELECTED" : qrStateLabel}</span>`;
   return `
     <button
       class="queen-map-item queen-map-table is-${escapeHtml(item.shape)} ${stateClasses}"
@@ -1110,9 +1149,11 @@ function renderFloorTable(item, preview = false) {
       ${state.partySetupSaving ? "disabled" : ""}
       aria-pressed="${partySelected || selected ? "true" : "false"}"
       aria-label="Table ${escapeHtml(item.tableCode)}, ${partySelected ? "selected for QR assignment" : occupied ? `active, ${escapeHtml(qrStateLabel)}, ${waiting} pending` : "empty"}"
+      ${occupied ? `aria-describedby="map-info-${encodeURIComponent(item.tableCode)}"` : ""}
     >
-      <span class="queen-map-table-label">${escapeHtml(item.label || item.tableCode)}</span>
-      <span class="queen-map-table-state">${partySelected ? "SELECTED" : qrStateLabel}</span>
+      ${occupied ? `<span class="map-seat-info" id="map-info-${encodeURIComponent(item.tableCode)}">
+        ${code}${qr}${renderTableMetrics(activeParty, activeSession, requests)}
+      </span>` : code + qr}
       ${waiting ? `<span class="queen-map-open-count">${waiting}</span>` : ""}
     </button>
   `;
@@ -1529,6 +1570,7 @@ function renderTableMap() {
       ? '<p class="table-map-layout-note is-error">Could not load the floor plan. Select a table below.</p>'
       : "";
     grid.innerHTML = showList ? note + renderFallbackTableCards(allTables) : renderSavedTableMapOverview(layouts);
+    refreshMapMinutes();
     return;
   }
 
@@ -1539,6 +1581,7 @@ function renderTableMap() {
   grid.innerHTML = QR_STORE === "uptown"
     ? renderSavedTableMap(layouts.get(zone))
     : renderSavedFocusedTableMap(zone, layouts.get(zone));
+  refreshMapMinutes();
 }
 
 function getCurrentTableSessionRequests(tableCode, activeParty, activeSession) {
@@ -2774,13 +2817,11 @@ function staffMenuRows(items) {
   return items.map(item => {
     const quantity = Number(state.staffManualCart[item.id] || 0);
     const note = state.staffItemNotes[item.id] || "";
-    const name = queenMenuName(item, `Menu ${item.id}`, "ko");
-    const secondary = [item.name_en, item.name_ko, item.romanized_name].find(text => text && text.trim() !== name);
+    const name = queenMenuName(item, `Menu ${item.id}`);
     return `
       <div class="staff-order-result" data-menu-type="${orderItemType(item)}" data-staff-menu-row="${item.id}">
         <div class="staff-order-result-copy">
           <strong>${escapeHtml(name)} <b>${formatRequestMoney(item.price)}</b></strong>
-          <small>${escapeHtml(secondary || item.category || "")}</small>
         </div>
         <div class="staff-order-stepper">
           <button type="button" data-staff-menu-decrement="${item.id}" aria-label="Remove one ${escapeHtml(name)}"
@@ -2864,7 +2905,7 @@ function staffCartItems() {
 function staffCartPreviewRows(items) {
   return items.map(item => {
     const quantity = state.staffManualCart[item.id];
-    const name = queenMenuName(item, `Menu ${item.id}`, "ko");
+    const name = queenMenuName(item, `Menu ${item.id}`);
     return `<li data-cart-item="${item.id}"${state.staffItemNotes[item.id]?.trim() ? " data-has-note" : ""}>
       <button type="button" data-show-cart-item="${item.id}" aria-controls="staffManualMenuResults"
         aria-label="Show ${escapeHtml(name)} in menu, quantity ${quantity}">
@@ -3559,7 +3600,7 @@ function hasAudibleOperationsAlerts() {
 
 function playOrderAlarmPattern() {
   const context = orderAlarmAudioContext;
-  if (!context || context.state !== "running") return;
+  if (staffLocked || !state.orderSoundEnabled || !state.orderAlarmUnlocked || context?.state !== "running") return;
   const startAt = context.currentTime + 0.03;
   const notes = [
     { offset: 0, frequency: 880, duration: 0.16 },
@@ -3585,11 +3626,20 @@ function playOrderAlarmPattern() {
 }
 
 function ringOrderAlarm() {
-  if (!orderAlarmAudioContext) return;
-  if (orderAlarmAudioContext.state === "suspended") {
-    orderAlarmAudioContext.resume()
-      .then(playOrderAlarmPattern)
-      .catch((error) => console.error("Order alarm resume failed", error));
+  const context = orderAlarmAudioContext;
+  if (staffLocked || !state.orderSoundEnabled || !state.orderAlarmUnlocked || !context) return;
+  if (context.state === "suspended") {
+    // Several repeat ticks can pass while a tablet is asleep.
+    if (resumingOrderAlarm === context) return;
+    resumingOrderAlarm = context;
+    context.resume()
+      .then(() => {
+        if (context === orderAlarmAudioContext && hasAudibleOperationsAlerts()) playOrderAlarmPattern();
+      })
+      .catch((error) => console.error("Order alarm resume failed", error))
+      .finally(() => {
+        if (resumingOrderAlarm === context) resumingOrderAlarm = null;
+      });
     return;
   }
   playOrderAlarmPattern();
@@ -3602,15 +3652,28 @@ function stopOrderAlarm() {
   }
 }
 
+function muteOrderAlarm() {
+  state.orderSoundEnabled = false;
+  state.orderAlarmUnlocked = false;
+  stopOrderAlarm();
+  // Cancel notes already scheduled for the current chime, including on
+  // devices where a pending resume may complete after the switch is off.
+  const context = orderAlarmAudioContext;
+  orderAlarmAudioContext = null;
+  resumingOrderAlarm = null;
+  if (context && context.state !== "closed") context.close().catch(() => {});
+  document.getElementById("silentAlerts").hidden = false;
+}
+
 function startOrderAlarm() {
-  if (!state.orderAlarmUnlocked || !hasAudibleOperationsAlerts()) {
+  if (staffLocked || !state.orderSoundEnabled || !state.orderAlarmUnlocked || !hasAudibleOperationsAlerts()) {
     stopOrderAlarm();
     return;
   }
   if (orderAlarmIntervalHandle) return;
   ringOrderAlarm();
   orderAlarmIntervalHandle = window.setInterval(() => {
-    if (!hasAudibleOperationsAlerts()) {
+    if (staffLocked || !state.orderSoundEnabled || !state.orderAlarmUnlocked || !hasAudibleOperationsAlerts()) {
       stopOrderAlarm();
       return;
     }
@@ -3619,7 +3682,7 @@ function startOrderAlarm() {
 }
 
 async function enableOrderAlarm() {
-  if (state.orderAlarmUnsupported) return false;
+  if (staffLocked || !state.orderSoundEnabled || state.orderAlarmUnsupported) return false;
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
   if (!AudioContextClass) {
     state.orderAlarmUnsupported = true;
@@ -3627,19 +3690,22 @@ async function enableOrderAlarm() {
     return false;
   }
 
+  let context = orderAlarmAudioContext;
   try {
-    if (!orderAlarmAudioContext) orderAlarmAudioContext = new AudioContextClass();
-    if (orderAlarmAudioContext.state !== "running") {
+    if (!context || context.state === "closed") context = orderAlarmAudioContext = new AudioContextClass();
+    if (context.state !== "running") {
       await Promise.race([
-        orderAlarmAudioContext.resume(),
+        context.resume(),
         new Promise(resolve => window.setTimeout(resolve, 3000))
       ]);
     }
-    state.orderAlarmUnlocked = orderAlarmAudioContext.state === "running";
+    if (context !== orderAlarmAudioContext || staffLocked || !state.orderSoundEnabled) return false;
+    state.orderAlarmUnlocked = context.state === "running";
     if (state.orderAlarmUnlocked) document.getElementById("silentAlerts").hidden = true;
     syncUnconfirmedRequestAlert();
     return state.orderAlarmUnlocked;
   } catch (error) {
+    if (context !== orderAlarmAudioContext || staffLocked || !state.orderSoundEnabled) return false;
     console.error("Order alarm could not be enabled", error);
     state.orderAlarmUnlocked = false;
     syncUnconfirmedRequestAlert();
@@ -6311,9 +6377,9 @@ document.getElementById("requestQueue").addEventListener("click", handleServiceA
 document.getElementById("shiftStartGate").addEventListener("click", async (event) => {
   const gate = event.currentTarget;
   const message = document.getElementById("shiftStartMessage");
-  if (gate.dataset.visualOnly) {
+  if (!state.orderSoundEnabled || gate.dataset.visualOnly) {
     gate.hidden = true;
-    document.getElementById("silentAlerts").hidden = false;
+    muteOrderAlarm();
     return;
   }
   gate.disabled = true;
@@ -6486,59 +6552,97 @@ document.getElementById("staffAuthPin").addEventListener("input", (event) => {
 (() => {
   const settings = document.getElementById("queenSettings");
   const shortcut = document.getElementById("queenFullscreen");
-  const option = document.getElementById("queenSettingsFullscreen");
+  const language = document.getElementById("queenMenuLanguage");
+  const sound = document.getElementById("queenAlertSound");
+  const status = document.getElementById("queenSoundStatus");
+  const prefix = "ehwa_queen:" + QR_STORE + ":";
+  const save = (key, value) => {
+    try { localStorage.setItem(prefix + key, value); } catch { /* Session only. */ }
+  };
+  try {
+    const saved = localStorage.getItem(prefix + "language");
+    if (saved === "en" || saved === "ko") state.menuLanguage = saved;
+    state.orderSoundEnabled = localStorage.getItem(prefix + "sound") !== "off";
+  } catch { /* Local storage is optional. */ }
+
+  function setIcon(button, name) {
+    const icon = button.querySelector("use");
+    const sprite = icon.getAttribute("href").split("#")[0];
+    icon.setAttribute("href", sprite + "#" + name);
+  }
+
   if (document.fullscreenEnabled && document.documentElement.requestFullscreen && document.exitFullscreen) {
     const syncFullscreen = () => {
       const active = Boolean(document.fullscreenElement);
-      const label = active ? "Exit full screen" : "Full screen";
-      shortcut.title = label;
-      shortcut.setAttribute("aria-label", label);
-      option.querySelector("span").textContent = label;
-      for (const button of [shortcut, option]) {
-        const icon = button.querySelector("use");
-        const sprite = icon.getAttribute("href").split("#")[0];
-        icon.setAttribute("href", sprite + (active ? "#collapse" : "#expand"));
-      }
+      shortcut.title = active ? "Exit full screen" : "Full screen";
+      shortcut.setAttribute("aria-label", shortcut.title);
+      setIcon(shortcut, active ? "collapse" : "expand");
     };
-    const toggleFullscreen = async () => {
-      if (settings.open) settings.close();
-      shortcut.disabled = option.disabled = true;
+    shortcut.hidden = false;
+    shortcut.addEventListener("click", async () => {
+      shortcut.disabled = true;
       try {
         if (document.fullscreenElement) await document.exitFullscreen();
         else await document.documentElement.requestFullscreen();
       } catch {
         queenMessage("Full screen unavailable", "The browser couldn’t switch display modes. Try again from the browser menu.");
       } finally {
-        shortcut.disabled = option.disabled = false;
+        shortcut.disabled = false;
       }
-    };
-    shortcut.hidden = option.hidden = false;
-    shortcut.addEventListener("click", toggleFullscreen);
-    option.addEventListener("click", toggleFullscreen);
+    });
     document.addEventListener("fullscreenchange", syncFullscreen);
     syncFullscreen();
   }
-  const key = "ehwa_queen:" + QR_STORE + ":language";
-  const choices = settings.querySelectorAll("button[value]");
-  try {
-    const saved = localStorage.getItem(key);
-    if (saved === "en" || saved === "ko") state.menuLanguage = saved;
-  } catch { /* Local storage is optional. */ }
-  document.getElementById("queenSettingsButton").addEventListener("click", () => {
-    for (const choice of choices) {
-      choice.setAttribute("aria-pressed", String(choice.value === state.menuLanguage));
+
+  if (!state.orderSoundEnabled) {
+    const message = "Tap anywhere to start with visual alerts only";
+    document.getElementById("shiftStartMessage").textContent = message;
+    document.getElementById("shiftStartGate").setAttribute("aria-label", message);
+  }
+  function showSoundSetting() {
+    const enabled = state.orderSoundEnabled && state.orderAlarmUnlocked;
+    sound.setAttribute("aria-checked", String(enabled));
+    sound.querySelector("span").textContent = enabled ? "On" : "Off";
+    setIcon(sound, enabled ? "sound" : "mute");
+    status.textContent = state.orderAlarmUnsupported ? "Sound unavailable in this browser. Visual alerts are on."
+      : enabled ? "Orders, calls and reservations" : "Visual alerts only";
+  }
+  sound.addEventListener("click", async () => {
+    if (state.orderAlarmUnlocked) {
+      muteOrderAlarm();
+      save("sound", "off");
+      showSoundSetting();
+      return;
     }
+    sound.disabled = true;
+    status.textContent = "Enabling alert sound…";
+    state.orderSoundEnabled = true;
+    const enabled = await enableOrderAlarm();
+    sound.disabled = false;
+    if (staffLocked) return;
+    if (enabled) {
+      save("sound", "on");
+      // Pending alerts already ring as part of enabling the alarm.
+      if (!hasAudibleOperationsAlerts()) playOrderAlarmPattern();
+    } else {
+      muteOrderAlarm();
+    }
+    showSoundSetting();
+    if (!enabled) status.textContent = "Sound unavailable. Visual alerts are still on.";
+  });
+
+  language.addEventListener("change", () => {
+    state.menuLanguage = language.value;
+    save("language", language.value);
+    renderDiningRequests();
+  });
+  document.getElementById("queenSettingsButton").addEventListener("click", () => {
+    language.value = state.menuLanguage;
+    showSoundSetting();
     settings.showModal();
   });
   settings.addEventListener("click", event => {
     if (event.target === settings) settings.close();
-  });
-  settings.addEventListener("submit", event => {
-    const language = event.submitter?.value;
-    if (!language || language === state.menuLanguage) return;
-    state.menuLanguage = language;
-    try { localStorage.setItem(key, language); } catch { /* Keep the preference for this tab. */ }
-    renderDiningRequests();
   });
 })();
 
@@ -6570,6 +6674,7 @@ initializeStaffAuth();
     views.forEach((view) => {
       view.classList.toggle("is-active", view.dataset.view === viewId);
     });
+    refreshMapMinutes();
 
     if (syncHash) {
       history.replaceState(null, "", viewId === "online" ? location.pathname : `#${viewId}`);
