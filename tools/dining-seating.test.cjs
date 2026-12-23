@@ -25,6 +25,7 @@ function queen() {
     "servedCount", "renderFloorTable", "escapeHtml", "renderBillControls", "buildSimpleBillData",
     "receivedRounding", "displayCents", "formatRequestMoney", "queenMenuName",
     "renderTableSummary", "renderTableSummaryAmounts", "renderVoidRows", "renderOrderItemCustomizations",
+    "renderTableOrigin", "billItemSources", "renderTableDetails", "formatRequestClock",
     "staffCartItems", "staffCartPreviewRows", "hasStaffOrderDraft", "staffOrderLabel",
     "staffMenuRows", "refreshStaffMenuSearchResults",
     "loadPastOrderArchive", "pastOrderRequests", "getPastOrderHistorySessions",
@@ -50,39 +51,79 @@ function queen() {
   return context;
 }
 
-test("merge retains all current seats, selects the entire other group and rechecks vacancies", async () => {
+test("Group retains all current seats, selects the entire other group and rechecks vacancies", async () => {
   const q = queen();
   q.renderTableOrderHistoryModal = () => {};
   Object.assign(q.state, {
-    tableOrderHistoryPartyId: 1, qrSessions: [], partyArchitectureAvailable: true,
+    tableOrderHistoryPartyId: 1, tableOrderHistoryTableCode: "A2", qrSessions: [], partyArchitectureAvailable: true,
     partySnapshot: q.normalizeDiningPartySnapshot({
       parties: [{ id: 1 }, { id: 2 }],
       tables: [1, 1, 2, 2, null].map((party, i) => ({ id: i+1, table_code: "A"+(i+1), current_party_id: party })),
       party_tables: [1, 1, 2, 2].map((party, i) => ({ id: 20+i, party_id: party, table_code: "A"+(i+1), table_id: i+1 }))
     })
   });
-  q.openTableMove(true);
-  const merge = q.state.tableMove;
-  q.toggleTableSeat(merge, "A1");
-  assert.deepEqual([...merge.selected], ["A1", "A2"]);
-  assert.equal(q.canSubmitSeating(merge), false);
-  q.toggleTableSeat(merge, "A3");
-  assert.deepEqual([...merge.selected], ["A1", "A2", "A3", "A4"]);
-  assert.equal(q.canSubmitSeating(merge), true);
-  assert.equal(q.canChooseSeat(merge, "A5"), false);
+  q.openTableMove("group");
+  const group = q.state.tableMove;
+  q.toggleTableSeat(group, "A1");
+  assert.deepEqual([...group.selected], ["A1", "A2"]);
+  assert.equal(q.canSubmitSeating(group), false);
+  q.toggleTableSeat(group, "A3");
+  assert.deepEqual([...group.selected], ["A1", "A2", "A3", "A4"]);
+  assert.equal(q.canSubmitSeating(group), true);
+  assert.equal(q.canChooseSeat(group, "A5"), false);
   q.state.staffOrderDrafts.set(2, { cart: { 8: 2 } });
-  await assert.rejects(q.confirmTableMerge(merge, 1), /MERGE_DRAFT/);
-  q.toggleTableSeat(merge, "A4");
-  q.toggleTableSeat(merge, "A5");
-  assert.equal(q.canSubmitSeating(merge), true);
-  assert.equal(q.canChooseSeat(merge, "A3"), false);
+  await assert.rejects(q.confirmTableMerge(group, 1), /MERGE_DRAFT/);
+  q.toggleTableSeat(group, "A4");
+  q.toggleTableSeat(group, "A5");
+  assert.equal(q.canSubmitSeating(group), true);
+  assert.equal(q.canChooseSeat(group, "A3"), false);
   q.getDiningTableRecord("A5").current_party_id = 2;
-  assert.equal(q.canSubmitSeating(merge), false);
-  q.toggleTableSeat(merge, "A5");
-  assert.deepEqual([...merge.selected], ["A1", "A2"]);
-  q.openTableMove(false);
+  assert.equal(q.canSubmitSeating(group), false);
+  q.toggleTableSeat(group, "A5");
+  assert.deepEqual([...group.selected], ["A1", "A2"]);
+  q.getDiningTableRecord("A5").current_party_id = null;
+  q.openTableMove("merge");
+  const consolidate = q.state.tableMove;
+  assert.equal(consolidate.destination, "A2");
+  assert.equal(q.canSubmitSeating(consolidate), false);
+  assert.equal(q.canChooseSeat(consolidate, "A5"), false);
+  q.toggleTableSeat(consolidate, "A4");
+  assert.deepEqual([...consolidate.selected], ["A1", "A2", "A3", "A4"]);
+  assert.equal(q.canSubmitSeating(consolidate), true);
+  q.openTableMove();
   assert.equal(q.state.tableMove.selected.size, 0);
   assert.equal(q.canChooseSeat(q.state.tableMove, "A3"), false);
+});
+
+test("a merged bill distinguishes identical orders by their original table across summary, split and history", () => {
+  const q = queen();
+  q.state.tableOrderHistoryPartyId = 1;
+  q.state.partySnapshot.partyTables[0].table_code = "A2";
+  q.state.menuCategories = new Map();
+  const requests = ["A2", "A10"].map((code, i) => ({
+    id: i + 1, party_id: 1, table_code: code, kind: "order", status: "preparing", created_at: "2026-08-01T12:00:00Z",
+    items: [{ orderItemId: i + 11, nameEn: "Soup", note: "Mild", quantity: 1, unitPrice: 5 }]
+  }));
+  const balance = {
+    total: 11.30, ledger_enabled: true,
+    items: requests.map(r => ({
+      order_item_id: r.items[0].orderItemId, request_id: r.id, name_en: "Soup", quantity: 1, total: 5.65
+    }))
+  };
+  for (const html of [
+    q.renderTableSummary(requests, balance, false).html,
+    q.renderTableSummary(requests, null, false).html,
+    q.renderTableDetails(requests, balance),
+    q.renderSplitItems({ active: 0, groups: [11, 12].map(id => ({ id, cents: 565, owners: [0] })) }, balance, requests)
+  ]) {
+    assert.equal((html.match(/From A10/g) || []).length, 1);
+    assert.doesNotMatch(html, /From A2/);
+    assert.equal((html.match(/Mild/g) || []).length, 2);
+  }
+  assert.deepEqual(Array.from(q.getOrderHistorySessionItems(requests), item => item.tableCode), ["A2", "A10"]);
+  q.state.partySnapshot.tables.push({ id: 42, table_code: "A10", current_party_id: 99 });
+  balance.items[1].table_id = 42;
+  assert.match(q.renderTableSummary(requests.slice(0, 1), balance, false).html, /From A10/);
 });
 
 test("the live cart shows quantities and line totals even outside the current menu filter", () => {

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261223-12" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261223-13" />
   <link rel="stylesheet" href="../css/queen-receipts.css?v=20261223-1" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261219-1" />
   <link rel="stylesheet" href="../css/uptown-map.css?v=20261219-1" />
@@ -236,8 +236,8 @@
           </article>
           <article class="note-card">
             <span>Tables</span>
-            <strong>Merge tables</strong>
-            <small>Open Details and tap Merge Tables. Add empty tables or choose one occupied group. Review both bills before confirming. Orders on a merged bill can’t be separated again.</small>
+            <strong>Move, merge or group</strong>
+            <small>In Details, choose Move to change seats, Merge to bring another bill to this table and free the other seats, or Group to keep all selected tables on one bill. Combined bills can’t be separated.</small>
           </article>
           <article class="note-card">
             <span>Orders</span>
@@ -500,10 +500,13 @@
         <div class="table-tools" id="tableTools">
           <button class="pill-btn" id="openStaffOrder" data-open-staff-order type="button">+ Add order</button>
           <button class="pill-btn" id="toggleTableOrderHistoryDetails" type="button">Details</button>
-          <button class="pill-btn" id="openTableMove" type="button" hidden>Move Table</button>
-          <button class="pill-btn" id="openTableMerge" type="button" hidden>Merge Tables</button>
+          <div class="table-actions" id="tableActions" role="group" aria-label="Table actions" hidden>
+            <button class="pill-btn" id="openTableMove" type="button">Move</button>
+            <button class="pill-btn" id="openTableMerge" type="button">Merge</button>
+            <button class="pill-btn" id="openTableGroup" type="button">Group</button>
+          </div>
           <button class="pill-btn" id="openTableVoid" type="button" hidden>Void</button>
-          <button class="pill-btn" id="editGuestCount" type="button" aria-haspopup="dialog" hidden>Guest count</button>
+          <button class="pill-btn" id="editGuestCount" type="button" aria-label="Edit guest count" aria-haspopup="dialog" hidden>Guests</button>
         </div>
         <button class="modal-close" id="closeTableOrderHistoryModal" type="button" aria-label="Dismiss table">×</button>
       </div>
@@ -570,7 +573,7 @@
   <script src="../js/dining-bill.js?v=20261222-6"></script>
   <script src="../js/dining-menu-search.js?v=20261221-1"></script>
   <script src="../js/dining-staff.js?v=20261223-1"></script>
-  <script src="../js/dining-queen.js?v=20261223-12"></script>
+  <script src="../js/dining-queen.js?v=20261223-13"></script>
   <script src="../js/queen-receipts.js?v=20261223-2"></script>
 </body>
 </html>

@@ -630,8 +630,9 @@ function getOrderHistorySessionItems(requests) {
         const unitPrice = Number(item.unitPrice || 0);
         const rawLineTotal = Number(item.lineTotal);
         const lineTotal = Number.isFinite(rawLineTotal) ? rawLineTotal : unitPrice * quantity;
-        const key = JSON.stringify([item.menuId, item.nameEn, item.nameKo, customizationKey, menuType, unitPrice, item.note || ""]);
-        const saved = lines.get(key) || { name, customizations, note: item.note, menuType, quantity: 0, total: 0 };
+        const tableCode = request.table_code || "";
+        const key = JSON.stringify([tableCode, item.menuId, item.nameEn, item.nameKo, customizationKey, menuType, unitPrice, item.note || ""]);
+        const saved = lines.get(key) || { name, tableCode, customizations, note: item.note, menuType, quantity: 0, total: 0 };
         saved.quantity += quantity;
         saved.total += lineTotal;
         lines.set(key, saved);
@@ -849,7 +850,8 @@ function renderPastOrderHistory() {
             <strong>${escapeHtml(item.quantity)}×</strong>
             <div class="order-history-session-item-copy">
               <span>${escapeHtml(item.name)}</span>
-               ${renderOrderItemCustomizations(item.customizations, item.note)}
+              ${session.tableCodes.length > 1 ? renderTableOrigin(item.tableCode) : ""}
+              ${renderOrderItemCustomizations(item.customizations, item.note)}
             </div>
             <b>${escapeHtml(formatRequestMoney(item.total))}</b>
           </div>
@@ -1637,33 +1639,65 @@ function showTableMinutes(openedAt) {
   tableMinuteTimer = setTimeout(() => showTableMinutes(openedAt), 60000 - elapsed % 60000);
 }
 
+// Tickets keep the table where the order was placed. Once a seat has
+// been released it may already belong to an entirely different party.
+function renderTableOrigin(code, partyId) {
+  if (!code) return "";
+  if (partyId) {
+    const seats = getDiningPartyTables(partyId, { activeOnly: true });
+    if (!seats.length || (seats.length === 1 && seats[0].table_code.toUpperCase() === code.toUpperCase())) return "";
+  }
+  return `<em class="table-origin">From ${escapeHtml(code)}</em>`;
+}
+
+function billItemSources(requests) {
+  const tickets = new Map(requests.map(r => [r.id, r.table_code]));
+  const items = new Map();
+  for (const request of requests) {
+    for (const item of request.items) {
+      if (item.orderItemId) items.set(Number(item.orderItemId), { item, tableCode: request.table_code });
+    }
+  }
+  return line => {
+    const source = items.get(Number(line?.order_item_id));
+    return {
+      item: source?.item,
+      tableCode: source?.tableCode || tickets.get(Number(line?.request_id))
+        || state.partySnapshot.tables.find(table => table.id === Number(line?.table_id))?.table_code || ""
+    };
+  };
+}
+
 function renderVoidRows(balance, requests) {
   const voids = (balance?.items || []).filter(item => Number(item.voided_quantity) > 0);
   if (!voids.length) return "";
-  const sources = new Map(requests.flatMap(r => r.items).map(item => [Number(item.orderItemId), item]));
-  return voids.map(item => `<div class="table-current-order-item void-row">
+  const sourceFor = billItemSources(requests);
+  return voids.map(item => {
+    const source = sourceFor(item);
+    return `<div class="table-current-order-item void-row">
       <strong>${Number(item.voided_quantity)}×</strong>
       <div class="table-current-order-item-copy">
         <span><em>Void</em> ${escapeHtml(queenMenuName(item))}</span>
-        ${renderOrderItemCustomizations(sources.get(Number(item.order_item_id))?.customizations,
-          sources.get(Number(item.order_item_id))?.note)}
+        ${renderTableOrigin(source.tableCode, state.tableOrderHistoryPartyId)}
+        ${renderOrderItemCustomizations(source.item?.customizations, source.item?.note)}
       </div>
       <b>${formatRequestMoney(0)}</b>
-    </div>`).join("");
+    </div>`;
+  }).join("");
 }
 
 function renderTableSummary(requests, balance, canAddOrder) {
   const ledger = balance?.ledger_enabled;
   const bill = ledger ? null : buildSimpleBillData(requests);
   const total = ledger ? balance.total : bill.total;
-  const items = new Map(requests.flatMap(getServiceItems).map(item => [Number(item.orderItemId), item]));
   const rows = new Map();
   // Use the ledger so older tickets outside the request feed and partial
   // payments don't make the receipt show only the remaining items.
   if (ledger) {
+    const sourceFor = billItemSources(requests);
     for (const item of balance.items) {
       if (item.status === "canceled" || !Number(item.quantity)) continue;
-      const source = items.get(Number(item.order_item_id));
+      const { item: source, tableCode } = sourceFor(item);
       const customizations = source?.customizations || [];
       const note = source?.note || "";
       const name = queenMenuName(item);
@@ -1673,9 +1707,9 @@ function renderTableSummary(requests, balance, canAddOrder) {
         ? remaining ? "partial" : "paid" : "";
       // A new order of the same dish must not inherit a previous payment.
       // Keep partial lines distinct. A paid share need not equal a whole unit.
-      const key = JSON.stringify([item.menu_id, item.name_en, item.name_ko, item.unit_price, customizations, note, status,
+      const key = JSON.stringify([tableCode, item.menu_id, item.name_en, item.name_ko, item.unit_price, customizations, note, status,
         status === "partial" ? item.order_item_id : null]);
-      const row = rows.get(key) || { name, customizations, note, status, paid, remaining, quantity: 0, cents: 0 };
+      const row = rows.get(key) || { name, tableCode, customizations, note, status, paid, remaining, quantity: 0, cents: 0 };
       row.quantity += Number(item.quantity);
       row.cents += DiningBill.cents(item.total ?? item.quantity * item.unit_price);
       rows.set(key, row);
@@ -1690,6 +1724,7 @@ function renderTableSummary(requests, balance, canAddOrder) {
     <div class="table-current-order-item">
       <strong>${item.quantity}×</strong>
       <div class="table-current-order-item-copy"><span>${escapeHtml(item.name)}</span>
+        ${renderTableOrigin(item.tableCode, state.tableOrderHistoryPartyId)}
         ${renderOrderItemCustomizations(item.customizations, item.note)}
         ${item.status === "paid" ? '<small class="item-payment is-paid">Paid</small>'
           : item.status === "partial" ? `<small class="item-payment is-partial">Paid ${displayCents(item.paid)} · ${displayCents(item.remaining)} left</small>` : ""}
@@ -1728,7 +1763,8 @@ function renderTableDetails(requests, balance) {
     const source = r.added_by === "staff" ? "Staff" : guest?.display_code || "Guest";
     const pending = countOutstanding([r]);
     return `<article class="table-detail-order">
-      <header><b>#${r.id} · ${escapeHtml(source)}</b><time>${escapeHtml(formatRequestClock(r.created_at))}</time>
+      <header><b>#${r.id} · ${escapeHtml(source)}</b>${renderTableOrigin(r.table_code, r.party_id)}
+        <time>${escapeHtml(formatRequestClock(r.created_at))}</time>
         <span>${pending ? `${pending} pending` : "Served"}</span></header>
       ${getServiceItems(r).map(item => `<div class="table-current-order-item">
         <strong>${Number(item.quantity)}×</strong>
@@ -1753,10 +1789,10 @@ function seatingMatches(id, links, codes) {
 
 function canChooseSeat(move, code) {
   const owner = getDiningTableRecord(code)?.current_party_id;
-  if (move.from.includes(code)) return !move.merge && owner === state.tableOrderHistoryPartyId;
-  if (!move.merge) return isTableAvailableForPartySelection(code);
+  if (move.from.includes(code)) return move.action === "move" && owner === state.tableOrderHistoryPartyId;
+  if (move.action === "move") return isTableAvailableForPartySelection(code);
   if (move.partner) return move.partner.codes.includes(code);
-  if (!owner) return isTableAvailableForPartySelection(code);
+  if (!owner) return move.action === "group" && isTableAvailableForPartySelection(code);
   return move.selected.size === move.from.length && owner !== state.tableOrderHistoryPartyId
     && getDiningParty(owner)?.status === "ACTIVE";
 }
@@ -1764,12 +1800,13 @@ function canChooseSeat(move, code) {
 function canSubmitSeating(move) {
   const chosen = [...move.selected];
   if (!chosen.length || chosen.length > 30 || !seatingMatches(state.tableOrderHistoryPartyId, move.links, move.from)) return false;
-  if (!move.merge) {
+  if (move.action === "move") {
     const unchanged = chosen.length === move.from.length && chosen.every(code => move.from.includes(code));
     return !unchanged && chosen.every(code => canChooseSeat(move, code));
   }
   if (chosen.length <= move.from.length || !move.from.every(code => move.selected.has(code))) return false;
   const partner = move.partner;
+  if (move.action === "merge" && (!partner || !move.from.includes(move.destination))) return false;
   if (partner) {
     return chosen.length === move.from.length + partner.codes.length && partner.codes.every(code => move.selected.has(code))
       && seatingMatches(partner.id, partner.links, partner.codes);
@@ -1780,10 +1817,10 @@ function canSubmitSeating(move) {
 function toggleTableSeat(move, code) {
   // A vacant seat may have filled on another register. Its next tap should
   // only remove the stale choice, never opt in to joining the new bill.
-  if (move.merge && !move.partner && !move.from.includes(code) && move.selected.delete(code)) return;
+  if (move.action === "group" && !move.partner && !move.from.includes(code) && move.selected.delete(code)) return;
   if (!canChooseSeat(move, code)) return;
   const owner = getDiningTableRecord(code)?.current_party_id;
-  if (move.merge && (move.partner || owner)) {
+  if (move.action !== "move" && (move.partner || owner)) {
     if (move.partner) {
       move.partner = null;
       move.selected = new Set(move.from);
@@ -1806,14 +1843,18 @@ function renderTableMove() {
   const previousTop = panel.querySelector(".move-floors")?.scrollTop || 0;
   const chosen = [...move.selected];
   const busy = state.tableMoveSaving;
-  const stale = move.merge && !move.partner && chosen.some(code =>
+  const merging = move.action === "merge";
+  const grouping = move.action === "group";
+  const stale = grouping && !move.partner && chosen.some(code =>
     !move.from.includes(code) && !isTableAvailableForPartySelection(code));
   const hint = stale ? "A selected table is now in use. Tap it to remove it."
-    : move.merge
-    ? "Keep current tables. Select empty tables or one occupied group to share a bill."
-    : "Select every table for this party, including seats to keep. QR and bill stay open.";
+    : merging ? `Select an occupied table. Only ${move.destination} stays open.`
+    : grouping ? "Add empty tables or one occupied group. All seats share one bill."
+    : "Select the new seats. The bill and QR codes move with the guests.";
+  const summary = merging ? `${move.partner?.codes.join(" + ") || "Select table"} → ${move.destination}`
+    : grouping ? chosen.join(" + ") : `${move.from.join(" + ")} → ${chosen.join(" + ") || "Select seats"}`;
   panel.innerHTML = `
-    <p>${chosen.length > 30 ? "Choose up to 30 tables in total." : hint}</p>
+    <p><b>${merging ? "Merge" : grouping ? "Group" : "Move"}</b> · ${chosen.length > 30 ? "Choose up to 30 tables in total." : escapeHtml(hint)}</p>
     <div class="move-floors">${TABLE_MAP_ZONE_ORDER.map(zone => {
       const codes = (state.tableLayouts.get(zone)?.items || [])
         .filter(item => item.type === "table" && item.tableCode).map(item => item.tableCode.toUpperCase())
@@ -1823,27 +1864,31 @@ function renderTableMove() {
         <div class="move-seats">${codes.map(code => {
           const current = move.from.includes(code);
           const occupied = getDiningTableRecord(code)?.current_party_id;
-          const removable = move.merge && !move.partner && !current && move.selected.has(code);
-          const label = current ? "Current" : occupied ? "In use"
-            : !isTableAvailableForPartySelection(code) ? "Unavailable" : move.merge ? "Empty" : "";
+          const removable = grouping && !move.partner && !current && move.selected.has(code);
+          const label = merging && move.selected.has(code) ? code === move.destination ? "Keep" : "Release"
+            : current ? "Current" : occupied ? "In use"
+            : !isTableAvailableForPartySelection(code) ? "Unavailable" : grouping || merging ? "Empty" : "";
           return `
           <button type="button" data-move-seat="${escapeHtml(code)}" aria-pressed="${move.selected.has(code)}"
-            ${move.merge && occupied && !current ? "data-occupied" : ""}
+            ${(grouping || merging) && occupied && !current ? "data-occupied" : ""}
+            ${merging && code !== move.destination && move.selected.has(code) ? "data-release" : ""}
             ${busy || (!removable && !canChooseSeat(move, code)) ? "disabled" : ""}>${escapeHtml(code)}
             ${label ? `<small>${label}</small>` : ""}
           </button>`;
         }).join("")}</div>`;
     }).join("") || "<p>Floor plan unavailable. Refresh to try again.</p>"}</div>
     <div class="move-confirm">
-      <span>${move.merge ? "Together" : escapeHtml(move.from.join(" + ")) + " →"} <b>${escapeHtml(chosen.join(" + ") || "Select seats")}</b></span>
+      <span aria-live="polite"><b>${escapeHtml(summary)}</b></span>
       <button type="button" data-confirm-move ${busy || !canSubmitSeating(move) ? "disabled" : ""}>
-        ${move.merge ? busy ? "Checking…" : "Review merge" : busy ? "Moving…" : "Confirm move"}</button>
+        ${busy ? "Working…" : merging ? "Review merge" : grouping ? "Review group" : "Confirm move"}</button>
     </div>`;
   panel.querySelector(".move-floors").scrollTop = previousTop;
 }
 
 async function confirmTableMerge(move, partyId) {
   const partner = move.partner;
+  const merging = move.action === "merge";
+  const rpc = merging ? "consolidate_dining_parties" : "merge_dining_parties";
   const label = codes => codes.join(" + ");
   let args;
   let message;
@@ -1853,8 +1898,10 @@ async function confirmTableMerge(move, partyId) {
       p_branch: QR_STORE, p_party_id: partyId, p_other_party_id: partner.id,
       p_expected_links: move.links, p_other_links: partner.links, p_expected_state: null
     };
-    const preview = await callQueenDiningRpc("merge_dining_parties", args);
+    if (merging) args.p_destination = move.destination;
+    const preview = await callQueenDiningRpc(rpc, args);
     if (preview?.party_id !== partyId || preview.other_party_id !== partner.id
+        || (merging && preview.destination?.toUpperCase() !== move.destination)
         || ![partyId, partner.id].includes(preview.survivor) || staffLocked || !canSubmitSeating(move)) {
       throw new Error("PARTY_CHANGED");
     }
@@ -1862,19 +1909,22 @@ async function confirmTableMerge(move, partyId) {
     const total = DiningBill.cents(preview.total) + DiningBill.cents(preview.other_total);
     const paid = DiningBill.cents(preview.paid) + DiningBill.cents(preview.other_paid);
     message = [
-      `${label(move.from)} · ${formatRequestMoney(preview.total)}`,
-      `${label(partner.codes)} · ${formatRequestMoney(preview.other_total)}`,
+      ...[[move.from, preview.total, preview.paid], [partner.codes, preview.other_total, preview.other_paid]]
+        .map(([codes, amount, paid]) => `${label(codes)} · ${formatRequestMoney(amount)}${Number(paid) ? " · Paid " + formatRequestMoney(paid) : ""}`),
       `${preview.guest_count + preview.other_guest_count} guests · Total ${displayCents(total)}`,
       paid ? `Paid ${displayCents(paid)} · Remaining ${displayCents(total - paid)}` : "",
-      "Orders and QR codes will share one bill. This merge cannot be undone."
+      merging ? `Orders and QR codes move to ${move.destination}.\nRelease ${label([...move.selected].filter(code => code !== move.destination))}.`
+        : "All selected tables stay open on one bill.",
+      "Combined bills can’t be separated."
     ].filter(Boolean).join("\n");
   } else {
     const added = [...move.selected].filter(code => !move.from.includes(code));
     message = `Add ${label(added)} to ${label(move.from)}?\nThe current order, bill, guest count and QR codes stay the same.`;
   }
-  if (!await queenMessage("Merge tables?", message, "Merge tables")) return null;
+  const action = merging ? `Merge into ${move.destination}` : "Group tables";
+  if (!await queenMessage(action + "?", message, action)) return null;
   if (staffLocked || state.tableMove !== move || !canSubmitSeating(move)) throw new Error("PARTY_CHANGED");
-  return { args };
+  return { rpc, args };
 }
 
 async function moveDiningParty() {
@@ -1887,10 +1937,10 @@ async function moveDiningParty() {
   let moved = false;
   let reload = false;
   try {
-    const approval = move.merge ? await confirmTableMerge(move, partyId) : {};
+    const approval = move.action !== "move" ? await confirmTableMerge(move, partyId) : {};
     if (!approval) return;
     const result = approval.args
-      ? await callQueenDiningRpc("merge_dining_parties", approval.args)
+      ? await callQueenDiningRpc(approval.rpc, approval.args)
       : await callQueenDiningRpc("move_dining_party", {
           p_branch: QR_STORE, p_party_id: partyId, p_expected_links: move.links,
           p_table_codes: [...move.selected]
@@ -1898,9 +1948,10 @@ async function moveDiningParty() {
     moved = true;
     const survivor = approval.args?.p_expected_state.survivor ?? partyId;
     await Promise.all([refreshPartyOperationData(), move.partner && reconcileDiningRequests()]);
-    const code = move.merge ? state.tableOrderHistoryTableCode : result.table_codes[0];
-    if (Number(result.party_id) !== survivor || getDiningTableRecord(code)?.current_party_id !== survivor
-        || [...move.selected].some(seat => getDiningTableRecord(seat)?.current_party_id !== survivor)) {
+    const code = move.action === "move" ? result.table_codes[0] : move.destination;
+    const expected = move.action === "merge" ? [code] : [...move.selected];
+    if (Number(result.party_id) !== survivor || getDiningPartyTables(survivor, { activeOnly: true }).length !== expected.length
+        || expected.some(seat => getDiningTableRecord(seat)?.current_party_id !== survivor)) {
       throw new Error("PARTY_CHANGED");
     }
     state.tableOrderHistoryPartyId = survivor;
@@ -1917,7 +1968,7 @@ async function moveDiningParty() {
     }
   } catch (error) {
     state.partyActionError = moved ? "Saved. Refresh the floor plan."
-      : /MERGE_DRAFT/.test(error.message) ? "Finish or clear unsent orders on both tables before merging."
+      : /MERGE_DRAFT/.test(error.message) ? "Finish or clear unsent orders on both tables before combining bills."
       : /MERGE_PROTECTED/.test(error.message) ? "Both bills have payments or item adjustments. Keep these bills separate."
       : /MERGE_DAY/.test(error.message) ? "Both tables must be on the same open business day."
       : /MERGE_LIMIT/.test(error.message) ? "A group can have up to 30 tables and 100 guests."
@@ -1933,7 +1984,7 @@ async function moveDiningParty() {
     state.tableMoveSaving = false;
     renderDiningRequests();
     if (reload) {
-      queenMessage(move.merge ? "Tables merged" : "Table moved", "Saved. Refreshing the floor plan.");
+      queenMessage(move.action === "merge" ? "Tables merged" : move.action === "group" ? "Tables grouped" : "Table moved", "Saved. Refreshing the floor plan.");
       closeTableOrderHistoryModal();
       refreshDiningRequests({ manual: true });
     }
@@ -2082,16 +2133,16 @@ function billColor(number) {
 
 function renderSplitItems(plan, balance, requests) {
   const items = new Map(balance.items.map(item => [Number(item.order_item_id), item]));
-  const sources = new Map(requests.flatMap(getServiceItems).map(item => [Number(item.orderItemId), item]));
+  const sourceFor = billItemSources(requests);
   const active = plan.active + 1;
   return `<div class="split-intro" data-bill-color="${billColor(active)}"><span>Tap to add or move to <b>Bill ${active}</b></span><small>Incl. tax</small></div>
     ${plan.groups.map((group, index) => {
       if (group.owners.every(owner => owner < 0)) return "";
       const item = items.get(group.id);
-      const source = sources.get(group.id);
+      const { item: source, tableCode } = sourceFor(item);
       const name = group.id ? escapeHtml(queenMenuName(item)) : "Entire bill";
       const position = item?.quantity > 1 ? ` <small>${group.index + 1} of ${Number(item.quantity)}</small>` : "";
-      const title = `${name}${position}${renderOrderItemCustomizations(source?.customizations, source?.note)}`;
+      const title = `${name}${position} ${renderTableOrigin(tableCode, state.tableOrderHistoryPartyId)}${renderOrderItemCustomizations(source?.customizations, source?.note)}`;
       const count = group.owners.length;
       const amount = Math.ceil(group.cents / count);
       const extra = amount * count - group.cents;
@@ -2276,8 +2327,7 @@ function renderTableOrderHistoryModal() {
   if (viewChanged) {
     modal.scrollTop = list.scrollTop = paymentSummary.scrollTop = 0;
   }
-  const moveButton = document.getElementById("openTableMove");
-  const mergeButton = document.getElementById("openTableMerge");
+  const tableActions = document.getElementById("tableActions");
   const countButton = document.getElementById("editGuestCount");
   const busy = state.sizeSaving || state.partyPaymentSaving || state.tableSessionEnding || state.tableMoveSaving
     || state.staffManualOrderSaving || state.adjustmentSavingIds.size > 0;
@@ -2291,12 +2341,12 @@ function renderTableOrderHistoryModal() {
   addButton.hidden = view !== "summary" || !activeParty;
   if (!addButton.hidden) addButton.textContent = staffOrderLabel();
   detailButton.hidden = view !== "summary";
-  moveButton.hidden = mergeButton.hidden = countButton.hidden = voidButton.hidden = !showTools;
+  tableActions.hidden = countButton.hidden = voidButton.hidden = !showTools;
   document.getElementById("tableTools").hidden = view !== "summary" && !showTools;
   backButton.hidden = view === "summary";
   backButton.setAttribute("aria-label", split ? "Back to Pay bill"
     : paying || view === "details" || ordering ? "Back to table" : "Back to details");
-  for (const button of [addButton, payButton, detailButton, moveButton, mergeButton, voidButton, countButton, backButton]) button.disabled = busy;
+  for (const button of [addButton, payButton, detailButton, ...tableActions.children, voidButton, countButton, backButton]) button.disabled = busy;
   if (!layout.hidden) {
     paymentSummary.hidden = !paying;
     const oldShares = paymentSummary.querySelector(".split-shares");
@@ -2910,6 +2960,7 @@ function renderTableCorrections(balance, requests) {
       rows.push(`<div class="party-ledger-item">
         <div class="party-ledger-item-copy">
           <strong>${served}× ${escapeHtml(queenMenuName(item))}</strong>
+          ${renderTableOrigin(request.table_code, request.party_id)}
           ${renderOrderItemCustomizations(item.customizations, item.note)}
           <small>Order #${request.id} · ${served} of ${Number(item.quantity)} served</small>
         </div>
@@ -3731,6 +3782,7 @@ function renderOrderTicket(request) {
   const editing = state.orderEditMode && Boolean(request.party_id);
   const action = !editing && !itemService && isOpenRequest(request);
   const showHeader = editing || request.status === "new";
+  const origin = renderTableOrigin(request.table_code, request.party_id);
   const status = !editing && request.status === "new" && request.id === state.submittedOrderId
     ? "Just added · " + getRequestLocationLabel(request)
     : REQUEST_STATUS_LABELS[request.status] || request.status;
@@ -3762,6 +3814,7 @@ function renderOrderTicket(request) {
               <strong>${quantity}×</strong>
               <div class="request-item-row-copy">
                 <span>${escapeHtml(name)}</span>
+                ${origin}
                 ${renderOrderItemCustomizations(item.customizations, item.note)}
                 ${(editing || (served && !done)) ? `<small>${served}/${quantity} served · ${quantity - served} left</small>` : ""}
                 ${!editing && done && undo ? "<small>✓ Served</small>" : ""}
@@ -3869,7 +3922,8 @@ function renderCompletedNote(request) {
     && isRequestInCurrentDiningSession(request);
   return `<article class="completed-note ${getDiningPartyToneClass(request.party_id)}">
     <header>
-      <strong>${escapeHtml(getRequestLocationLabel(request))}${editing ? ` · #${request.id}` : ""}</strong>
+      <strong>${escapeHtml(getRequestLocationLabel(request))}${editing ? ` · #${request.id}` : ""}
+        ${renderTableOrigin(request.table_code, request.party_id)}</strong>
       <time>${escapeHtml(formatRequestClock(time))}</time>
     </header>
     <ul>
@@ -5756,20 +5810,21 @@ document.getElementById("editGuestCount").addEventListener("click", () => {
     tables: state.tableOrderHistoryPartyTableCodes, qrs: getDiningPartyQrs(party.id)
   });
 });
-function openTableMove(merge) {
+function openTableMove(action = "move") {
   const links = getDiningPartyTables(state.tableOrderHistoryPartyId, { activeOnly: true });
   if (!links.length) return;
   const from = links.map(link => link.table_code.toUpperCase());
   state.tableMove = {
-    merge, from,
+    action, from, destination: state.tableOrderHistoryTableCode.toUpperCase(),
     links: links.map(link => link.id),
-    selected: new Set(merge ? from : [])
+    selected: new Set(action === "move" ? [] : from)
   };
   state.partyActionError = "";
   renderTableOrderHistoryModal();
 }
-document.getElementById("openTableMove").addEventListener("click", () => openTableMove(false));
-document.getElementById("openTableMerge").addEventListener("click", () => openTableMove(true));
+document.getElementById("openTableMove").addEventListener("click", () => openTableMove());
+document.getElementById("openTableMerge").addEventListener("click", () => openTableMove("merge"));
+document.getElementById("openTableGroup").addEventListener("click", () => openTableMove("group"));
 document.getElementById("tableMovePanel").addEventListener("click", event => {
   const button = event.target.closest("button");
   if (!button || button.disabled || state.tableMoveSaving || !state.tableMove) return;

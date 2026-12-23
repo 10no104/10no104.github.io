@@ -21,7 +21,7 @@ function board() {
     "isRequestInCurrentDiningSession",
     "escapeHtml", "queenMenuName", "orderItemType", "formatRequestMoney", "formatRequestClock", "renderOrderItemCustomizations",
     "formatOrderItemCustomizations", "groupBoardItems", "canUndoServe", "correctionButton",
-    "renderOrderTicket", "renderCompletedNote"
+    "renderOrderTicket", "renderCompletedNote", "renderTableOrigin"
   ]) {
     const start = source.indexOf("function " + name + "(");
     assert.notEqual(start, -1, name);
@@ -39,6 +39,20 @@ const order = (id, items, status = "preparing", party_id = 2) => ({
 });
 const undoTargets = html => [...html.matchAll(/data-correction="undo" data-request-id="(\d+)"\s+data-correct-item="(\d+)"/g)]
   .map(([, request, item]) => [Number(request), Number(item)]);
+
+test("tickets on a merged table keep their original seat and Serve targets distinct", () => {
+  const q = board();
+  q.state.partySnapshot.partyTables = [{ party_id: 2, table_code: "A1" }];
+  const other = { ...order(11, [line(101, 1)]), table_code: "A10" };
+  const tickets = q.groupBoardItems([order(10, [line(100, 1)]), other]);
+  assert.equal(tickets.length, 2);
+  assert.doesNotMatch(q.renderOrderTicket(tickets[0]), /table-origin/);
+  const html = q.renderOrderTicket(tickets[1]);
+  assert.match(html, /From A10/);
+  assert.match(html, /data-serve-item="101"/);
+  assert.deepEqual(undoTargets(html), [[11, 101]]);
+  assert.match(q.renderCompletedNote({ ...other, status: "completed" }), /From A10/);
+});
 
 test("a merged row keeps each Undo Serve source and the oldest Serve target distinct", () => {
   const q = board();
