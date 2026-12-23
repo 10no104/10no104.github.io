@@ -31,6 +31,8 @@
   let subscribed = false;
   let syncError = false;
   let reconciledAt = 0;
+  let connectionVersion = 0;
+  let verifiedVersion = -1;
   let nextMinute = 0;
   let orders = null;
   let snapshot;
@@ -310,8 +312,9 @@
 
   function updateConnection() {
     const delayed = reconciledAt && Date.now() - reconciledAt > 90000;
+    const checking = !reconciledAt || (subscribed && verifiedVersion !== connectionVersion);
     const label = !navigator.onLine ? "Offline" : syncError || delayed ? "Delayed"
-      : !reconciledAt ? "Syncing" : subscribed ? "Live" : "Polling";
+      : checking ? "Syncing" : subscribed ? "Live" : "Polling";
     if ($("connection").textContent !== label) $("connection").textContent = label;
     $("sync").classList.toggle("live", label === "Live");
     const stamp = reconciledAt ? "Last sync " + torontoTime.format(reconciledAt) : "No orders verified yet";
@@ -396,11 +399,8 @@
     if (AbortSignal.timeout) query.abortSignal(AbortSignal.timeout(18000));
     const { data, error, status } = await query;
     if (error) {
-      if (status === 401 || status === 403 || error.code === "42501") {
-        lock();
-        throw Object.assign(new Error(error.message), { code: error.code, status });
-      }
-      throw error;
+      if (status === 401 || status === 403 || error.code === "42501") lock();
+      throw Object.assign(new Error(error.message), { code: error.code, status });
     }
     if (name === "get_dining_kitchen_state") return data;
     if (name === "get_dining_admin_snapshot" ? !data?.parties || !data.party_tables : !Array.isArray(data)) {
@@ -444,6 +444,7 @@
     if (!active || reading) return;
     reading = true;
     clearTimeout(nextCheck);
+    const version = connectionVersion;
     const full = reconcile || !orders || syncError || Date.now() - reconciledAt >= 60000;
     const reloadMenu = !menu || (full && Date.now() - menuCheckedAt >= 300000);
     const ids = [...changed];
@@ -455,7 +456,7 @@
           : DukeOrders.readOrders(rpc, orders, ids).then(orders => ({ orders, snapshot, sessions })),
         reloadMenu ? loadMenu() : menu
       ]);
-      if (!active) return;
+      if (!active || version !== connectionVersion) return;
       // An undo or a table returning after a sync is not a new order.
       for (const ticket of [...tickets, ...servedTickets]) seenOrders.add(ticket.id);
       const initial = !orders;
@@ -467,12 +468,15 @@
       orders = next.orders;
       snapshot = next.snapshot;
       sessions = next.sessions;
-      if (full) reconciledAt = Date.now();
+      if (full) {
+        reconciledAt = Date.now();
+        verifiedVersion = version;
+      }
       syncError = false;
       draw();
       if (!initial) announce();
     } catch (error) {
-      if (!active) return;
+      if (!active || version !== connectionVersion) return;
       for (const id of ids) changed.add(id);
       syncError = true;
       window.ehwaReportError?.("dashboard-load", error);
@@ -481,7 +485,12 @@
       reading = false;
       if (active) {
         updateConnection();
-        if (!syncError && (changed.size || reconcile)) queueCheck(false);
+        if (version !== connectionVersion) {
+          // A reconnect during a read invalidates its snapshot. Replay its
+          // signals alongside any newer ones, even when timestamps match.
+          for (const id of ids) changed.add(id);
+          queueCheck();
+        } else if (!syncError && (changed.size || reconcile)) queueCheck(false);
         else {
           const wait = syncError || !subscribed ? 8000 : Math.max(0, reconciledAt + 60000 - Date.now());
           nextCheck = setTimeout(() => queueCheck(), wait);
@@ -498,6 +507,13 @@
       debounce = null;
       void refresh();
     }, 180);
+  }
+
+  function recheckConnection() {
+    if (!active) return;
+    connectionVersion++;
+    updateConnection();
+    queueCheck();
   }
 
   async function subscribe(session) {
@@ -520,8 +536,11 @@
       channel.subscribe(status => {
         if (!active) return;
         subscribed = status === "SUBSCRIBED";
-        updateConnection();
-        queueCheck();
+        if (subscribed) recheckConnection();
+        else {
+          updateConnection();
+          queueCheck();
+        }
       });
     } catch (error) {
       window.ehwaReportError?.("realtime", error);
@@ -727,12 +746,12 @@
     else setIcon("fullscreen", "expand", "Full screen");
   });
 
-  window.addEventListener("online", () => queueCheck());
+  window.addEventListener("online", recheckConnection);
   window.addEventListener("offline", updateConnection);
   document.addEventListener("visibilitychange", () => {
     void keepAwake();
-    if (!document.hidden) queueCheck();
+    if (!document.hidden) recheckConnection();
   });
-  window.addEventListener("pageshow", event => { if (event.persisted) queueCheck(); });
+  window.addEventListener("pageshow", event => { if (event.persisted) recheckConnection(); });
   void initialize();
 })();

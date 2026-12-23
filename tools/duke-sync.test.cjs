@@ -28,7 +28,7 @@ test("Duke reconciles live and polling displays, queues broadcasts and preserves
     id: 17, branch, kind: "order", status: "new", table_code: "B2", party_id: 2, qr_session_id: null,
     created_at: started, updated_at: started, items: [{ menuId: 4, quantity: 1, nameEn: "Pancake", nameKo: "파전" }]
   };
-  let rows = [], onMessage, connection, release, failDetails = false;
+  let rows = [], onMessage, connection, release, failDetails = false, stateFailure;
   const calls = [], errors = [];
   const client = {
     auth: { onAuthStateChange() {}, getSession: async () => ({ data: { session: { access_token: "test" } } }) },
@@ -43,6 +43,7 @@ test("Duke reconciles live and polling displays, queues broadcasts and preserves
       assert.equal(args.p_branch, branch);
       if (name === "get_dining_kitchen_state") {
         calls.push("state");
+        if (stateFailure) return stateFailure;
         return { data: {
           branch, parties: [{ id: 2, status: "ACTIVE" }], party_tables: [{ party_id: 2, table_code: "B2" }],
           sessions: [], requests: rows.map(({ items, ...request }) => request)
@@ -77,6 +78,7 @@ test("Duke reconciles live and polling displays, queues broadcasts and preserves
   const board = () => element("other").querySelector(".zone-body").innerHTML;
   await advance(0);
   connection("SUBSCRIBED");
+  assert.equal(element("connection").textContent, "Syncing");
   await advance(180);
   assert.equal(element("connection").textContent, "Live");
   calls.length = 0;
@@ -135,10 +137,47 @@ test("Duke reconciles live and polling displays, queues broadcasts and preserves
   await advance(8000);
   await advance(180);
   assert.deepEqual(calls, ["state"]);
-  rows = [];
+
+  // Race a full check against reconnection. The old response cannot replace
+  // the board or verify it, and its signaled ID must survive a failed retry.
+  release = null;
+  rows = [{ ...order, note: "Outdated" }];
+  signal("INSERT");
+  await advance(180);
+  assert.deepEqual(calls, ["state", "state", [17]]);
   connection("SUBSCRIBED");
+  assert.equal(element("connection").textContent, "Syncing");
+  rows = [{ ...order, note: "Latest" }];
+  release();
+  await advance(0);
+  assert.match(board(), /Extra sauce/);
+  assert.equal(element("connection").textContent, "Syncing");
+  calls.length = 0;
+  stateFailure = { data: { branch } };
+  await advance(180);
+  assert.equal(element("connection").textContent, "Delayed");
+  assert.match(board(), /Extra sauce/);
+  assert.deepEqual(calls, ["state"]);
+  stateFailure = { error: { message: "Schema cache", code: "PGRST202" }, status: 404 };
+  await advance(8000);
   await advance(180);
   assert.deepEqual(calls, ["state", "state"]);
+  assert.equal(element("connection").textContent, "Delayed");
+  assert.match(board(), /Extra sauce/);
+  assert.deepEqual(errors, ["Unavailable", "Invalid kitchen state", "Schema cache"]);
+  stateFailure = null;
+  await advance(8000);
+  await advance(180);
+  assert.deepEqual(calls, ["state", "state", "state", [17]]);
+  assert.match(board(), /Latest/);
+  assert.equal(element("connection").textContent, "Live");
+
+  calls.length = 0;
+  rows = [];
+  connection("SUBSCRIBED");
+  assert.equal(element("connection").textContent, "Syncing");
+  await advance(180);
+  assert.deepEqual(calls, ["state"]);
   assert.equal(element("connection").textContent, "Live");
   assert.doesNotMatch(board(), /Pancake/);
 });

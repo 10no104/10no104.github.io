@@ -247,26 +247,28 @@ const DukeOrders = (() => {
   }
 
   function createKitchenReader(rpc, branch) {
-    let unavailable = false;
+    let mode = "unknown";
     return async (previous, ids = []) => {
       // A signal always forces a detail read, even with the same timestamp.
       const signaled = new Set(ids);
       const cached = ids.length ? previous?.filter(row => !signaled.has(Number(row.id))) : previous;
-      let state;
-      if (!unavailable) {
+      if (mode !== "legacy") {
+        let state;
         try {
           state = await rpc("get_dining_kitchen_state");
+          mode = "compact";
         } catch (error) {
-          if (error.code === "42501" || error.status === 401 || error.status === 403) throw error;
-          if (error.code === "PGRST202") unavailable = true;
+          // A temporary failure must never replace an active board with the
+          // legacy 1,000-request window. Only detect an older server at startup.
+          if (mode !== "unknown" || previous || error.status !== 404 || error.code !== "PGRST202") throw error;
+          mode = "legacy";
+        }
+        if (mode === "compact") {
+          if (!validKitchen(state, branch)) throw new Error("Invalid kitchen state");
+          const orders = await readOrders(rpc, cached || [], null, state);
+          return { orders, snapshot: state, sessions: state.sessions };
         }
       }
-      if (validKitchen(state, branch)) {
-        const orders = await readOrders(rpc, cached || [], null, state);
-        return { orders, snapshot: state, sessions: state.sessions };
-      }
-      // Support older deployments and transient state failures. A failed
-      // detail read above must leave the previous board visible for retry.
       const [orders, snapshot, sessions] = await Promise.all([
         readOrders(rpc, cached, null),
         rpc("get_dining_admin_snapshot"),

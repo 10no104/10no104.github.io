@@ -262,7 +262,7 @@ test("staff orders go to the matching ticket for manual confirmation only on suc
   });
   Object.assign(ctx, {
     window: {}, branchLabel: "Uptown", balanceLoadId: 0,
-    renderTableOrderHistoryModal() {}, renderDiningRequests() {}, refreshBusinessDay() {},
+    renderTableOrderHistoryModal() {}, renderDiningRequests() {}, queueDiningDayRefresh() {},
     createPaymentIdempotencyKey: () => "test",
     closeTableOrderHistoryModal() {
       assert.equal(state.staffManualOrderSaving, false);
@@ -308,7 +308,7 @@ test("lost staff order receipts retry the same draft once and allow a deliberate
   });
   Object.assign(ctx, {
     window: {}, branchLabel: "Uptown", balanceLoadId: 0,
-    renderTableOrderHistoryModal() {}, renderDiningRequests() {}, refreshBusinessDay() {},
+    renderTableOrderHistoryModal() {}, renderDiningRequests() {}, queueDiningDayRefresh() {},
     closeTableOrderHistoryModal() {}, openRequestQueue() {},
     createPaymentIdempotencyKey: () => ++attempts,
     callQueenDiningRpc: async (name, args) => {
@@ -539,7 +539,7 @@ function checkout() {
   let started, finish;
   const checking = new Promise(resolve => { started = resolve; });
   Object.assign(state, {
-    diningRequests: [], partyArchitectureAvailable: true, tableView: "payment",
+    diningRequests: [], diningRealtimePendingRequestChanges: new Map(), partyArchitectureAvailable: true, tableView: "payment",
     tableOrderHistoryPartyId: 1, tableOrderHistoryTableCode: "C1", tableOrderHistoryPartyTableCodes: ["C1"],
     tableOrderBalance: due, tableSplit: null
   });
@@ -548,7 +548,7 @@ function checkout() {
     branchLabel: "Uptown", staffLocked: false, balanceLoadId: 0,
     DINING_REQUESTS_TABLE: "requests", DINING_QR_SESSIONS_TABLE: "sessions", DINING_TABLE_LAYOUTS_TABLE: "layouts",
     renderTableOrderHistoryModal() {}, renderDiningRequests() {}, scheduleDiningRealtimeRefresh() {},
-    async refreshBusinessDay() {}, async refreshPartyOperationData() {},
+    queueDiningDayRefresh() {}, async refreshPartyOperationData() {},
     closeTableOrderHistoryModal() { state.tableOrderHistoryPartyId = null; },
     choosePayment: async () => "card", billPaymentKey: async () => "test",
     async callQueenDiningRpc(name) {
@@ -584,6 +584,18 @@ test("payment broadcasts during Pay & close cannot supersede the final balance c
   assert.equal(flow.ctx.state.diningRealtimeNeedsPartyRefresh, true);
 });
 
+test("a payment for the same party just before saving requires review before recording another payment", async () => {
+  const flow = checkout();
+  flow.ctx.billPaymentKey = async () => {
+    flow.broadcast();
+    return "test";
+  };
+  await flow.done;
+  assert.deepEqual(flow.calls, ["get_dining_party_balance", "get_dining_party_balance"]);
+  assert.match(flow.ctx.state.partyActionError, /Check the balance before paying/);
+  assert.equal(flow.ctx.state.deferredPaymentRefreshPartyId, null);
+});
+
 test("an unavailable balance still blocks close and deferred broadcasts refresh only once", async () => {
   const flow = checkout();
   await flow.checking;
@@ -598,6 +610,21 @@ test("an unavailable balance still blocks close and deferred broadcasts refresh 
   assert.equal(flow.ctx.state.tableOrderBalance.remaining, 0);
   assert.match(flow.ctx.state.partyActionError, /Payment recorded/);
   assert.equal(flow.ctx.state.tableSessionEnding, false);
+});
+
+test("a late insert blocks closing only for the party being paid", async () => {
+  for (const partyId of [1, 2]) {
+    const flow = checkout();
+    await flow.checking;
+    flow.ctx.handleDiningRealtimeChange({
+      branch: "uptown", entity: "requests", operation: "INSERT", id: 42, party_id: partyId
+    });
+    flow.finish();
+    await flow.done;
+    assert.equal(flow.calls.includes("close_dining_party"), partyId === 2);
+    assert.deepEqual(flow.errors, []);
+    if (partyId === 1) assert.match(flow.ctx.state.partyActionError, /Payment recorded/);
+  }
 });
 
 test("remaining charges or new pending requests during verification prevent automatic close", async () => {

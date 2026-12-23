@@ -310,26 +310,44 @@ test("Duke bounds detail batches and rejects incomplete results without changing
   assert.deepEqual(sizes, [100, 100, 100, 100, 5]);
 });
 
-test("invalid or unavailable kitchen state uses the original reads and caches only a missing RPC", async () => {
+test("only a missing kitchen RPC at startup selects the legacy reads", async () => {
+  const calls = [];
+  const read = Duke.createKitchenReader(async name => {
+    calls.push(name);
+    if (name === "get_dining_kitchen_state") throw { code: "PGRST202", status: 404 };
+    if (name === "get_dining_admin_snapshot") return snapshot;
+    if (name === "get_dining_admin_qr_sessions") return [];
+    if (name === "get_dining_admin_requests") return [currentOrder];
+    assert.fail(name);
+  }, "downtown");
+  const first = await read(null);
+  assert.deepEqual(first, { orders: [currentOrder], snapshot, sessions: [] });
+  assert.deepEqual((await read(first.orders)).orders, first.orders);
+  assert.equal(calls.filter(n => n === "get_dining_kitchen_state").length, 1);
+  assert.equal(calls.length, 7);
+});
+
+test("timeouts, malformed data and a missing previously working RPC never replace active orders with history", async () => {
   for (const result of [null, { ...kitchenState([]), branch: "uptown" },
-    { ...kitchenState([]), requests: [{ id: 120 }] }, new Error("timeout"), { code: "PGRST202" }]) {
+    { ...kitchenState([]), requests: [{ id: 120 }] }, new Error("timeout"),
+    { status: 404, code: "OTHER" }, { status: 503, code: "PGRST202" }]) {
     const calls = [];
+    let response = result;
     const read = Duke.createKitchenReader(async name => {
       calls.push(name);
-      if (name === "get_dining_kitchen_state") {
-        if (result instanceof Error || result?.code) throw result;
-        return result;
-      }
-      if (name === "get_dining_admin_snapshot") return snapshot;
-      if (name === "get_dining_admin_qr_sessions") return [];
       if (name === "get_dining_admin_requests") return [currentOrder];
-      assert.fail(name);
+      if (response instanceof Error || response?.code) throw response;
+      return response;
     }, "downtown");
+    await assert.rejects(read(null));
+    response = kitchenState([currentOrder]);
     const first = await read(null);
-    assert.deepEqual(first, { orders: [currentOrder], snapshot, sessions: [] });
+    response = { status: 404, code: "PGRST202" };
+    await assert.rejects(read(first.orders), error => error === response);
+    response = kitchenState([currentOrder]);
     assert.deepEqual((await read(first.orders)).orders, first.orders);
-    assert.equal(calls.filter(n => n === "get_dining_kitchen_state").length, result?.code ? 1 : 2);
-    assert.equal(calls.length, result?.code ? 7 : 8);
+    assert.deepEqual(calls, ["get_dining_kitchen_state", "get_dining_kitchen_state", "get_dining_admin_requests",
+      "get_dining_kitchen_state", "get_dining_kitchen_state"]);
   }
 });
 

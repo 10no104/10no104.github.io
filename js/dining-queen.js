@@ -27,7 +27,9 @@ const TABLE_MAP_STORE_ZONE_BOUNDS = {
   patio: { x: 70.2, y: 54.5, w: 27.6, h: 42 }
 };
 const RESERVATION_REFRESH_MS = 5000;
+const STAFF_MENU_CHECK_MS = 60000;
 const DINING_REALTIME_DEBOUNCE_MS = 350;
+const DINING_RECOVERY_MS = 8000;
 const DINING_SAFETY_REFRESH_MS = 5 * 60 * 1000;
 const ORDER_ALARM_REPEAT_MS = 2200;
 const DEFAULT_DOCUMENT_TITLE = document.title;
@@ -123,6 +125,10 @@ async function startAuthorizedAdmin() {
   state.reservationRefreshHandle = window.setInterval(
     () => {
       if (!queenReservations.canSkipPoll()) void performAutoRefresh();
+      // Only an open order editor needs ongoing menu checks.
+      if (state.staffManualOrderOpen && !document.hidden && navigator.onLine !== false) {
+        void loadDiningStaffMenu();
+      }
     },
     RESERVATION_REFRESH_MS
   );
@@ -192,6 +198,8 @@ const state = {
   reservationsLoaded: false,
   reservationRefreshHandle: null,
   diningSafetyRefreshHandle: null,
+  diningRecoveryHandle: null,
+  diningRetryChanges: null,
   diningRealtimeClient: null,
   diningRealtimeChannel: null,
   diningRealtimeStatus: "CONNECTING",
@@ -205,6 +213,8 @@ const state = {
   diningRealtimeNeedsSessionRefresh: false,
   diningRealtimeNeedsLayoutRefresh: false,
   diningRealtimeNeedsPartyRefresh: false,
+  diningRealtimeNeedsDayRefresh: false,
+  diningRealtimeBalancePartyId: null,
   diningRefreshInFlight: false,
   diningRefreshPending: false,
   diningRefreshPendingManual: false,
@@ -261,10 +271,13 @@ const state = {
   tableOrderBalance: null,
   tableOrderBalanceBusy: false,
   deferredPaymentRefreshPartyId: null,
+  billChangedDuringCheck: false,
   staffMenuItems: [],
   menuLanguage: "en",
   menuCategories: new Map(),
   staffMenuLoaded: false,
+  staffMenuRevision: "",
+  staffMenuCheckedAt: 0,
   staffMenuBusy: false,
   staffMenuError: "",
   staffManualOrderOpen: false,
@@ -2388,7 +2401,7 @@ function renderTableOrderHistoryModal() {
   const guests = count ? `${count} guest${count === 1 ? "" : "s"}` : "";
   meta.textContent = [qrLabel, guests, !summary && waiting ? `${waiting} pending` : ""].filter(Boolean).join(" · ");
   const error = document.getElementById("tableActionError");
-  error.textContent = state.partyActionError || state.requestActionError;
+  error.textContent = state.partyActionError || state.requestActionError || (ordering ? state.staffMenuError : "");
   error.hidden = !error.textContent;
   const modal = document.querySelector("#tableOrderHistoryModal .table-modal");
   const view = ordering ? "ordering" : moving ? "moving" : state.tableView;
@@ -2449,6 +2462,7 @@ function renderTableOrderHistoryModal() {
   // Preserve text composition, keyboard and scroll during unrelated realtime refreshes.
   if (!ordering) manualOrderPanel.replaceChildren();
   else if (viewChanged || !manualOrderPanel.querySelector(".staff-order-panel")
+      || manualOrderPanel.dataset.menuRevision !== state.staffMenuRevision
       || Boolean(manualOrderPanel.dataset.saving) !== state.staffManualOrderSaving) {
     renderStaffManualOrderPanel();
   }
@@ -2902,6 +2916,11 @@ function staffCartItems() {
   return state.staffMenuItems.filter(item => state.staffManualCart[item.id] > 0);
 }
 
+function unavailableStaffCartIds() {
+  const available = new Set(state.staffMenuItems.map(item => String(item.id)));
+  return Object.keys(state.staffManualCart).filter(id => !available.has(id));
+}
+
 function staffCartPreviewRows(items) {
   return items.map(item => {
     const quantity = state.staffManualCart[item.id];
@@ -2939,12 +2958,15 @@ function refreshStaffCart(changedId) {
   if (changedId && !state.staffCartOpen) revealStaffCartLine(changedId);
   const cart = document.getElementById("staffCartBar");
   const limit = count > 100 || items.length > 60;
+  const unavailable = unavailableStaffCartIds();
   cart.innerHTML = `
     <button type="button" data-toggle-cart aria-expanded="${state.staffCartOpen}">
       ${state.staffCartOpen ? "Back to menu" : state.staffManualNote ? "Cart/Note ✓" : "Cart / Note"}</button>
-    <button type="button" class="party-pay-btn" data-submit-staff-order
-      ${!count || limit || state.staffManualOrderSaving ? "disabled" : ""}>
-      ${state.staffManualOrderSaving ? "Adding…" : limit ? "Max 60 lines / 100 items" : count ? `Add ${count} · ${displayCents(subtotal)}` : "Add items"}</button>`;
+    ${unavailable.length
+      ? `<button type="button" class="party-pay-btn" data-remove-unavailable>Remove unavailable (${unavailable.length})</button>`
+      : `<button type="button" class="party-pay-btn" data-submit-staff-order
+          ${!count || limit || state.staffManualOrderSaving ? "disabled" : ""}>
+          ${state.staffManualOrderSaving ? "Adding…" : limit ? "Max 60 lines / 100 items" : count ? `Add ${count} · ${displayCents(subtotal)}` : "Add items"}</button>`}`;
   const review = document.getElementById("staffCartRows");
   review.innerHTML = staffMenuRows(items) || '<p class="table-option-empty">Your cart is empty.</p>';
   document.querySelector("[data-clear-staff-order]").hidden = !count;
@@ -2953,6 +2975,7 @@ function refreshStaffCart(changedId) {
 function renderStaffManualOrderPanel() {
   const panel = document.getElementById("tableManualOrderPanel");
   panel.dataset.saving = state.staffManualOrderSaving ? "yes" : "";
+  panel.dataset.menuRevision = state.staffMenuRevision;
   if (!state.staffMenuItems.length) {
     panel.innerHTML = `<p class="table-option-empty">${escapeHtml(state.staffMenuError
       || (state.staffMenuLoaded ? "No available menu items." : "Loading staff menu…"))}</p>`;
@@ -2960,6 +2983,7 @@ function renderStaffManualOrderPanel() {
   }
   const categories = ["All", ...(previousStaffMenuItems().length ? ["Ordered here"] : []),
     ...new Set(state.staffMenuItems.map(item => item.category || "Uncategorized"))];
+  if (!categories.includes(state.staffMenuCategory)) state.staffMenuCategory = "All";
   panel.innerHTML = `
     <section class="staff-order-panel" aria-label="Add order">
       <div id="staffMenuBrowse">
@@ -3047,34 +3071,63 @@ function renderTableCorrections(balance, requests) {
   </section>`;
 }
 
-async function loadDiningStaffMenu() {
-  if (state.staffMenuBusy || state.staffMenuLoaded) return state.staffMenuItems;
+async function loadDiningStaffMenu({ force = false } = {}) {
+  if (staffLocked || state.staffMenuBusy || state.staffManualOrderSaving ||
+      (!force && state.staffMenuCheckedAt && Date.now() - state.staffMenuCheckedAt < STAFF_MENU_CHECK_MS)) return;
   state.staffMenuBusy = true;
-  state.staffMenuError = "";
-  renderTableOrderHistoryModal();
+  state.staffMenuCheckedAt = Date.now();
+  const branch = branchLabel.toLowerCase();
   try {
-    const rows = await callQueenDiningRpc("get_dining_staff_menu", {
-      p_branch: branchLabel.toLowerCase()
+    const result = await callQueenDiningRpc("get_dining_staff_menu_if_changed", {
+      p_branch: branch, p_known_revision: state.staffMenuRevision || null
     });
-    state.staffMenuItems = (Array.isArray(rows) ? rows : []).map((item) => ({
+    if (staffLocked) return;
+    if (result?.branch !== branch || typeof result.revision !== "string" || !result.revision) {
+      throw new Error("Invalid staff menu revision");
+    }
+    if (result.unchanged && state.staffMenuLoaded && result.revision === state.staffMenuRevision) {
+      if (!state.staffMenuError) return;
+      state.staffMenuError = "";
+      return renderTableOrderHistoryModal();
+    }
+    if (!Array.isArray(result.items) || result.items.some(item => !Number.isSafeInteger(item?.id)
+        || item.id < 1 || !Number.isFinite(item.price)) ||
+        new Set(result.items.map(item => item.id)).size !== result.items.length) {
+      throw new Error("Incomplete staff menu");
+    }
+    if (state.staffManualOrderSaving) {
+      state.staffMenuCheckedAt = 0;
+      return;
+    }
+    const previous = state.staffMenuItems;
+    state.staffMenuItems = result.items.map((item) => ({
       ...item,
       id: Number(item.id),
       price: Number(item.price || 0)
-    })).filter((item) => Number.isFinite(item.id));
+    }));
     state.menuCategories = new Map(state.staffMenuItems.map(item => [item.id, item.category]));
+    state.staffMenuRevision = result.revision;
     state.staffMenuLoaded = true;
+    state.staffMenuError = "";
+    if (state.staffManualOrderOpen && previous.some(item => state.staffManualCart[item.id]
+        && state.staffMenuItems.find(next => next.id === item.id)?.price !== item.price)) {
+      state.partyActionError ||= "Menu updated. Check prices and availability before adding this order.";
+    }
+    renderDiningRequests();
   } catch (error) {
+    if (staffLocked) return;
     window.ehwaReportError?.("menu-load", error);
     console.error("Staff menu load failed", error);
-    state.staffMenuError = "Staff menu could not be loaded.";
+    state.staffMenuError = state.staffMenuLoaded
+      ? "Menu update failed. Check prices and availability." : "Staff menu could not be loaded.";
+    renderTableOrderHistoryModal();
   } finally {
     state.staffMenuBusy = false;
-    renderDiningRequests();
   }
-  return state.staffMenuItems;
 }
 
 async function submitDiningStaffOrder() {
+  if (state.staffMenuLoaded && unavailableStaffCartIds().length) return;
   const partyId = Number(state.tableOrderHistoryPartyId);
   const tableCode = String(state.tableOrderHistoryTableCode || "").trim();
   const items = Object.entries(state.staffManualCart)
@@ -3129,7 +3182,7 @@ async function submitDiningStaffOrder() {
   ++balanceLoadId;
   closeTableOrderHistoryModal();
   openRequestQueue(submitted.id);
-  void refreshBusinessDay();
+  queueDiningDayRefresh();
 }
 
 // All tablets observing the same bill revision share one payment key. The
@@ -3177,17 +3230,23 @@ async function recordSelectedPartyPayment() {
   }
 
   state.partyPaymentSaving = true;
+  state.billChangedDuringCheck = false;
+  state.deferredPaymentRefreshPartyId = null;
   state.partyActionError = "";
   renderTableOrderHistoryModal();
   let closePaidTable = false;
   try {
     const latest = await loadTableOrderBalance(partyId);
-    if (!latest || DiningBill.fingerprint(latest) !== plan.fingerprint) {
+    if (!latest || state.billChangedDuringCheck || DiningBill.fingerprint(latest) !== plan.fingerprint) {
       state.tableSplit = null;
       state.partyActionError = "Bill changed or unavailable. Check the balance before paying.";
       return;
     }
     const idempotencyKey = await billPaymentKey(partyId, plan.fingerprint);
+    if (state.billChangedDuringCheck || state.deferredPaymentRefreshPartyId === partyId) {
+      state.partyActionError = "Bill changed. Check the balance before paying.";
+      return;
+    }
     const result = plan.count > 1 ? await callQueenDiningRpc("record_dining_split", {
       p_branch: branchLabel.toLowerCase(), p_party_id: partyId, p_plan: { ...DiningBill.payload(plan), paymentMethod: method },
       p_received_cents: bill.total, p_idempotency_key: idempotencyKey
@@ -3202,13 +3261,21 @@ async function recordSelectedPartyPayment() {
       closePaidTable = false;
       state.partyActionError = "Already recorded. Check the balance.";
     }
-    void refreshBusinessDay();
+    queueDiningDayRefresh();
   } catch (error) {
     window.ehwaReportError?.("payment", error);
     await loadTableOrderBalance(partyId);
     state.partyActionError = "Check the latest balance before retrying payment.";
   } finally {
     state.partyPaymentSaving = false;
+    if (state.billChangedDuringCheck) {
+      closePaidTable = false;
+      state.partyActionError ||= "Bill changed. Check the latest payment and balance before closing.";
+    }
+    if (state.deferredPaymentRefreshPartyId === partyId) {
+      state.deferredPaymentRefreshPartyId = null;
+      if (!closePaidTable && !staffLocked && state.tableOrderHistoryPartyId === partyId) void loadTableOrderBalance(partyId);
+    }
     renderDiningRequests();
   }
   if (closePaidTable && state.tableOrderHistoryPartyId === partyId) {
@@ -3399,6 +3466,7 @@ async function endSelectedTableSession({ confirmedPartyId = null } = {}) {
       || (activeParty?.id || null) !== state.tableOrderHistoryPartyId) return;
 
   state.tableSessionEnding = true;
+  state.billChangedDuringCheck = false;
   renderTableOrderHistoryModal();
   let succeeded = false;
   try {
@@ -3410,8 +3478,10 @@ async function endSelectedTableSession({ confirmedPartyId = null } = {}) {
         throw new Error(`PARTY_HAS_REMAINING_BALANCE:${remaining.toFixed(2)}`);
       }
       // A new order or call may have arrived during the final balance read.
-      if (confirmedPartyId && countOutstanding(getCurrentTableSessionRequests(tableCode, activeParty, null))) {
-        state.partyActionError = "Payment recorded. Check pending items or calls before closing.";
+      if (state.billChangedDuringCheck || (confirmedPartyId && countOutstanding(getCurrentTableSessionRequests(tableCode, activeParty, null)))) {
+        state.partyActionError = confirmedPartyId
+          ? "Payment recorded. Check pending items or calls before closing."
+          : "Bill changed. Check the latest balance before closing.";
       } else if (!staffLocked && getDiningTableRecord(tableCode)?.current_party_id === activeParty.id) {
         succeeded = await closeDiningParty(activeParty.id);
       }
@@ -4096,7 +4166,7 @@ function renderOrderSync() {
   } else if (state.diningRealtimeStatus === "CONNECTING") {
     label = "Connecting…";
     kind = "checking";
-  } else if (state.diningRealtimeStatus !== "SUBSCRIBED") {
+  } else if (!diningRealtimeConnected()) {
     label = "Live updates off";
     kind = "warning";
   } else if (!state.orderVerifiedAt) {
@@ -4379,7 +4449,7 @@ async function refreshDiningRequests({ manual = false } = {}) {
   const previousIds = state.diningRequests.map(request => request.id);
   const refreshButton = document.getElementById("refreshRequestsBtn");
   if (manual && refreshButton) refreshButton.disabled = true;
-  if (manual && !state.staffMenuLoaded) void loadDiningStaffMenu();
+  if (manual) void loadDiningStaffMenu({ force: true });
   try {
     const board = fetchQueenBoardIndex();
     const [requestResult, qrSessionResult, tableLayoutResult, partyResult] = await Promise.allSettled([
@@ -4425,7 +4495,7 @@ async function refreshDiningRequests({ manual = false } = {}) {
       state.partyLoadError = true;
     }
 
-    if (state.tableOrderHistoryPartyId && !state.tableSessionEnding) {
+    if (state.tableOrderHistoryPartyId && !state.tableSessionEnding && !state.partyPaymentSaving) {
       loadTableOrderBalance(state.tableOrderHistoryPartyId);
     }
     renderDiningRequests();
@@ -4448,11 +4518,27 @@ function hasPendingDiningRealtimeRefresh() {
     || state.diningRealtimeNeedsRequestReconcile
     || state.diningRealtimeNeedsSessionRefresh
     || state.diningRealtimeNeedsLayoutRefresh
+    || state.diningRealtimeNeedsDayRefresh
+    || state.diningRealtimeBalancePartyId
     || state.diningRealtimeNeedsPartyRefresh;
 }
 
+function diningRealtimeConnected() {
+  return state.diningRealtimeStatus === "SUBSCRIBED"
+    && state.diningRealtimeClient?.realtime?.isConnected?.() !== false;
+}
+
+function canRefreshDining() {
+  return !staffLocked && !document.hidden && navigator.onLine;
+}
+
+function queueDiningDayRefresh() {
+  state.diningRealtimeNeedsDayRefresh = true;
+  scheduleDiningRealtimeRefresh();
+}
+
 function scheduleDiningRealtimeRefresh() {
-  if (state.diningRealtimeRefreshTimer) return;
+  if (state.diningRealtimeRefreshTimer || !canRefreshDining()) return;
   state.diningRealtimeRefreshTimer = window.setTimeout(() => {
     state.diningRealtimeRefreshTimer = null;
     flushDiningRealtimeRefresh().catch((error) => {
@@ -4463,6 +4549,7 @@ function scheduleDiningRealtimeRefresh() {
 }
 
 async function flushDiningRealtimeRefresh() {
+  if (!canRefreshDining()) return;
   if (state.diningRealtimeFlushInFlight || state.diningRefreshInFlight) {
     scheduleDiningRealtimeRefresh();
     return;
@@ -4475,6 +4562,10 @@ async function flushDiningRealtimeRefresh() {
   const needsSessionRefresh = state.diningRealtimeNeedsSessionRefresh;
   const needsLayoutRefresh = state.diningRealtimeNeedsLayoutRefresh;
   const needsPartyRefresh = state.diningRealtimeNeedsPartyRefresh;
+  const refreshDay = state.diningRealtimeNeedsDayRefresh;
+  let balancePartyId = state.diningRealtimeBalancePartyId;
+  const previous = new Map(state.diningRequests
+    .filter(row => requestChanges.has(row.id)).map(row => [row.id, row]));
   state.diningRealtimePendingRequestChanges.clear();
   state.diningRealtimePendingQrSessionIds.clear();
   state.diningRealtimePendingLayoutZones.clear();
@@ -4482,12 +4573,14 @@ async function flushDiningRealtimeRefresh() {
   state.diningRealtimeNeedsSessionRefresh = false;
   state.diningRealtimeNeedsLayoutRefresh = false;
   state.diningRealtimeNeedsPartyRefresh = false;
+  state.diningRealtimeNeedsDayRefresh = false;
+  state.diningRealtimeBalancePartyId = null;
 
   const refreshes = [];
   const fullOrders = needsRequestReconcile || (requestChanges.size && state.requestLoadError);
   const board = fullOrders || needsSessionRefresh ? fetchQueenBoardIndex() : null;
+  if (refreshDay) refreshes.push(refreshBusinessDay());
   if (needsRequestReconcile || requestChanges.size) {
-    refreshes.push(refreshBusinessDay());
     refreshes.push(fullOrders
       ? reconcileDiningRequests(board, requestChanges) : refreshDiningRequestIds(requestChanges));
   }
@@ -4505,17 +4598,42 @@ async function flushDiningRealtimeRefresh() {
     refreshes.push(refreshDiningLayouts({ zones: [...layoutZones] }));
   }
   if (needsPartyRefresh) refreshes.push(refreshDiningPartySnapshot());
-  if (state.tableOrderHistoryPartyId && (needsRequestReconcile || (needsPartyRefresh && requestChanges.size)
-      || [...requestChanges.values()].includes("INSERT"))) {
-    refreshes.push(loadTableOrderBalance(state.tableOrderHistoryPartyId));
-  }
-
   try {
     const results = await Promise.allSettled(refreshes);
     for (const result of results) {
       if (result.status !== "rejected") continue;
       state.requestLoadError = true;
+      // Preserve signal IDs even if a recovery index has the same timestamps.
+      // Retry from the watchdog, not on every debounce tick.
+      state.diningRetryChanges = new Map([...(state.diningRetryChanges || []), ...requestChanges]);
       console.error("Scoped dining refresh failed", result.reason);
+    }
+    // Broadcast rows don't include kind or amounts. Check the refreshed tickets
+    // so calls and regular Serve taps don't re-total the entire business day.
+    let changedSales = false;
+    if (requestChanges.size) {
+      const current = new Map(state.diningRequests
+        .filter(row => requestChanges.has(row.id)).map(row => [row.id, row]));
+      for (const [id, operation] of requestChanges) {
+        const before = previous.get(id);
+        const after = current.get(id);
+        if (before?.kind !== "order" && after?.kind !== "order") continue;
+        const moved = before?.party_id !== after?.party_id;
+        const changed = operation === "INSERT" || before?.total !== after?.total
+          || (before?.status === "canceled") !== (after?.status === "canceled");
+        if (changed) changedSales = true;
+        const selected = state.tableOrderHistoryPartyId;
+        if ((changed || moved) && selected && (before?.party_id === selected || after?.party_id === selected)) {
+          balancePartyId = selected;
+        }
+      }
+    }
+    if (canRefreshDining()) {
+      if (changedSales && !refreshDay) void refreshBusinessDay();
+      if (balancePartyId && balancePartyId === state.tableOrderHistoryPartyId
+          && !state.partyPaymentSaving && !state.tableSessionEnding) {
+        void loadTableOrderBalance(balancePartyId);
+      }
     }
     renderDiningRequests();
   } finally {
@@ -4524,25 +4642,54 @@ async function flushDiningRealtimeRefresh() {
   }
 }
 
-function queueDiningReconciliation() {
+function queueDiningReconciliation({ polling = false } = {}) {
+  for (const [id, operation] of state.diningRetryChanges || []) {
+    if (!state.diningRealtimePendingRequestChanges.has(id)) state.diningRealtimePendingRequestChanges.set(id, operation);
+  }
+  state.diningRetryChanges = null;
   state.diningRealtimeNeedsRequestReconcile = true;
   state.diningRealtimeNeedsSessionRefresh = true;
-  state.diningRealtimeNeedsLayoutRefresh = true;
+  if (!polling) {
+    state.diningRealtimeNeedsLayoutRefresh = true;
+    state.diningRealtimeNeedsDayRefresh = true;
+  }
+  if (!polling || !state.tableOrderBalanceBusy) state.diningRealtimeBalancePartyId = state.tableOrderHistoryPartyId;
   state.diningRealtimeNeedsPartyRefresh = true;
   scheduleDiningRealtimeRefresh();
 }
 
 function handleDiningRealtimeChange(message = {}) {
+  if (staffLocked) return;
   const change = message.payload || message;
   const branch = branchLabel.toLowerCase();
   if (String(change.branch || "").toLowerCase() !== branch) return;
   const entity = String(change.entity || "");
   const operation = String(change.operation || "UPDATE").toUpperCase();
+  const partyId = Number(change.party_id);
+  const ledger = entity === "dining_payments" || entity === "dining_order_item_adjustments";
+  if (partyId && partyId === state.tableOrderHistoryPartyId
+      && (ledger || (entity === DINING_REQUESTS_TABLE && operation === "INSERT"))) {
+    if (state.partyPaymentSaving || state.tableSessionEnding) {
+      // The final balance read owns checkout. A new item or adjustment still
+      // blocks closure. Our own payment notification must not supersede it.
+      state.deferredPaymentRefreshPartyId = partyId;
+      if (entity !== "dining_payments") state.billChangedDuringCheck = true;
+    } else if (ledger) {
+      state.diningRealtimeBalancePartyId = partyId;
+    }
+  }
 
   if (entity === DINING_REQUESTS_TABLE) {
     const requestId = Number(change.id || change.request_id);
-    if (Number.isFinite(requestId)) state.diningRealtimePendingRequestChanges.set(requestId, operation);
-    else state.diningRealtimeNeedsRequestReconcile = true;
+    if (Number.isFinite(requestId)) {
+      if (state.diningRealtimePendingRequestChanges.get(requestId) !== "INSERT") {
+        state.diningRealtimePendingRequestChanges.set(requestId, operation);
+      }
+    } else {
+      state.diningRealtimeNeedsRequestReconcile = true;
+      state.diningRealtimeNeedsDayRefresh = true;
+      state.diningRealtimeBalancePartyId = state.tableOrderHistoryPartyId;
+    }
   } else if (entity === DINING_QR_SESSIONS_TABLE) {
     const sessionId = Number(change.id || change.qr_session_id);
     if (Number.isFinite(sessionId)) state.diningRealtimePendingQrSessionIds.add(sessionId);
@@ -4554,23 +4701,13 @@ function handleDiningRealtimeChange(message = {}) {
   } else if (entity === "dining_business_days") {
     queueDiningReconciliation();
     return;
-  } else if (["dining_payments", "dining_order_item_adjustments"].includes(entity)) {
+  } else if (ledger) {
     state.diningRealtimeNeedsPartyRefresh = true;
+    state.diningRealtimeNeedsDayRefresh = true;
     if (entity === "dining_order_item_adjustments") state.diningRealtimeNeedsRequestReconcile = true;
-    const partyId = Number(change.party_id);
-    refreshBusinessDay().catch((error) => console.error("Ledger total refresh failed", error));
-    if (Number.isFinite(partyId) && partyId === state.tableOrderHistoryPartyId) {
-      // A payment broadcast can race our own close check. Keep its read authoritative,
-      // then refresh once if the table stays open. Adjustments still invalidate stale reads.
-      if (entity === "dining_payments" && state.tableSessionEnding) {
-        state.deferredPaymentRefreshPartyId = partyId;
-      } else {
-        loadTableOrderBalance(partyId).catch((error) => console.error("Ledger Realtime refresh failed", error));
-      }
-    }
     const openGuestCode = state.guestLookupBill?.guest?.display_code;
     if (
-      openGuestCode
+      openGuestCode && canRefreshDining()
       && document.getElementById("guestLookupModal")?.classList.contains("is-open")
     ) {
       lookupDiningGuestBill(openGuestCode).catch((error) => console.error("Guest ledger refresh failed", error));
@@ -4590,19 +4727,22 @@ function handleDiningRealtimeChange(message = {}) {
 }
 
 async function startDiningRealtime() {
-  if (state.diningRealtimeChannel) return;
+  if (state.diningRealtimeChannel || staffLocked) return;
   if (!window.supabase?.createClient) {
     state.diningRealtimeStatus = "DISCONNECTED";
     renderOrderSync();
-    console.error("Supabase Realtime client did not load; using 5-minute recovery sync.");
+    console.error("Supabase Realtime client did not load; polling for orders.");
     return;
   }
 
   try {
+    state.diningRealtimeStatus = "CONNECTING";
     const branch = branchLabel.toLowerCase();
     const session = await requireStaffSession();
+    if (staffLocked) return;
     state.diningRealtimeClient = getStaffSupabaseClient();
     await state.diningRealtimeClient.realtime.setAuth(session.access_token);
+    if (staffLocked) return;
     const channel = state.diningRealtimeClient
       .channel(`dining:${branch}`, {
         config: {
@@ -4620,6 +4760,7 @@ async function startDiningRealtime() {
       if (state.diningRealtimeChannel !== channel) return;
       const previousStatus = state.diningRealtimeStatus;
       state.diningRealtimeStatus = status;
+      if (status === "CLOSED") state.diningRealtimeChannel = null;
       if (status === "SUBSCRIBED" && previousStatus !== "SUBSCRIBED") {
         // Recheck the order list before showing a green dot after a reconnect.
         state.orderVerifiedAt = 0;
@@ -4632,22 +4773,40 @@ async function startDiningRealtime() {
     window.ehwaReportError?.("realtime", error);
     state.diningRealtimeStatus = "DISCONNECTED";
     renderOrderSync();
-    console.error("Dining Realtime setup failed; using 5-minute recovery sync.", error);
+    console.error("Dining Realtime setup failed; polling for orders.", error);
   }
 }
 
 function startDiningSafetyRefresh() {
   if (state.diningSafetyRefreshHandle) return;
   state.diningSafetyRefreshHandle = window.setInterval(() => {
-    if (document.hidden) return;
+    if (!canRefreshDining()) return;
     queueDiningReconciliation();
   }, DINING_SAFETY_REFRESH_MS);
+  // No network calls on a healthy connection. A closed socket can precede
+  // the channel callback, so check both while the dashboard is visible.
+  state.diningRecoveryHandle = window.setInterval(() => {
+    if (!canRefreshDining() || state.diningRealtimeFlushInFlight || state.diningRefreshInFlight) return;
+    if (!state.businessDay) queueDiningDayRefresh();
+    if (state.tableOrderHistoryPartyId && state.tableOrderBalance === null && !state.tableOrderBalanceBusy
+        && !state.partyPaymentSaving && !state.tableSessionEnding) {
+      state.diningRealtimeBalancePartyId = state.tableOrderHistoryPartyId;
+      scheduleDiningRealtimeRefresh();
+    }
+    const failed = state.diningRetryChanges || state.requestLoadError || state.partyLoadError
+      || state.qrSessionLoadError || state.tableLayoutLoadError;
+    if (!failed && diningRealtimeConnected()) return;
+    if (!state.diningRealtimeChannel && state.diningRealtimeStatus !== "CONNECTING") void startDiningRealtime();
+    queueDiningReconciliation({ polling: !failed });
+  }, DINING_RECOVERY_MS);
 }
 
 function stopDiningRealtime() {
   window.clearInterval(state.diningSafetyRefreshHandle);
+  window.clearInterval(state.diningRecoveryHandle);
   window.clearTimeout(state.diningRealtimeRefreshTimer);
   state.diningSafetyRefreshHandle = null;
+  state.diningRecoveryHandle = null;
   state.diningRealtimeRefreshTimer = null;
   if (state.diningRealtimeClient && state.diningRealtimeChannel) {
     state.diningRealtimeClient.removeChannel(state.diningRealtimeChannel);
@@ -5974,7 +6133,7 @@ function exitTableTool() {
 function openStaffOrder() {
   if (!state.tableOrderHistoryPartyId) return;
   state.staffManualOrderOpen = true;
-  loadDiningStaffMenu();
+  void loadDiningStaffMenu({ force: !state.staffMenuLoaded || Boolean(state.staffMenuError) });
   renderTableOrderHistoryModal();
 }
 document.getElementById("openStaffOrder").addEventListener("click", openStaffOrder);
@@ -6119,6 +6278,14 @@ manualOrderPanel.addEventListener("click", event => {
   if ("toggleCart" in data) return setStaffCartView(!state.staffCartOpen);
   if (data.showCartItem) return showStaffCartItem(data.showCartItem);
   if ("submitStaffOrder" in data) return submitDiningStaffOrder();
+  if ("removeUnavailable" in data) {
+    for (const id of unavailableStaffCartIds()) {
+      delete state.staffManualCart[id];
+      delete state.staffItemNotes[id];
+    }
+    refreshStaffCart();
+    return;
+  }
   if (data.staffMenuCategory) {
     state.staffMenuCategory = data.staffMenuCategory;
     state.staffMenuQuery = "";

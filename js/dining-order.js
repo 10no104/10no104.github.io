@@ -63,6 +63,31 @@ let diningRealtimePendingRequestChanges = new Map();
 let diningReconcileHandle = null;
 let diningSupabaseClient = null;
 let diningAuthSession = null;
+let diningSdkLoad = null;
+
+// Browsing uses fetch alone. Only a confirmed call needs the guest SDK.
+function loadDiningSdk() {
+  if (window.supabase?.createClient) return;
+  if (diningSdkLoad) return diningSdkLoad;
+  diningSdkLoad = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    const timer = setTimeout(fail, 7000);
+    function fail() {
+      clearTimeout(timer);
+      script.remove();
+      reject(new Error("Supabase client did not load"));
+    }
+    script.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0";
+    script.onload = () => {
+      if (!window.supabase?.createClient) return fail();
+      clearTimeout(timer);
+      resolve();
+    };
+    script.onerror = fail;
+    document.head.append(script);
+  }).finally(() => { diningSdkLoad = null; });
+  return diningSdkLoad;
+}
 
 function getDiningSupabaseClient() {
   if (diningSupabaseClient) return diningSupabaseClient;
@@ -86,6 +111,7 @@ function getDiningSupabaseClient() {
 }
 
 async function ensureDiningAuth() {
+  await loadDiningSdk();
   const client = getDiningSupabaseClient();
   const { data: existing, error: sessionError } = await client.auth.getSession();
   if (sessionError) throw sessionError;
@@ -120,7 +146,11 @@ function escapeHtml(text = "") {
 function loadMenuImage(image) {
   const imageUrl = image.dataset.src;
   if (!imageUrl) return;
-  image.src = imageUrl;
+  const preview = window.menuThumbnail?.(imageUrl) || imageUrl;
+  if (preview !== imageUrl) {
+    image.addEventListener("error", () => { image.src = imageUrl; }, { once: true });
+  }
+  image.src = preview;
   image.removeAttribute("data-src");
   image.classList.remove("is-lazy");
 }
@@ -350,7 +380,6 @@ function normalizeMenuRows(items = []) {
     .filter((item) => item && (item.name_ko || item.name_en))
     .map((item) => ({
       id: item.id,
-      branches: item.branches || "both",
       flavor_group: item.flavor_group,
       sortOrder: toSortOrder(item.all_sort_order ?? item.sort_order ?? ""),
       allSortOrder: toSortOrder(item.all_sort_order ?? item.sort_order ?? ""),
@@ -358,7 +387,6 @@ function normalizeMenuRows(items = []) {
       category: item.category || "Uncategorized",
       label: item.label || "",
       nameKo: item.name_ko || "",
-      romanizedName: item.romanized_name || "",
       nameEn: item.name_en || "",
       description: item.description || "",
       price: item.price ?? "",
@@ -490,23 +518,7 @@ function prepareMenuFlavorFamilies(menuItems = []) {
 async function fetchMenusFromSupabase(signal) {
   const { url, anonKey } = SUPABASE_CONFIG;
   if (!url || !anonKey) throw new Error("Missing Supabase anon key");
-
-  const endpoint = new URL(`${url}/rest/v1/menu_items`);
-  endpoint.searchParams.set("select", "id,branches,sort_order,all_sort_order,category,label,name_ko,romanized_name,name_en,description,price,image_url,tags,ingredient,flavor_group");
-  endpoint.searchParams.set("is_available", "eq.true");
-  endpoint.searchParams.set("or", `(branches.eq.both,branches.eq.${MENU_BRANCH})`);
-  endpoint.searchParams.set("order", "sort_order.asc.nullslast,id.asc");
-
-  const res = await fetch(endpoint.toString(), {
-    signal,
-    headers: {
-      apikey: anonKey,
-      Authorization: `Bearer ${anonKey}`
-    }
-  });
-
-  if (!res.ok) throw Object.assign(new Error("Menu request failed"), { status: res.status });
-  return normalizeMenuRows(await res.json());
+  return normalizeMenuRows(await MenuLoader.readPublic(SUPABASE_CONFIG, MENU_BRANCH, signal));
 }
 
 // The public menu can fall back to the original sheets. These rows have no

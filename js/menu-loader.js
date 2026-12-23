@@ -1,5 +1,61 @@
 // Only public, read-only menu requests are safe to retry.
 window.MenuLoader = (() => {
+  function completeMenu(result, branch) {
+    const ids = new Set();
+    return result?.branch === branch && result.unchanged === false
+      && typeof result.revision === "string" && result.revision.trim().length > 0
+      && Array.isArray(result.items) && result.items.every(item => {
+        if (!Number.isSafeInteger(item?.id) || item.id <= 0 || ids.has(item.id)) return false;
+        ids.add(item.id);
+        return [item.category, item.label, item.name_ko, item.name_en, item.description, item.image_url]
+          .every(value => value == null || typeof value === "string")
+          && (item.name_ko?.trim() || item.name_en?.trim())
+          && (item.price === null || (Number.isFinite(item.price) && item.price >= 0))
+          && (item.flavor_group == null || (typeof item.flavor_group.id === "string" && item.flavor_group.id.trim()));
+      });
+  }
+
+  // A saved menu is only a candidate. Never display it before the server
+  // confirms the exact branch and revision, even after a timeout.
+  async function readPublic({ url, anonKey }, branch, signal) {
+    const key = `ehwa:public-menu:v1:${branch}`;
+    let cached;
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(key));
+      if (completeMenu(saved, branch)) cached = saved;
+    } catch {
+      // Corrupt data and blocked storage both require a full live response.
+    }
+    const headers = { apikey: anonKey, Authorization: `Bearer ${anonKey}` };
+    const response = await fetch(`${url}/rest/v1/rpc/get_public_menu_if_changed`, {
+      method: "POST", signal, cache: "no-store",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_branch: branch, p_known_revision: cached?.revision || null })
+    });
+    if (response.status === 404 && (await response.json()).code === "PGRST202") {
+      // Support the interval between publishing the site and installing the RPC.
+      const endpoint = new URL(`${url}/rest/v1/menu_items`);
+      endpoint.searchParams.set("select", "id,sort_order,all_sort_order,category,label,name_ko,name_en,description,price,image_url,tags,ingredient,flavor_group");
+      endpoint.searchParams.set("is_available", "eq.true");
+      endpoint.searchParams.set("or", `(branches.eq.both,branches.eq.${branch})`);
+      endpoint.searchParams.set("order", "sort_order.asc.nullslast,id.asc");
+      const legacy = await fetch(endpoint.toString(), { signal, cache: "no-store", headers });
+      if (!legacy.ok) throw Object.assign(new Error("Menu request failed"), { status: legacy.status });
+      return legacy.json();
+    }
+    if (!response.ok) throw Object.assign(new Error("Menu request failed"), { status: response.status });
+    const result = await response.json();
+    if (cached && result?.branch === branch && result.unchanged === true
+        && result.revision === cached.revision && !("items" in result)) return cached.items;
+    if (!completeMenu(result, branch)) throw new Error("Invalid menu response");
+    try {
+      window.localStorage.setItem(key, JSON.stringify(result));
+    } catch {
+      // Storage is optional, including when its quota is reached.
+    }
+    return result.items;
+  }
+
   async function attempt(read) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 7000);
@@ -70,5 +126,5 @@ window.MenuLoader = (() => {
     return refresh();
   }
 
-  return { start };
+  return { start, readPublic };
 })();
