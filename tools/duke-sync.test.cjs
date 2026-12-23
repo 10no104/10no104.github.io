@@ -14,9 +14,11 @@ test("Duke reconciles live and polling displays, queues broadcasts and preserves
   const elements = new Map();
   function element(id) {
     if (!elements.has(id)) elements.set(id, {
-      value: id === "status" ? "all" : "", dataset: {}, options: [],
+      value: id, dataset: {}, attributes: {},
       style: { removeProperty() {} }, classList: { toggle() {} },
-      addEventListener() {}, getAttribute() {}, querySelector: selector => element(id + selector)
+      addEventListener() {}, querySelector: selector => element(id + selector),
+      getAttribute(name) { return this.attributes[name]; },
+      setAttribute(name, value) { this.attributes[name] = String(value); }
     });
     return elements.get(id);
   }
@@ -24,7 +26,7 @@ test("Duke reconciles live and polling displays, queues broadcasts and preserves
   const branch = "downtown";
   const order = {
     id: 17, branch, kind: "order", status: "new", table_code: "B2", party_id: 2, qr_session_id: null,
-    created_at: started, updated_at: started, items: [{ menuId: 4, quantity: 1, nameEn: "Pancake" }]
+    created_at: started, updated_at: started, items: [{ menuId: 4, quantity: 1, nameEn: "Pancake", nameKo: "파전" }]
   };
   let rows = [], onMessage, connection, release, failDetails = false;
   const calls = [], errors = [];
@@ -54,14 +56,19 @@ test("Duke reconciles live and polling displays, queues broadcasts and preserves
       return { data };
     }
   };
+  const preferences = new Map([["ehwa_duke:downtown:station", "drinks"]]);
   const context = vm.createContext({
+    localStorage: { getItem: key => preferences.get(key), setItem: (key, value) => preferences.set(key, value) },
     QR_STORE: branch, SUPABASE_CONFIG: { url: "https://example.test", anonKey: "test" },
     createDiningStaffClient: () => client, verifyDiningAdmin: async () => true,
     fetch: async () => ({ ok: true, json: async () => [{ id: 4, category: "Food" }] }),
     URL, URLSearchParams, AbortSignal: {}, Date, setTimeout, setInterval, clearTimeout, clearInterval,
     navigator: { onLine: true }, matchMedia: () => ({ matches: false }),
     window: { addEventListener() {}, ehwaReportError: (name, error) => errors.push(error.message) },
-    document: { body: element("body"), getElementById: element, addEventListener() {}, querySelectorAll: () => [] }
+    document: {
+      body: element("body"), getElementById: element, addEventListener() {},
+      querySelectorAll: selector => selector === "#language button" ? [element("en"), element("ko")] : []
+    }
   });
   for (const file of ["duke-orders", "dining-duke"]) {
     vm.runInContext(fs.readFileSync(require.resolve("../js/" + file + ".js"), "utf8"), context);
@@ -93,6 +100,16 @@ test("Duke reconciles live and polling displays, queues broadcasts and preserves
   await advance(180);
   assert.deepEqual(calls, ["state", "state", [17], [17]]);
   assert.match(board(), /No onion/);
+  element("ko").onclick();
+  assert.equal(element("ko").getAttribute("aria-pressed"), "true");
+  assert.equal(preferences.get("ehwa_duke:downtown:language"), "ko");
+  assert.match(board(), /파전/);
+  assert.match(element("arrival").textContent, /새 주문/);
+  element("en").onclick();
+  assert.match(board(), /Pancake/);
+  assert.match(element("arrival").textContent, /New ticket/);
+  assert.equal(element("ko").getAttribute("aria-pressed"), "false");
+  assert.deepEqual(calls, ["state", "state", [17], [17]]);
 
   failDetails = true;
   rows = [{ ...order, note: "Extra sauce" }];

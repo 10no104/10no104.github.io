@@ -1,7 +1,8 @@
 (() => {
   "use strict";
   const $ = id => document.getElementById(id);
-  const icon = name => `<svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#${name}"/></svg>`;
+  const iconHref = name => `../assets/duke-icons.svg?v=20261223-4#${name}`;
+  const icon = name => `<svg aria-hidden="true"><use href="${iconHref(name)}"/></svg>`;
   const esc = text => String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
   const torontoTime = new Intl.DateTimeFormat("en-US", {
@@ -11,8 +12,8 @@
   const lateAfter = 15 * minute;
   const title = document.title;
   const prefKey = "ehwa_duke:" + QR_STORE + ":";
-  const stations = document.querySelectorAll("[data-station]");
-  let station = "food";
+  const languageButtons = document.querySelectorAll("#language button");
+  let language = "en";
   let expandTable = false;
   let tickets = [];
   let servedTickets = [];
@@ -30,7 +31,6 @@
   let subscribed = false;
   let syncError = false;
   let reconciledAt = 0;
-  let nextLate = Infinity;
   let nextMinute = 0;
   let orders = null;
   let snapshot;
@@ -45,11 +45,11 @@
   const changed = new Set();
   const readKitchen = DukeOrders.createKitchenReader(rpc, QR_STORE);
 
-  const servedLabel = () => $("language").value === "ko" ? "완료" : "Served";
+  const servedLabel = () => language === "ko" ? "완료" : "Served";
   const servedCheck = () => `<span class="served-check" role="img" aria-label="${servedLabel()}">${icon("check")}</span>`;
 
   function lineMarkup(item, served) {
-    const korean = $("language").value === "ko";
+    const korean = language === "ko";
     const primary = korean ? item.ko : item.en;
     const secondary = korean ? item.en : item.ko;
     const alternate = primary && secondary && secondary !== primary;
@@ -95,7 +95,7 @@
   }
 
   function displayName(item) {
-    return ($("language").value === "ko" ? item.ko : item.en) || item.en || item.ko || "Menu item";
+    return (language === "ko" ? item.ko : item.en) || item.en || item.ko || "Menu item";
   }
 
   function dishMarkup(group) {
@@ -143,7 +143,7 @@
     </button>`;
   }
 
-  const screenMode = matchMedia("(min-width: 740px) and (min-height: 440px) and (orientation: landscape)");
+  const screenMode = matchMedia("(min-width: 600px) and (min-height: 440px)");
   const zones = ["other", "fry", "tables"].map(id => ({
     id, body: $(id).querySelector(".zone-body"), count: $(id).querySelector(".zone-count"), html: ""
   }));
@@ -161,7 +161,12 @@
     // Avoid a nearly empty final row for one especially busy table.
     while (slots() > capacity && cards.length <= capacity && perColumn < 9) perColumn++;
     const total = slots();
-    const columns = total === capacity + 1 ? total : Math.min(capacity, Math.max(total, 4));
+    let columns = total === capacity + 1 ? total : Math.min(capacity, Math.max(total, 4));
+    // Balance short portrait rows (e.g. 4 + 4 instead of 6 + 2) without adding a row.
+    if (window.innerHeight >= window.innerWidth && total === cards.length && total > columns) {
+      const rows = Math.ceil(total / columns);
+      columns = Math.ceil(total / rows);
+    }
     body.style.setProperty("--across", columns);
     cards.forEach((card, i) => card.style.setProperty("--span", span(counts[i])));
   }
@@ -177,7 +182,7 @@
     const width = (body.clientWidth + gap) / columns;
     const used = Array(columns).fill(0);
     const spans = cards.map(card => Math.min(columns, Math.ceil(card.lastElementChild.childElementCount / 6)));
-    cards.forEach((card, i) => { card.style.width = (width * spans[i] - gap) + "px"; });
+    cards.forEach((card, i) => { card.style.setProperty("--dish-width", (width * spans[i] - gap) + "px"); });
     const heights = cards.map(card => card.offsetHeight);
     cards.forEach((card, i) => {
       const span = spans[i];
@@ -204,9 +209,7 @@
       board.style.removeProperty("--unit");
       return;
     }
-    const size = $("size").value;
-    const normal = Math.min(20, Math.max(16, window.innerWidth * .013));
-    const preferred = size === "large" ? 21 : size === "compact" ? 14 : normal;
+    const preferred = Math.min(20, Math.max(16, window.innerWidth * .013));
     const kitchen = $("kitchen");
     function layout(unit, dense) {
       board.dataset.fit = dense ? "dense" : "normal";
@@ -218,7 +221,7 @@
     }
     // Tighten gaps before reducing the text size. Try a wider layout for
     // unusually heavy service. Beyond that the document grows without clipping.
-    if (size !== "compact" && layout(preferred, false)) return;
+    if (layout(preferred, false)) return;
     for (const unit of new Set([preferred, 18, 17, 16, 15, 14, 13, 12, 11])) {
       if (unit <= preferred && layout(unit, true)) return;
     }
@@ -257,31 +260,15 @@
   }
 
   function draw() {
-    const scoped = DukeOrders.station(tickets, station);
-    const now = Date.now();
-    nextLate = Infinity;
-    const filter = $("status").value;
-    const visible = scoped.filter(ticket => {
-      const due = ticket.at + lateAfter;
-      if (due > now) nextLate = Math.min(due, nextLate);
-      return filter === "all" || filter === ticket.status || (filter === "late" && due <= now);
-    });
-    for (const button of stations) button.setAttribute("aria-pressed", button.dataset.station === station);
-    const scope = [station === "food" ? "" : station === "all" ? "All items" : "Drinks",
-      filter === "all" ? "" : $("status").selectedOptions[0].textContent].filter(Boolean);
-    $("reset").hidden = !scope.length;
-    $("reset").textContent = scope.join(" · ") + " ×";
-    const korean = $("language").value === "ko";
+    const visible = DukeOrders.station(tickets, "food");
+    const korean = language === "ko";
     $("otherTitle").textContent = korean ? "요리" : "Dishes";
     $("fryTitle").textContent = korean ? "튀김" : "Fryer";
     $("tablesTitle").textContent = korean ? "테이블별" : "Tables";
-    if ($("sort").value === "recent") visible.reverse();
-    let changedLayout = document.body.dataset.size !== $("size").value;
-    document.body.dataset.size = $("size").value;
-    document.title = scoped.length ? `(${scoped.length}) ${title}` : title;
-    // Station and status filters affect the cooking queues only.
-    const tableOrders = $("sort").value === "recent" ? [...tickets].reverse() : tickets;
-    const board = DukeOrders.kitchenBoard(visible, [...tableOrders, ...servedTickets]);
+    let changedLayout = false;
+    document.title = visible.length ? `(${visible.length}) ${title}` : title;
+    // The two kitchen queues are food only. Tables include drinks and served items.
+    const board = DukeOrders.kitchenBoard(visible, [...tickets, ...servedTickets]);
     for (const zone of zones) {
       const groups = board[zone.id];
       const tables = zone.id === "tables";
@@ -301,7 +288,7 @@
 
   function updateTimes() {
     const now = Date.now();
-    const korean = $("language").value === "ko";
+    const korean = language === "ko";
     const recent = korean ? "방금" : "Now";
     let resized = false;
     // The wall clock and individual order minutes roll over at different times.
@@ -328,7 +315,6 @@
     if ($("connection").textContent !== label) $("connection").textContent = label;
     $("sync").classList.toggle("live", label === "Live");
     const stamp = reconciledAt ? "Last sync " + torontoTime.format(reconciledAt) : "No orders verified yet";
-    $("verified").textContent = stamp;
     for (const warning of [$("warning"), $("detailWarning")]) {
       warning.hidden = label !== "Offline" && label !== "Delayed";
       const message = `${label} · ${stamp}. Retrying automatically.`;
@@ -373,7 +359,7 @@
   }
 
   function announce() {
-    const scoped = DukeOrders.station(tickets, station);
+    const scoped = DukeOrders.station(tickets, "food");
     const incoming = scoped.filter(t => !seenOrders.has(t.id));
     arrivals = arrivals.filter(id => scoped.some(t => t.id === id));
     if (incoming.length) {
@@ -386,8 +372,12 @@
       toastTimeout = setTimeout(clearNotice, 12000);
     }
     if (!arrivals.length) return clearNotice();
-    const latest = scoped.find(t => t.id === arrivals.at(-1));
-    const korean = $("language").value === "ko";
+    showNotice();
+  }
+
+  function showNotice() {
+    const latest = tickets.find(t => t.id === arrivals.at(-1));
+    const korean = language === "ko";
     $("arrival").textContent = arrivals.length > 1
       ? (korean ? `새 주문 ${arrivals.length}건 →` : `${arrivals.length} new tickets →`)
       : `${korean ? "새 주문" : "New ticket"} · ${latest.table} →`;
@@ -581,8 +571,7 @@
     timer = setInterval(() => {
       const now = Date.now();
       if (now >= nextExpiry) highlightOrders(now);
-      if (now >= nextLate) draw();
-      else if (now >= nextMinute) updateTimes();
+      if (now >= nextMinute) updateTimes();
       updateConnection();
     }, 1000);
   }
@@ -621,41 +610,37 @@
     }
   });
 
-  function changeView() {
-    for (const zone of zones) {
-      zone.html = "";
-    }
-    clearNotice();
-    draw();
-    window.scrollTo(0, 0);
+  function labelSettings() {
+    const korean = language === "ko";
+    const enabled = $("sound").getAttribute("aria-pressed") === "true";
+    const title = korean ? "설정" : "Settings";
+    $("preferences").lang = language;
+    $("board").lang = language;
+    $("displayTitle").textContent = title;
+    $("settings").title = title;
+    $("settings").setAttribute("aria-label", title);
+    $("closeSettings").title = korean ? "설정 닫기" : "Close settings";
+    $("closeSettings").setAttribute("aria-label", $("closeSettings").title);
+    $("chimeLabel").textContent = korean ? "새 주문 알림음" : "Order chime";
+    $("chimeState").textContent = korean ? (enabled ? "켜짐" : "꺼짐") : (enabled ? "On" : "Off");
+    $("soundError").textContent = korean ? "소리를 켤 수 없어요. 브라우저 설정을 확인해 주세요." : "Check your browser’s audio settings and try again.";
+    $("languageLabel").textContent = korean ? "메뉴 언어" : "Menu language";
+    $("logout").textContent = korean ? "로그아웃" : "Log out";
+    for (const button of languageButtons) button.setAttribute("aria-pressed", button.value === language);
   }
-  $("status").onchange = changeView;
-  $("reset").onclick = () => {
-    $("status").value = "all";
-    station = "food";
-    try { localStorage.setItem(prefKey + "station", station); } catch { /* Session only. */ }
-    changeView();
-  };
+
   try {
-    const saved = localStorage.getItem(prefKey + "station");
-    if ([...stations].some(b => b.dataset.station === saved)) station = saved;
+    if (localStorage.getItem(prefKey + "language") === "ko") language = "ko";
   } catch { /* Storage can be disabled on shared tablets. */ }
-  for (const button of stations) button.onclick = () => {
-    station = button.dataset.station;
-    try { localStorage.setItem(prefKey + "station", station); } catch { /* Session only. */ }
-    changeView();
+  labelSettings();
+  for (const button of languageButtons) button.onclick = () => {
+    if (button.value === language) return;
+    language = button.value;
+    try { localStorage.setItem(prefKey + "language", language); } catch { /* Session only. */ }
+    labelSettings();
+    draw();
+    if (arrivals.length) showNotice();
   };
-  for (const key of ["language", "size", "sort"]) {
-    const input = $(key);
-    try {
-      const saved = localStorage.getItem(prefKey + key);
-      if ([...input.options].some(o => o.value === saved)) input.value = saved;
-    } catch { /* Storage can be disabled on shared tablets. */ }
-    input.onchange = () => {
-      try { localStorage.setItem(prefKey + key, input.value); } catch { /* Session only. */ }
-      changeView();
-    };
-  }
 
   function showTicket(id, group = false) {
     expandTable = group;
@@ -671,8 +656,6 @@
   $("arrival").onclick = () => {
     if (arrivals.length === 1) showTicket(arrivals[0]);
     else {
-      $("status").value = "all";
-      draw();
       const row = $("board").querySelector(`[data-order="${arrivals[0]}"]`);
       if (row) {
         row.scrollIntoView({ block: "center" });
@@ -683,12 +666,12 @@
   $("closeTicket").onclick = () => $("focusTicket").close();
   $("closeSettings").onclick = () => $("preferences").close();
   $("settings").onclick = () => $("preferences").showModal();
-  $("reload").onclick = () => {
-    $("preferences").close();
-    menuCheckedAt = 0;
-    queueCheck();
-  };
   $("logout").onclick = async () => {
+    const branch = document.querySelector(".brand-copy h1").textContent;
+    const prompt = language === "ko"
+      ? `로그아웃할까요? 이 브라우저의 ${branch} Queen에서도 로그아웃됩니다.`
+      : `Log out of Duke and ${branch} Queen in this browser?`;
+    if (!window.confirm(prompt)) return;
     lock();
     $("enter").disabled = true;
     try { await endDiningStaffSession(client); } finally { location.reload(); }
@@ -700,17 +683,27 @@
     $(id).setAttribute("aria-label", label);
   }
   $("sound").onclick = async () => {
-    let enabled = $("sound").getAttribute("aria-pressed") !== "true";
-    if (enabled) {
-      try {
+    const button = $("sound");
+    const enable = button.getAttribute("aria-pressed") !== "true";
+    button.disabled = true;
+    $("soundError").hidden = true;
+    try {
+      if (enable) {
         audio ||= new (window.AudioContext || window.webkitAudioContext)();
         await audio.resume();
-        enabled = audio.state === "running";
-      } catch { enabled = false; }
+        if (audio.state !== "running") throw new Error("Audio unavailable");
+      }
+      button.setAttribute("aria-pressed", enable);
+      if (enable) chime();
+    } catch {
+      button.setAttribute("aria-pressed", "false");
+      $("soundError").hidden = false;
+    } finally {
+      const enabled = button.getAttribute("aria-pressed") === "true";
+      button.querySelector("use").setAttribute("href", iconHref(enabled ? "sound" : "mute"));
+      button.disabled = false;
+      labelSettings();
     }
-    $("sound").setAttribute("aria-pressed", enabled);
-    setIcon("sound", enabled ? "sound" : "mute", enabled ? "Mute order chime" : "Enable order chime");
-    if (enabled) chime();
   };
   async function keepAwake() {
     if (!navigator.wakeLock) return;

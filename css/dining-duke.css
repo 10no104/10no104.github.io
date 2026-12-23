@@ -7,7 +7,6 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--gold); out
 svg { display: block; width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .shell { width: calc(100% - 24px); max-width: 1780px; }
 .topbar-actions .pill-btn:has(svg) { min-width: 44px; padding: 0 11px; }
-#sound[aria-pressed="true"] { color: #ffdd83; border-color: #e9bf69; }
 .topbar-actions .business-day-control { flex: none; min-height: 40px; padding-inline: 14px; }
 .request-sync-status { font-size: .9rem; font-variant-numeric: tabular-nums; }
 #connection { color: #92510b; }
@@ -18,15 +17,6 @@ svg { display: block; width: 21px; height: 21px; stroke: currentColor; fill: non
 }
 #warning, #detailWarning { background: #852338; color: white; padding: 10px; border-radius: 12px; font-weight: 750; text-align: center; }
 #warning { margin-bottom: 10px; }
-
-.order-key { width: auto; order: 0; gap: 2px; }
-.order-key button {
-  padding: 0 12px; min-height: 44px; background: none; color: var(--muted); font: inherit;
-  border: 1px solid transparent; border-radius: 99px;
-}
-.order-key [aria-pressed="true"], #status:not(:has(option[value="all"]:checked)) {
-  background: #fff; color: var(--wine); border-color: #c9a896;
-}
 
 /* A tap opens the full Queen-style tickets with order notes and options. */
 .table-ticket { position: relative; min-width: 0; }
@@ -59,9 +49,6 @@ svg { display: block; width: 21px; height: 21px; stroke: currentColor; fill: non
 .request-note, .prep-notes.has-note { background: #ffdf88; border-left: 4px solid #ac5c04; color: #412100; }
 .request-note svg, .prep-notes svg, .memo-flag svg { width: 1.13em; height: 1.13em; flex: none; stroke-width: 2.3; }
 .memo-flag { background: #ffdf88; border-radius: 4px; color: #623704; padding: .14em; }
-[data-size="compact"] .ticket-heading { min-height: 44px; padding: .5em .6em; }
-[data-size="compact"] .ticket-heading strong { font-size: 1.28em; }
-[data-size="compact"] .request-item-row { min-height: 2.2em; padding-block: .35em; }
 
 body:has(dialog[open]) { overflow: hidden; }
 .order-dialog { padding: 18px; }
@@ -70,34 +57,35 @@ body:has(dialog[open]) { overflow: hidden; }
 #focusTicket { width: min(650px, calc(100% - 20px)); padding: 0; }
 #focusTicket .dialog-head { position: sticky; top: 0; background: inherit; z-index: 1; padding: 10px 14px; margin: 0; }
 #detail { font-size: clamp(1.03rem, 3.8vw, 1.42rem); }
-#preferences label { display: flex; gap: 6px; align-items: center; justify-content: space-between; padding: 6px 0; }
-#preferences select { min-height: 44px; border-radius: 10px; color: var(--ink); background: white; border: 1px solid #c2ad9c; padding: 0 6px; font-size: 16px; }
-#preferences p { margin: 12px 0; color: var(--muted); }
-#preferences a { font-weight: 800; color: var(--wine); text-decoration: underline; }
-#logout { width: 100%; }
-@media (max-width: 760px) {
-  .topbar { flex-wrap: nowrap; gap: 8px; }
-  .topbar-actions { flex: 0 1 auto; flex-wrap: nowrap; }
-  .topbar-actions .pill-btn { flex: none; }
-  .topbar-actions .business-day-control { flex: none; padding: 5px 9px; }
-  .brand-copy p { display: none; }
-  .order-key button { padding: 0 8px; }
+#preferences { width: min(calc(100% - 24px), 360px); }
+#preferences .dialog-head { margin-bottom: 6px; }
+#closeSettings {
+  display: grid; place-items: center; width: 44px; height: 44px;
+  background: #f4ece3; color: #61453a; border-radius: 50%; border: none;
 }
-@media (max-width: 620px) {
-  .topbar { flex-wrap: wrap; }
-  .brand-copy p { display: block; }
-  .topbar-actions { flex: 1 1 100%; justify-content: space-between; gap: 4px; }
-  .topbar-actions .pill-btn:has(svg) { min-width: 38px; padding-inline: 7px; }
-  .request-sync-status { font-size: .76rem; }
-  .order-workspace { padding: 10px; border-radius: 20px; }
-  .order-key { margin-left: auto; }
+#sound {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 60px;
+  padding: 0 0 12px; margin: 0 0 16px; background: none;
+  border: none; border-bottom: 1px solid #e8dbce; border-radius: 0;
+  font: inherit; font-weight: 750; color: inherit;
 }
-@media (max-width: 379px) {
-  .topbar-actions .business-day-control { padding-inline: 7px; }
-  #clock { display: none; }
-  .order-key button { padding-inline: 5px; }
-  .ticket-heading strong { font-size: 1.27em; }
+#sound svg { color: var(--wine); }
+#chimeState { margin-left: auto; font-size: .88rem; color: #756357; }
+.sound-switch {
+  display: flex; width: 48px; border-radius: 20px; padding: 3px; background: #927f72;
 }
+.sound-switch::before {
+  content: ""; width: 22px; height: 22px; border-radius: 50%; background: white;
+}
+#sound[aria-pressed="true"] .sound-switch { justify-content: flex-end; background: var(--wine); }
+#sound[aria-pressed="true"] #chimeState { color: var(--wine); }
+#soundError { margin: -5px 0 12px; color: var(--wine); }
+#language button {
+  min-height: 48px; font: inherit; font-weight: 750; color: #513a2d;
+  border: 1px solid #d8c9b9; border-radius: 12px; background: white;
+}
+#language [aria-pressed="true"] { background: var(--wine); border-color: var(--wine); color: white; }
+
 /* Keep the two station colors and positions constant across service. */
 #kitchen, #focusTicket { --other: #85283e; --fry: #14645e; }
 #other, [data-cook="other"] { --station: var(--other); }
@@ -109,8 +97,6 @@ body:has(dialog[open]) { overflow: hidden; }
 }
 .ticket-meta .age { background: #f5eee6; margin-left: 5px; }
 #detail .table-ticket + .table-ticket { margin-top: 10px; }
-#preferences .order-key { justify-content: center; }
-#reload { width: 100%; margin-bottom: 8px; }
 #board {
   display: grid; grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
   gap: 12px; min-width: 0;
@@ -177,8 +163,6 @@ body:has(dialog[open]) { overflow: hidden; }
 }
 .prep-notes { flex-basis: 100%; min-width: 0; font-size: .95em; }
 .prep-notes > span { min-width: 0; }
-[data-size="compact"] #board { font-size: .88rem; }
-[data-size="large"] #board { font-size: 1.24rem; }
 #board[data-fit] { font-size: var(--unit); }
 #board[data-fit="dense"] { gap: 6px 9px; }
 [data-fit="dense"] .zone { gap: 5px; }
@@ -238,7 +222,9 @@ body:has(dialog[open]) { overflow: hidden; }
 [data-fit="dense"] .table-items { padding: .16em .42em; }
 [data-fit="dense"] .table-item { padding: .07em 0; }
 [data-fit="dense"] .table-info { padding: .2em .42em; }
-@media (min-width: 740px) and (min-height: 440px) and (orientation: landscape) {
+.topbar, .topbar-actions { display: flex; flex-wrap: nowrap; }
+.topbar-actions .pill-btn { flex: none; min-height: 44px; }
+@media (min-width: 600px) and (min-height: 440px) {
   body:has(#kitchen:not([hidden])) { padding-bottom: 0; }
   #kitchen {
     display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh;
@@ -251,7 +237,7 @@ body:has(dialog[open]) { overflow: hidden; }
   .order-workspace { flex: 1 0 auto; display: flex; flex-direction: column; padding: 10px; border-radius: 23px; }
   #board { flex: 1 0 auto; grid-template-rows: 1fr auto; gap: 9px 12px; }
   .zone:not(#tables) .zone-body { flex: 1 0 auto; display: block; position: relative; }
-  .zone-body > .dish { position: absolute; }
+  .zone-body > .dish { position: absolute; width: var(--dish-width); }
   #tables .zone-body {
     grid-template-columns: repeat(var(--across, 4), minmax(0, 1fr));
     font-size: max(11px, calc(var(--unit, 16px) * .86));
@@ -262,13 +248,43 @@ body:has(dialog[open]) { overflow: hidden; }
 @media (max-width: 960px) {
   #board { gap: 8px; }
   .zone-bar { gap: .35em; }
+  .brand-copy p { display: none; }
 }
-@media (max-width: 700px) {
-  .topbar, .topbar-actions { display: flex; flex-wrap: wrap; }
-  .topbar-actions { flex: 1 1 100%; }
-  .topbar-actions .business-day-control { flex: 1 0 auto; }
-  #board { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  .zone-bar { min-height: 38px; font-size: 1rem; }
-  #tables .zone-bar { flex-wrap: wrap; }
-  [data-size="large"] #board { font-size: 1.06rem; }
+@media (min-width: 600px) and (orientation: portrait) {
+  #board { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+@media (max-width: 599px) {
+  #kitchen { width: calc(100% - 12px); padding-block: 6px 12px; }
+  .topbar { margin: 0 2px 6px; }
+  .topbar, .topbar-actions, .brand { gap: 4px; }
+  .brand .logo-link { width: 36px; height: 36px; }
+  .brand .logo-link img { width: 26px; height: 26px; }
+  .topbar .brand-copy h1 { font-size: 1.12rem; }
+  .topbar-actions .pill-btn { padding: 0 8px; font-size: .78rem; }
+  .topbar-actions .pill-btn:has(svg) { min-width: 40px; padding: 0; }
+  .topbar-actions .business-day-control { min-height: 36px; padding: 3px 7px; }
+  .request-sync-status { font-size: .73rem; }
+  .order-workspace { padding: 6px; border-radius: 16px; }
+  #board { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; font-size: clamp(12px, 3.5vw, 16px); }
+  .zone, .zone-body { gap: 5px; }
+  .zone-bar { min-height: 36px; padding: .25em .56em; border-radius: 10px; }
+  .zone-bar h2 { font-size: 1.16em; }
+  .zone-bar svg { width: 1.2em; height: 1.2em; }
+  .dish { padding: .42em .45em; border-radius: 10px; border-left-width: 3px; }
+  .dish-head strong { font-size: 1.28em; }
+  .dish-portions { gap: .3em .6em; }
+  #tables .zone-body { grid-template-columns: repeat(auto-fit, minmax(min(135px,100%), 1fr)); font-size: .85rem; }
+}
+@media (max-width: 479px) {
+  #clock { display: none; }
+}
+@media (max-width: 399px) {
+  .brand .logo-link { display: none; }
+  .ticket-heading strong { font-size: 1.27em; }
+}
+@media (max-width: 359px) {
+  .topbar-actions .pill-btn { padding-inline: 6px; }
+  .topbar-actions .pill-btn:has(svg) { min-width: 36px; }
+  .topbar .brand-copy h1 { font-size: 1rem; }
+  .zone-bar svg { display: none; }
 }
