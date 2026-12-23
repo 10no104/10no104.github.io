@@ -7,7 +7,7 @@ const source = fs.readFileSync(require.resolve("../js/dining-queen.js"), "utf8")
 
 function board() {
   const state = {
-    orderEditMode: false, businessDay: { status: "OPEN" },
+    orderEditMode: false, businessDay: { status: "OPEN" }, partyArchitectureAvailable: true,
     partySnapshot: { parties: [{ id: 2, status: "ACTIVE" }, { id: 3, status: "CLOSED" }], partyTables: [] },
     requestUpdatingIds: new Set(), requestTransitionCooldownIds: new Set(), menuCategories: new Map()
   };
@@ -56,7 +56,7 @@ test("a merged row keeps each Undo Serve source and the oldest Serve target dist
   assert.match(q.renderOrderTicket(tickets[0]), /data-correct-item="102"[^>]+disabled/);
 });
 
-test("Undo Serve works on both partial and finished lines without revealing edit-only actions", () => {
+test("Undo Serve is direct in progress and requires Edit orders on completed tickets", () => {
   const q = board();
   const ticket = order(9, [line(91, 1), line(92, 2), line(93, 0)]);
   const html = q.renderOrderTicket(ticket);
@@ -64,11 +64,16 @@ test("Undo Serve works on both partial and finished lines without revealing edit
   assert.doesNotMatch(html, /data-correction="delete"/);
   assert.match(html, /data-serve-item="91"/);
   const done = order(8, [line(81, 1, 1), line(82, 2)], "completed");
-  assert.deepEqual(undoTargets(q.renderCompletedNote(done)), [[8, 81], [8, 82]]);
+  assert.deepEqual(undoTargets(q.renderCompletedNote(done)), []);
+  assert.equal(q.canUndoServe(done, done.items[0]), false);
   assert.doesNotMatch(q.renderCompletedNote(done), /data-correction="reopen"/);
   q.state.orderEditMode = true;
+  assert.deepEqual(undoTargets(q.renderCompletedNote(done)), [[8, 81], [8, 82]]);
   assert.match(q.renderCompletedNote(done), /data-correction="reopen"/);
   assert.match(q.renderOrderTicket(ticket), /data-correction="delete"/);
+  assert.deepEqual(undoTargets(q.renderOrderTicket(ticket)), [[9, 91], [9, 92]]);
+  q.state.orderEditMode = false;
+  assert.deepEqual(undoTargets(q.renderCompletedNote(done)), []);
   assert.deepEqual(undoTargets(q.renderOrderTicket(ticket)), [[9, 91], [9, 92]]);
 });
 
@@ -85,6 +90,7 @@ test("kitchen notes distinguish the same menu item and stay escaped on active an
 
 test("a reused table does not grant access to an old party or legacy ticket", () => {
   const q = board();
+  q.state.orderEditMode = true;
   for (const party of [3, 99, null]) {
     assert.deepEqual(undoTargets(q.renderCompletedNote(order(7, [line(71, 2)], "completed", party))), []);
   }

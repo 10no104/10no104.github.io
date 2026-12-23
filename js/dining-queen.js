@@ -3580,7 +3580,7 @@ function groupBoardItems(requests) {
 const correctionLabels = { delete: "Delete", void: "Void", undo: "Undo Serve", reopen: "Reopen" };
 
 function canUndoServe(request, item) {
-  return request.kind === "order" && (request.status === "completed" || isPreparingOrder(request))
+  return request.kind === "order" && (isPreparingOrder(request) || (request.status === "completed" && state.orderEditMode))
     && getDiningParty(request.party_id)?.status === "ACTIVE" && state.businessDay?.status !== "CLOSED"
     && Number(item?.orderItemId) > 0 && item.status !== "canceled" && Number(item.quantity) > 0 && servedCount(item) > 0;
 }
