@@ -45,7 +45,7 @@
     const lines = payment.allocations.map(allocation => {
       const id = Number(allocation.order_item_id);
       const item = items.get(id);
-      const name = item?.name_en || item?.name_ko || "Menu item";
+      const name = queenMenuName(item);
       const prefix = shareDescription(plan, id);
       return `<li><span>${prefix ? `<b>${prefix}</b> ` : ""}${escapeHtml(name)}</span>
         <b>${formatRequestMoney(allocation.amount)}</b></li>`;

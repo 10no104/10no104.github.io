@@ -18,10 +18,12 @@ function queen() {
   });
   for (const name of [
     "normalizeDiningPartySnapshot", "getTableMapPreviewStatus", "getDiningPartyTables",
+    "openTableMove", "seatingMatches", "isTableAvailableForPartySelection", "getActiveTableSession",
+    "canChooseSeat", "canSubmitSeating", "toggleTableSeat", "confirmTableMerge",
     "getDiningTableRecord", "getDiningParty", "getDiningPartyQrs", "getDiningPartyToneClass",
     "getServiceItems", "getCurrentTableSessionRequests", "isOpenRequest", "countOutstanding",
     "servedCount", "renderFloorTable", "escapeHtml", "renderBillControls", "buildSimpleBillData",
-    "receivedRounding", "displayCents", "formatRequestMoney",
+    "receivedRounding", "displayCents", "formatRequestMoney", "queenMenuName",
     "renderTableSummary", "renderTableSummaryAmounts", "renderVoidRows", "renderOrderItemCustomizations",
     "staffCartItems", "staffCartPreviewRows", "hasStaffOrderDraft", "staffOrderLabel",
     "staffMenuRows", "refreshStaffMenuSearchResults",
@@ -48,6 +50,41 @@ function queen() {
   return context;
 }
 
+test("merge retains all current seats, selects the entire other group and rechecks vacancies", async () => {
+  const q = queen();
+  q.renderTableOrderHistoryModal = () => {};
+  Object.assign(q.state, {
+    tableOrderHistoryPartyId: 1, qrSessions: [], partyArchitectureAvailable: true,
+    partySnapshot: q.normalizeDiningPartySnapshot({
+      parties: [{ id: 1 }, { id: 2 }],
+      tables: [1, 1, 2, 2, null].map((party, i) => ({ id: i+1, table_code: "A"+(i+1), current_party_id: party })),
+      party_tables: [1, 1, 2, 2].map((party, i) => ({ id: 20+i, party_id: party, table_code: "A"+(i+1), table_id: i+1 }))
+    })
+  });
+  q.openTableMove(true);
+  const merge = q.state.tableMove;
+  q.toggleTableSeat(merge, "A1");
+  assert.deepEqual([...merge.selected], ["A1", "A2"]);
+  assert.equal(q.canSubmitSeating(merge), false);
+  q.toggleTableSeat(merge, "A3");
+  assert.deepEqual([...merge.selected], ["A1", "A2", "A3", "A4"]);
+  assert.equal(q.canSubmitSeating(merge), true);
+  assert.equal(q.canChooseSeat(merge, "A5"), false);
+  q.state.staffOrderDrafts.set(2, { cart: { 8: 2 } });
+  await assert.rejects(q.confirmTableMerge(merge, 1), /MERGE_DRAFT/);
+  q.toggleTableSeat(merge, "A4");
+  q.toggleTableSeat(merge, "A5");
+  assert.equal(q.canSubmitSeating(merge), true);
+  assert.equal(q.canChooseSeat(merge, "A3"), false);
+  q.getDiningTableRecord("A5").current_party_id = 2;
+  assert.equal(q.canSubmitSeating(merge), false);
+  q.toggleTableSeat(merge, "A5");
+  assert.deepEqual([...merge.selected], ["A1", "A2"]);
+  q.openTableMove(false);
+  assert.equal(q.state.tableMove.selected.size, 0);
+  assert.equal(q.canChooseSeat(q.state.tableMove, "A3"), false);
+});
+
 test("the live cart shows quantities and line totals even outside the current menu filter", () => {
   const ctx = queen();
   Object.assign(ctx.state, {
@@ -64,6 +101,35 @@ test("the live cart shows quantities and line totals even outside the current me
   assert.match(html, /data-show-cart-item="2"/);
   assert.doesNotMatch(html, /data-staff-menu-(increment|decrement)/);
   assert.doesNotMatch(html, /Tea/);
+});
+
+test("the device language changes labels without changing menu search, cart notes or receipt groups", () => {
+  const ctx = queen();
+  const menu = { id: 7, category: "Food", name_ko: "치킨", name_en: "Chicken", price: 18 };
+  const line = { menuId: "menu-7", category: "Food", nameKo: "치킨", nameEn: "Chicken", quantity: 1 };
+  const requests = [{ kind: "order", items: [line, { ...line, menuId: "menu-8", nameEn: "Spicy chicken" }] }];
+  const results = {};
+  Object.assign(ctx, {
+    document: { getElementById: () => results }, DiningMenuSearch: require("../js/dining-menu-search.js"),
+    previousStaffMenuItems: () => []
+  });
+  Object.assign(ctx.state, { staffMenuItems: [menu], staffManualCart: { 7: 2 },
+    staffItemNotes: { 7: "No salt" }, staffMenuCategory: "Food" });
+  assert.match(ctx.staffMenuRows([menu]), /<strong>치킨 /);
+  assert.equal(ctx.queenMenuName(line), "Chicken");
+  for (const [language, first, second] of [["en", "Chicken", "치킨"], ["ko", "치킨", "Chicken"]]) {
+    Object.assign(ctx.state, { menuLanguage: language, staffMenuQuery: second });
+    ctx.refreshStaffMenuSearchResults();
+    assert.ok(results.innerHTML.includes("<strong>" + first + " "));
+    assert.ok(results.innerHTML.includes("<small>" + second + "</small>"));
+    assert.match(results.innerHTML, /value="No salt"/);
+    assert.ok(ctx.staffCartPreviewRows([menu]).includes("2×</b><span>" + first));
+    const history = ctx.getOrderHistorySessionItems(requests);
+    assert.equal(history.length, 2);
+    assert.equal(history[0].name, first);
+    assert.equal(ctx.buildSimpleBillData(requests).rows.length, 2);
+    assert.equal(ctx.queenMenuName({ name_ko: "맥주" }), "맥주");
+  }
 });
 
 test("jumping from the cart exposes the exact menu item once without changing the current filter", () => {

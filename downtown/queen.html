@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261223-10" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261223-12" />
   <link rel="stylesheet" href="../css/queen-receipts.css?v=20261223-1" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261219-1" />
   <link rel="stylesheet" href="../css/downtown-map.css?v=20261219-1" />
@@ -66,6 +66,10 @@
           </div>
           <span id="reservationSyncStatus" role="status" hidden></span>
         </div>
+        <button class="pill-btn" id="queenSettingsButton" type="button" aria-label="Display settings"
+          aria-haspopup="dialog" aria-controls="queenSettings" title="Display settings">
+          <svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#settings"/></svg>
+        </button>
         <button class="pill-btn" id="staffLogoutBtn" type="button">Log out</button>
       </div>
     </header>
@@ -237,6 +241,11 @@
             <small>Select tables, choose a QR or tap Open without QR, then enter the guest count. Tap Open table to finish or Open &amp; order to go straight to the menu.</small>
           </article>
           <article class="note-card">
+            <span>Tables</span>
+            <strong>Merge tables</strong>
+            <small>Open Details and tap Merge Tables. Add empty tables or choose one occupied group. Review both bills before confirming. Orders on a merged bill can’t be separated again.</small>
+          </article>
+          <article class="note-card">
             <span>Orders</span>
             <strong>Confirm an order</strong>
             <small>Tap Add order. Search across all categories. Tap a cart item to change its quantity or add a kitchen note. Send the order and tap Confirm order in Orders.</small>
@@ -304,6 +313,22 @@
     </nav>
   </div>
 
+
+  <dialog class="order-dialog" id="queenSettings" aria-labelledby="queenSettingsTitle">
+    <form method="dialog">
+      <div class="queen-settings-head">
+        <h3 id="queenSettingsTitle">Display settings</h3>
+        <button type="submit" aria-label="Close settings">×</button>
+      </div>
+      <div role="group" aria-labelledby="queenMenuLanguage">
+        <strong id="queenMenuLanguage">Menu names</strong>
+        <div class="queen-name-options">
+          <button type="submit" value="en" aria-pressed="false">English first</button>
+          <button type="submit" value="ko" aria-pressed="false" lang="ko">한국어 먼저</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
 
   <div class="sheet-backdrop" id="pickerSheet" aria-hidden="true">
     <div class="picker-sheet" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
@@ -482,6 +507,7 @@
           <button class="pill-btn" id="openStaffOrder" data-open-staff-order type="button">+ Add order</button>
           <button class="pill-btn" id="toggleTableOrderHistoryDetails" type="button">Details</button>
           <button class="pill-btn" id="openTableMove" type="button" hidden>Move Table</button>
+          <button class="pill-btn" id="openTableMerge" type="button" hidden>Merge Tables</button>
           <button class="pill-btn" id="openTableVoid" type="button" hidden>Void</button>
           <button class="pill-btn" id="editGuestCount" type="button" aria-haspopup="dialog" hidden>Guest count</button>
         </div>
@@ -550,7 +576,7 @@
   <script src="../js/dining-bill.js?v=20261222-6"></script>
   <script src="../js/dining-menu-search.js?v=20261221-1"></script>
   <script src="../js/dining-staff.js?v=20261223-1"></script>
-  <script src="../js/dining-queen.js?v=20261223-11"></script>
-  <script src="../js/queen-receipts.js?v=20261223-1"></script>
+  <script src="../js/dining-queen.js?v=20261223-12"></script>
+  <script src="../js/queen-receipts.js?v=20261223-2"></script>
 </body>
 </html>

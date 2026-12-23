@@ -19,7 +19,7 @@ function board() {
     "isPreparingOrder", "getServiceItems", "servedCount", "isOpenRequest", "getDiningParty",
     "getDiningPartyTables", "getDiningPartyToneClass", "isUnassignedCall", "getRequestLocationLabel",
     "isRequestInCurrentDiningSession",
-    "escapeHtml", "orderItemType", "formatRequestMoney", "formatRequestClock", "renderOrderItemCustomizations",
+    "escapeHtml", "queenMenuName", "orderItemType", "formatRequestMoney", "formatRequestClock", "renderOrderItemCustomizations",
     "formatOrderItemCustomizations", "groupBoardItems", "canUndoServe", "correctionButton",
     "renderOrderTicket", "renderCompletedNote"
   ]) {

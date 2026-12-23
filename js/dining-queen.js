@@ -258,6 +258,7 @@ const state = {
   tableOrderBalanceBusy: false,
   deferredPaymentRefreshPartyId: null,
   staffMenuItems: [],
+  menuLanguage: null,
   menuCategories: new Map(),
   staffMenuLoaded: false,
   staffMenuBusy: false,
@@ -622,14 +623,14 @@ function getOrderHistorySessionItems(requests) {
       items.forEach((item) => {
         const quantity = Number(item.quantity || 0);
         if (quantity <= 0 || item.status === "canceled") return;
-        const name = item.nameEn || item.nameKo || "Menu item";
+        const name = queenMenuName(item);
         const customizations = Array.isArray(item.customizations) ? item.customizations : [];
         const customizationKey = formatOrderItemCustomizations(customizations);
         const menuType = orderItemType(item);
         const unitPrice = Number(item.unitPrice || 0);
         const rawLineTotal = Number(item.lineTotal);
         const lineTotal = Number.isFinite(rawLineTotal) ? rawLineTotal : unitPrice * quantity;
-        const key = JSON.stringify([name, customizationKey, menuType, unitPrice, item.note || ""]);
+        const key = JSON.stringify([item.menuId, item.nameEn, item.nameKo, customizationKey, menuType, unitPrice, item.note || ""]);
         const saved = lines.get(key) || { name, customizations, note: item.note, menuType, quantity: 0, total: 0 };
         saved.quantity += quantity;
         saved.total += lineTotal;
@@ -952,6 +953,14 @@ function isRequestInCurrentDiningSession(request) {
 
 function isOpenRequest(request) {
   return !["completed", "served", "canceled"].includes(request.status);
+}
+
+// Until a device preference is set, keep the staff menu Korean-first
+// and tickets English-first. Search and billing use the original item data.
+function queenMenuName(item, fallback = "Menu item", initial = "en") {
+  const ko = (item?.nameKo || item?.name_ko || "").trim();
+  const en = (item?.nameEn || item?.name_en || "").trim();
+  return ((state.menuLanguage || initial) === "ko" ? ko || en : en || ko) || fallback;
 }
 
 function orderItemType(item) {
@@ -1540,12 +1549,12 @@ function buildSimpleBillData(requests) {
     requestItems.forEach((item) => {
       const quantity = Math.max(0, Number(item.quantity || 0));
       if (!quantity || item.status === "canceled") return;
-      const name = item.nameEn || item.nameKo || "Menu item";
+      const name = queenMenuName(item);
       const tableCode = request.table_code || "";
       const lineTotal = Number(item.lineTotal ?? (Number(item.unitPrice || 0) * quantity));
       const customizations = Array.isArray(item.customizations) ? item.customizations : [];
       const customizationKey = formatOrderItemCustomizations(customizations).toLowerCase();
-      const key = JSON.stringify([String(item.cartKey || name).toLowerCase(), customizationKey, String(tableCode).toLowerCase(), item.note || ""]);
+      const key = JSON.stringify([item.cartKey || item.menuId, item.nameEn, item.nameKo, customizationKey, String(tableCode).toLowerCase(), item.note || ""]);
       const current = itemMap.get(key) || { name, tableCode, customizations, note: item.note, quantity: 0, total: 0 };
       current.quantity += quantity;
       current.total += lineTotal;
@@ -1635,7 +1644,7 @@ function renderVoidRows(balance, requests) {
   return voids.map(item => `<div class="table-current-order-item void-row">
       <strong>${Number(item.voided_quantity)}×</strong>
       <div class="table-current-order-item-copy">
-        <span><em>Void</em> ${escapeHtml(item.name_en || item.name_ko || "Menu item")}</span>
+        <span><em>Void</em> ${escapeHtml(queenMenuName(item))}</span>
         ${renderOrderItemCustomizations(sources.get(Number(item.order_item_id))?.customizations,
           sources.get(Number(item.order_item_id))?.note)}
       </div>
@@ -1657,14 +1666,14 @@ function renderTableSummary(requests, balance, canAddOrder) {
       const source = items.get(Number(item.order_item_id));
       const customizations = source?.customizations || [];
       const note = source?.note || "";
-      const name = item.name_en || item.name_ko || "Menu item";
+      const name = queenMenuName(item);
       const paid = DiningBill.cents(item.paid);
       const remaining = DiningBill.cents(item.remaining);
       const status = paid > 0 && item.remaining != null && remaining >= 0
         ? remaining ? "partial" : "paid" : "";
       // A new order of the same dish must not inherit a previous payment.
       // Keep partial lines distinct. A paid share need not equal a whole unit.
-      const key = JSON.stringify([item.menu_id, name, item.unit_price, customizations, note, status,
+      const key = JSON.stringify([item.menu_id, item.name_en, item.name_ko, item.unit_price, customizations, note, status,
         status === "partial" ? item.order_item_id : null]);
       const row = rows.get(key) || { name, customizations, note, status, paid, remaining, quantity: 0, cents: 0 };
       row.quantity += Number(item.quantity);
@@ -1723,7 +1732,7 @@ function renderTableDetails(requests, balance) {
         <span>${pending ? `${pending} pending` : "Served"}</span></header>
       ${getServiceItems(r).map(item => `<div class="table-current-order-item">
         <strong>${Number(item.quantity)}×</strong>
-        <div class="table-current-order-item-copy"><span>${escapeHtml(item.nameEn || item.nameKo || "Menu item")}</span>
+        <div class="table-current-order-item-copy"><span>${escapeHtml(queenMenuName(item))}</span>
           ${renderOrderItemCustomizations(item.customizations, item.note)}
           ${pending ? `<small>${servedCount(item)}/${Number(item.quantity)} served</small>` : ""}</div>
         <b>${formatRequestMoney(item.lineTotal ?? item.quantity * item.unitPrice)}</b>
@@ -1735,6 +1744,60 @@ function renderTableDetails(requests, balance) {
     || '<p class="table-option-empty">No orders yet</p>';
 }
 
+function seatingMatches(id, links, codes) {
+  const active = getDiningPartyTables(id, { activeOnly: true });
+  return getDiningParty(id)?.status === "ACTIVE" && active.length === links.length
+    && active.every(link => links.includes(link.id) && codes.includes(link.table_code.toUpperCase())
+      && getDiningTableRecord(link.table_code)?.current_party_id === id);
+}
+
+function canChooseSeat(move, code) {
+  const owner = getDiningTableRecord(code)?.current_party_id;
+  if (move.from.includes(code)) return !move.merge && owner === state.tableOrderHistoryPartyId;
+  if (!move.merge) return isTableAvailableForPartySelection(code);
+  if (move.partner) return move.partner.codes.includes(code);
+  if (!owner) return isTableAvailableForPartySelection(code);
+  return move.selected.size === move.from.length && owner !== state.tableOrderHistoryPartyId
+    && getDiningParty(owner)?.status === "ACTIVE";
+}
+
+function canSubmitSeating(move) {
+  const chosen = [...move.selected];
+  if (!chosen.length || chosen.length > 30 || !seatingMatches(state.tableOrderHistoryPartyId, move.links, move.from)) return false;
+  if (!move.merge) {
+    const unchanged = chosen.length === move.from.length && chosen.every(code => move.from.includes(code));
+    return !unchanged && chosen.every(code => canChooseSeat(move, code));
+  }
+  if (chosen.length <= move.from.length || !move.from.every(code => move.selected.has(code))) return false;
+  const partner = move.partner;
+  if (partner) {
+    return chosen.length === move.from.length + partner.codes.length && partner.codes.every(code => move.selected.has(code))
+      && seatingMatches(partner.id, partner.links, partner.codes);
+  }
+  return chosen.every(code => move.from.includes(code) || isTableAvailableForPartySelection(code));
+}
+
+function toggleTableSeat(move, code) {
+  // A vacant seat may have filled on another register. Its next tap should
+  // only remove the stale choice, never opt in to joining the new bill.
+  if (move.merge && !move.partner && !move.from.includes(code) && move.selected.delete(code)) return;
+  if (!canChooseSeat(move, code)) return;
+  const owner = getDiningTableRecord(code)?.current_party_id;
+  if (move.merge && (move.partner || owner)) {
+    if (move.partner) {
+      move.partner = null;
+      move.selected = new Set(move.from);
+    } else {
+      const links = getDiningPartyTables(owner, { activeOnly: true });
+      const codes = links.map(link => link.table_code.toUpperCase());
+      if (!codes.includes(code)) return;
+      move.partner = { id: owner, codes, links: links.map(link => link.id) };
+      move.selected = new Set([...move.from, ...codes]);
+    }
+  } else if (move.selected.has(code)) move.selected.delete(code);
+  else if (move.selected.size < 30) move.selected.add(code);
+}
+
 function renderTableMove() {
   const panel = document.getElementById("tableMovePanel");
   const move = state.tableMove;
@@ -1743,35 +1806,80 @@ function renderTableMove() {
   const previousTop = panel.querySelector(".move-floors")?.scrollTop || 0;
   const chosen = [...move.selected];
   const busy = state.tableMoveSaving;
-  const unchanged = chosen.length === move.from.length && chosen.every(code => move.from.includes(code));
-  const available = code => move.from.includes(code)
-    ? getDiningTableRecord(code)?.current_party_id === state.tableOrderHistoryPartyId
-    : isTableAvailableForPartySelection(code);
+  const stale = move.merge && !move.partner && chosen.some(code =>
+    !move.from.includes(code) && !isTableAvailableForPartySelection(code));
+  const hint = stale ? "A selected table is now in use. Tap it to remove it."
+    : move.merge
+    ? "Keep current tables. Select empty tables or one occupied group to share a bill."
+    : "Select every table for this party, including seats to keep. QR and bill stay open.";
   panel.innerHTML = `
-    <p>Select every table for this party, including seats to keep. QR and bill stay open.</p>
+    <p>${chosen.length > 30 ? "Choose up to 30 tables in total." : hint}</p>
     <div class="move-floors">${TABLE_MAP_ZONE_ORDER.map(zone => {
       const codes = (state.tableLayouts.get(zone)?.items || [])
         .filter(item => item.type === "table" && item.tableCode).map(item => item.tableCode.toUpperCase())
         .sort((a,b) => a.localeCompare(b,"en",{numeric:true}));
       if (!codes.length) return "";
       return `<h4>${QR_STORE === "uptown" ? "Uptown" : TABLE_MAP_ZONE_META[zone].label}</h4>
-        <div class="move-seats">${codes.map(code => `
+        <div class="move-seats">${codes.map(code => {
+          const current = move.from.includes(code);
+          const occupied = getDiningTableRecord(code)?.current_party_id;
+          const removable = move.merge && !move.partner && !current && move.selected.has(code);
+          const label = current ? "Current" : occupied ? "In use"
+            : !isTableAvailableForPartySelection(code) ? "Unavailable" : move.merge ? "Empty" : "";
+          return `
           <button type="button" data-move-seat="${escapeHtml(code)}" aria-pressed="${move.selected.has(code)}"
-            ${busy || !available(code) ? "disabled" : ""}>${escapeHtml(code)}
-            ${move.from.includes(code) ? "<small>Current</small>" : !available(code) ? "<small>In use</small>" : ""}
-          </button>`).join("")}</div>`;
+            ${move.merge && occupied && !current ? "data-occupied" : ""}
+            ${busy || (!removable && !canChooseSeat(move, code)) ? "disabled" : ""}>${escapeHtml(code)}
+            ${label ? `<small>${label}</small>` : ""}
+          </button>`;
+        }).join("")}</div>`;
     }).join("") || "<p>Floor plan unavailable. Refresh to try again.</p>"}</div>
     <div class="move-confirm">
-      <span>${escapeHtml(move.from.join(" + "))} → <b>${escapeHtml(chosen.join(" + ") || "Select seats")}</b></span>
-      <button type="button" data-confirm-move ${busy || !chosen.length || unchanged || !chosen.every(available) ? "disabled" : ""}>
-        ${busy ? "Moving…" : "Confirm move"}</button>
+      <span>${move.merge ? "Together" : escapeHtml(move.from.join(" + ")) + " →"} <b>${escapeHtml(chosen.join(" + ") || "Select seats")}</b></span>
+      <button type="button" data-confirm-move ${busy || !canSubmitSeating(move) ? "disabled" : ""}>
+        ${move.merge ? busy ? "Checking…" : "Review merge" : busy ? "Moving…" : "Confirm move"}</button>
     </div>`;
   panel.querySelector(".move-floors").scrollTop = previousTop;
 }
 
+async function confirmTableMerge(move, partyId) {
+  const partner = move.partner;
+  const label = codes => codes.join(" + ");
+  let args;
+  let message;
+  if (partner) {
+    if (hasStaffOrderDraft() || state.staffOrderDrafts.has(partner.id)) throw new Error("MERGE_DRAFT");
+    args = {
+      p_branch: QR_STORE, p_party_id: partyId, p_other_party_id: partner.id,
+      p_expected_links: move.links, p_other_links: partner.links, p_expected_state: null
+    };
+    const preview = await callQueenDiningRpc("merge_dining_parties", args);
+    if (preview?.party_id !== partyId || preview.other_party_id !== partner.id
+        || ![partyId, partner.id].includes(preview.survivor) || staffLocked || !canSubmitSeating(move)) {
+      throw new Error("PARTY_CHANGED");
+    }
+    args.p_expected_state = preview;
+    const total = DiningBill.cents(preview.total) + DiningBill.cents(preview.other_total);
+    const paid = DiningBill.cents(preview.paid) + DiningBill.cents(preview.other_paid);
+    message = [
+      `${label(move.from)} · ${formatRequestMoney(preview.total)}`,
+      `${label(partner.codes)} · ${formatRequestMoney(preview.other_total)}`,
+      `${preview.guest_count + preview.other_guest_count} guests · Total ${displayCents(total)}`,
+      paid ? `Paid ${displayCents(paid)} · Remaining ${displayCents(total - paid)}` : "",
+      "Orders and QR codes will share one bill. This merge cannot be undone."
+    ].filter(Boolean).join("\n");
+  } else {
+    const added = [...move.selected].filter(code => !move.from.includes(code));
+    message = `Add ${label(added)} to ${label(move.from)}?\nThe current order, bill, guest count and QR codes stay the same.`;
+  }
+  if (!await queenMessage("Merge tables?", message, "Merge tables")) return null;
+  if (staffLocked || state.tableMove !== move || !canSubmitSeating(move)) throw new Error("PARTY_CHANGED");
+  return { args };
+}
+
 async function moveDiningParty() {
   const move = state.tableMove;
-  if (!move || !move.selected.size || state.tableMoveSaving) return;
+  if (!move || state.tableMoveSaving || staffLocked || !canSubmitSeating(move)) return;
   const partyId = state.tableOrderHistoryPartyId;
   state.tableMoveSaving = true;
   state.partyActionError = "";
@@ -1779,14 +1887,23 @@ async function moveDiningParty() {
   let moved = false;
   let reload = false;
   try {
-    const result = await callQueenDiningRpc("move_dining_party", {
-      p_branch: QR_STORE, p_party_id: partyId, p_expected_links: move.links,
-      p_table_codes: [...move.selected]
-    });
+    const approval = move.merge ? await confirmTableMerge(move, partyId) : {};
+    if (!approval) return;
+    const result = approval.args
+      ? await callQueenDiningRpc("merge_dining_parties", approval.args)
+      : await callQueenDiningRpc("move_dining_party", {
+          p_branch: QR_STORE, p_party_id: partyId, p_expected_links: move.links,
+          p_table_codes: [...move.selected]
+        });
     moved = true;
-    await refreshPartyOperationData();
-    const code = result.table_codes[0];
-    if (getDiningTableRecord(code)?.current_party_id !== partyId) throw new Error("PARTY_CHANGED");
+    const survivor = approval.args?.p_expected_state.survivor ?? partyId;
+    await Promise.all([refreshPartyOperationData(), move.partner && reconcileDiningRequests()]);
+    const code = move.merge ? state.tableOrderHistoryTableCode : result.table_codes[0];
+    if (Number(result.party_id) !== survivor || getDiningTableRecord(code)?.current_party_id !== survivor
+        || [...move.selected].some(seat => getDiningTableRecord(seat)?.current_party_id !== survivor)) {
+      throw new Error("PARTY_CHANGED");
+    }
+    state.tableOrderHistoryPartyId = survivor;
     state.tableOrderHistoryTableCode = state.selectedMapTableCode = code;
     const nextZone = TABLE_MAP_ZONE_ORDER.find(zone => state.tableLayouts.get(zone)?.items
       .some(item => item.tableCode.toLowerCase() === code.toLowerCase()));
@@ -1794,19 +1911,29 @@ async function moveDiningParty() {
     state.selectedPartyTableCodes = new Set();
     state.tableView = "summary";
     state.tableMove = null;
+    if (move.partner) {
+      state.tableOrderBalance = null;
+      await loadTableOrderBalance(survivor);
+    }
   } catch (error) {
-    console.error("Table move", error);
-    state.partyActionError = moved ? "Move saved. Refresh the floor plan."
+    state.partyActionError = moved ? "Saved. Refresh the floor plan."
+      : /MERGE_DRAFT/.test(error.message) ? "Finish or clear unsent orders on both tables before merging."
+      : /MERGE_PROTECTED/.test(error.message) ? "Both bills have payments or item adjustments. Keep these bills separate."
+      : /MERGE_DAY/.test(error.message) ? "Both tables must be on the same open business day."
+      : /MERGE_LIMIT/.test(error.message) ? "A group can have up to 30 tables and 100 guests."
       : /TABLE_OCCUPIED/.test(error.message) ? "That table is in use. Choose another seat."
-      : "Check the latest seating before trying again.";
-    if (!moved) await refreshPartyOperationData().catch(() => {});
+      : "Check the latest tables and bills before trying again.";
+    if (!moved && !/MERGE_/.test(error.message)) {
+      await refreshPartyOperationData().catch(() => {});
+      if (move.partner) await reconcileDiningRequests().catch(() => {});
+    }
     if (moved || /PARTY_CHANGED/.test(error.message)) state.tableMove = null;
     reload = moved;
   } finally {
     state.tableMoveSaving = false;
     renderDiningRequests();
     if (reload) {
-      queenMessage("Table moved", "Move saved. Refreshing the floor plan.");
+      queenMessage(move.merge ? "Tables merged" : "Table moved", "Saved. Refreshing the floor plan.");
       closeTableOrderHistoryModal();
       refreshDiningRequests({ manual: true });
     }
@@ -1902,7 +2029,7 @@ function openSplitItem(plan, index) {
   const group = plan.groups[index];
   if (!group?.id || group.cents < 2 || group.owners.some(owner => owner < 0)) return;
   const item = state.tableOrderBalance.items.find(item => Number(item.order_item_id) === group.id);
-  const name = item.name_en || item.name_ko || "Menu item";
+  const name = queenMenuName(item);
   const position = item.quantity > 1 ? ` · ${group.index + 1} of ${item.quantity}` : "";
   document.getElementById("shareItemName").textContent = `${name}${position} · ${displayCents(group.cents)}`;
   sharing = { plan, index, group, count: Math.max(2, group.owners.length) };
@@ -1962,7 +2089,7 @@ function renderSplitItems(plan, balance, requests) {
       if (group.owners.every(owner => owner < 0)) return "";
       const item = items.get(group.id);
       const source = sources.get(group.id);
-      const name = group.id ? escapeHtml(item?.name_en || item?.name_ko || "Menu item") : "Entire bill";
+      const name = group.id ? escapeHtml(queenMenuName(item)) : "Entire bill";
       const position = item?.quantity > 1 ? ` <small>${group.index + 1} of ${Number(item.quantity)}</small>` : "";
       const title = `${name}${position}${renderOrderItemCustomizations(source?.customizations, source?.note)}`;
       const count = group.owners.length;
@@ -2150,6 +2277,7 @@ function renderTableOrderHistoryModal() {
     modal.scrollTop = list.scrollTop = paymentSummary.scrollTop = 0;
   }
   const moveButton = document.getElementById("openTableMove");
+  const mergeButton = document.getElementById("openTableMerge");
   const countButton = document.getElementById("editGuestCount");
   const busy = state.sizeSaving || state.partyPaymentSaving || state.tableSessionEnding || state.tableMoveSaving
     || state.staffManualOrderSaving || state.adjustmentSavingIds.size > 0;
@@ -2163,12 +2291,12 @@ function renderTableOrderHistoryModal() {
   addButton.hidden = view !== "summary" || !activeParty;
   if (!addButton.hidden) addButton.textContent = staffOrderLabel();
   detailButton.hidden = view !== "summary";
-  moveButton.hidden = countButton.hidden = voidButton.hidden = !showTools;
+  moveButton.hidden = mergeButton.hidden = countButton.hidden = voidButton.hidden = !showTools;
   document.getElementById("tableTools").hidden = view !== "summary" && !showTools;
   backButton.hidden = view === "summary";
   backButton.setAttribute("aria-label", split ? "Back to Pay bill"
     : paying || view === "details" || ordering ? "Back to table" : "Back to details");
-  for (const button of [addButton, payButton, detailButton, moveButton, voidButton, countButton, backButton]) button.disabled = busy;
+  for (const button of [addButton, payButton, detailButton, moveButton, mergeButton, voidButton, countButton, backButton]) button.disabled = busy;
   if (!layout.hidden) {
     paymentSummary.hidden = !paying;
     const oldShares = paymentSummary.querySelector(".split-shares");
@@ -2565,8 +2693,8 @@ function staffMenuRows(items) {
   return items.map(item => {
     const quantity = Number(state.staffManualCart[item.id] || 0);
     const note = state.staffItemNotes[item.id] || "";
-    const name = item.name_ko || item.name_en || `Menu ${item.id}`;
-    const secondary = [item.name_en, item.romanized_name].find(text => text && text !== name);
+    const name = queenMenuName(item, `Menu ${item.id}`, "ko");
+    const secondary = [item.name_en, item.name_ko, item.romanized_name].find(text => text && text.trim() !== name);
     return `
       <div class="staff-order-result" data-menu-type="${orderItemType(item)}" data-staff-menu-row="${item.id}">
         <div class="staff-order-result-copy">
@@ -2655,7 +2783,7 @@ function staffCartItems() {
 function staffCartPreviewRows(items) {
   return items.map(item => {
     const quantity = state.staffManualCart[item.id];
-    const name = item.name_ko || item.name_en || `Menu ${item.id}`;
+    const name = queenMenuName(item, `Menu ${item.id}`, "ko");
     return `<li data-cart-item="${item.id}"${state.staffItemNotes[item.id]?.trim() ? " data-has-note" : ""}>
       <button type="button" data-show-cart-item="${item.id}" aria-controls="staffManualMenuResults"
         aria-label="Show ${escapeHtml(name)} in menu, quantity ${quantity}">
@@ -2753,7 +2881,7 @@ function renderPaymentItems(items, saving) {
       <label class="payment-allocation-row">
         <input type="checkbox" data-payment-item="${Number(item.order_item_id)}"
           ${state.uncheckedPaymentItems.has(Number(item.order_item_id)) ? "" : "checked"} ${saving ? "disabled" : ""} />
-        <span>${Number(item.quantity)}× ${escapeHtml(item.name_en || item.name_ko || "Item")}
+        <span>${Number(item.quantity)}× ${escapeHtml(queenMenuName(item, "Item"))}
           ${item.request_id ? `<small>Order #${escapeHtml(item.request_id)}</small>` : ""}</span>
         <strong>${escapeHtml(formatRequestMoney(item.remaining))}</strong>
       </label>
@@ -2781,7 +2909,7 @@ function renderTableCorrections(balance, requests) {
       if (!served || !line || line.locked || Number(line.paid) || Number(line.quantity) !== Number(item.quantity)) continue;
       rows.push(`<div class="party-ledger-item">
         <div class="party-ledger-item-copy">
-          <strong>${served}× ${escapeHtml(item.nameEn || item.nameKo || "Menu item")}</strong>
+          <strong>${served}× ${escapeHtml(queenMenuName(item))}</strong>
           ${renderOrderItemCustomizations(item.customizations, item.note)}
           <small>Order #${request.id} · ${served} of ${Number(item.quantity)} served</small>
         </div>
@@ -3587,7 +3715,7 @@ function canUndoServe(request, item) {
 
 function correctionButton(request, item, action, showOrder = false) {
   const busy = state.requestUpdatingIds.has(request.id) || state.requestTransitionCooldownIds.has(request.id);
-  const name = item && (item.nameEn || item.nameKo);
+  const name = item && queenMenuName(item, "");
   return `<button type="button" data-correction="${action}" data-request-id="${request.id}"
     ${item ? `data-correct-item="${Number(item.orderItemId)}"` : ""}
     aria-label="${correctionLabels[action]} ${escapeHtml(name || "")} · order ${request.id}"
@@ -3618,7 +3746,7 @@ function renderOrderTicket(request) {
           const done = served >= quantity || !isOpenRequest(request);
           const target = item.nextUnit || { requestId: request.id, itemId: Number(item.orderItemId), served };
           const serving = state.requestUpdatingIds.has(target.requestId) || state.requestTransitionCooldownIds.has(target.requestId);
-          const name = item.nameEn || item.nameKo || "Menu item";
+          const name = queenMenuName(item);
           const type = orderItemType(item);
           const sources = item.undoTargets || [{ request, item }];
           const undo = sources.map(source => canUndoServe(source.request, source.item)
@@ -3749,7 +3877,7 @@ function renderCompletedNote(request) {
         const options = formatOrderItemCustomizations(item.customizations);
         return `<li data-menu-type="${orderItemType(item)}">
           <b>${Number(item.quantity)}×</b>
-          <span>${escapeHtml(item.nameEn || item.nameKo || "Menu item")}
+          <span>${escapeHtml(queenMenuName(item))}
           ${options ? `<small>${escapeHtml(options)}</small>` : ""}
           ${renderOrderItemCustomizations([], item.note)}</span>
           ${canUndoServe(request, item) ? correctionButton(request, item, "undo") : ""}
@@ -4126,7 +4254,8 @@ async function flushDiningRealtimeRefresh() {
     refreshes.push(refreshDiningLayoutZones(layoutZones));
   }
   if (needsPartyRefresh) refreshes.push(refreshDiningPartySnapshot());
-  if (state.tableOrderHistoryPartyId && (needsRequestReconcile || [...requestChanges.values()].includes("INSERT"))) {
+  if (state.tableOrderHistoryPartyId && (needsRequestReconcile || (needsPartyRefresh && requestChanges.size)
+      || [...requestChanges.values()].includes("INSERT"))) {
     refreshes.push(loadTableOrderBalance(state.tableOrderHistoryPartyId));
   }
 
@@ -5627,25 +5756,28 @@ document.getElementById("editGuestCount").addEventListener("click", () => {
     tables: state.tableOrderHistoryPartyTableCodes, qrs: getDiningPartyQrs(party.id)
   });
 });
-document.getElementById("openTableMove").addEventListener("click", () => {
+function openTableMove(merge) {
   const links = getDiningPartyTables(state.tableOrderHistoryPartyId, { activeOnly: true });
+  if (!links.length) return;
+  const from = links.map(link => link.table_code.toUpperCase());
   state.tableMove = {
+    merge, from,
     links: links.map(link => link.id),
-    from: links.map(link => link.table_code.toUpperCase()),
-    selected: new Set()
+    selected: new Set(merge ? from : [])
   };
   state.partyActionError = "";
   renderTableOrderHistoryModal();
-});
+}
+document.getElementById("openTableMove").addEventListener("click", () => openTableMove(false));
+document.getElementById("openTableMerge").addEventListener("click", () => openTableMove(true));
 document.getElementById("tableMovePanel").addEventListener("click", event => {
   const button = event.target.closest("button");
   if (!button || button.disabled || state.tableMoveSaving || !state.tableMove) return;
   if ("confirmMove" in button.dataset) return moveDiningParty();
-  const code = button.dataset.moveSeat;
-  const {selected} = state.tableMove;
-  if (selected.has(code)) selected.delete(code);
-  else if (selected.size < 30) selected.add(code);
-  renderTableMove();
+  if (!button.dataset.moveSeat) return;
+  toggleTableSeat(state.tableMove, button.dataset.moveSeat);
+  state.partyActionError = "";
+  renderTableOrderHistoryModal();
 });
 
 // Android can resize the whole layout or just pan and shrink the visible area.
@@ -5860,7 +5992,7 @@ function openOrderCorrection(button) {
   correctionForm.reset();
   const title = correctionLabels[action];
   document.getElementById("correctionTitle").textContent = `${title} · ${getRequestLocationLabel(request)}`;
-  const name = item ? [item.nameEn || item.nameKo, formatOrderItemCustomizations(item.customizations), item.note].filter(Boolean).join(" · ")
+  const name = item ? [queenMenuName(item, ""), formatOrderItemCustomizations(item.customizations), item.note].filter(Boolean).join(" · ")
     : `${getServiceItems(request).reduce((n, i) => n + Number(i.quantity), 0)} items`;
   document.getElementById("correctionTarget").textContent = `Order #${request.id} · ${name}`;
   document.getElementById("correctionInfo").textContent = {
@@ -6163,6 +6295,32 @@ document.getElementById("staffAuthForm").addEventListener("submit", async (event
 document.getElementById("staffAuthPin").addEventListener("input", (event) => {
   event.currentTarget.value = event.currentTarget.value.replace(/\D/g, "").slice(0, 4);
 });
+(() => {
+  const settings = document.getElementById("queenSettings");
+  const key = "ehwa_queen:" + QR_STORE + ":language";
+  const choices = settings.querySelectorAll("button[value]");
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved === "en" || saved === "ko") state.menuLanguage = saved;
+  } catch { /* Local storage is optional. */ }
+  document.getElementById("queenSettingsButton").addEventListener("click", () => {
+    for (const choice of choices) {
+      choice.setAttribute("aria-pressed", String(choice.value === state.menuLanguage));
+    }
+    settings.showModal();
+  });
+  settings.addEventListener("click", event => {
+    if (event.target === settings) settings.close();
+  });
+  settings.addEventListener("submit", event => {
+    const language = event.submitter?.value;
+    if (!language || language === state.menuLanguage) return;
+    state.menuLanguage = language;
+    try { localStorage.setItem(key, language); } catch { /* Keep the preference for this tab. */ }
+    renderDiningRequests();
+  });
+})();
+
 document.getElementById("staffLogoutBtn").addEventListener("click", async (event) => {
   event.currentTarget.disabled = true;
   try {
