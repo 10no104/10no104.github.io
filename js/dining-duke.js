@@ -7,7 +7,8 @@
   const torontoTime = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Toronto", hour: "numeric", minute: "2-digit"
   });
-  const lateAfter = 15 * 60000;
+  const minute = 60000;
+  const lateAfter = 15 * minute;
   const title = document.title;
   const prefKey = "ehwa_duke:" + QR_STORE + ":";
   const stations = document.querySelectorAll("[data-station]");
@@ -26,6 +27,7 @@
   let syncError = false;
   let reconciledAt = 0;
   let nextLate = Infinity;
+  let nextMinute = 0;
   let orders = null;
   let snapshot;
   let sessions;
@@ -97,9 +99,9 @@
         const notes = [item.note, ticket.note].filter(Boolean);
         const extras = [...notes, item.options.join(" · ")].filter(Boolean);
         return `<button class="dish-line" data-ticket="${ticket.id}" data-order="${ticket.id}">
-          <time class="age" data-time="${ticket.at}"><b></b></time>
-          ${item.quantity > 1 ? `<span class="portion">×${item.quantity}</span>` : ""}
           <small>${esc(ticket.table)}${ticket.status === "new" ? ' <em title="New order">New</em>' : ""}</small>
+          ${group.lines.length > 1 && item.quantity > 1 ? `<span class="portion">×${item.quantity}</span>` : ""}
+          <time class="age" data-time="${ticket.at}"><b></b></time>
           ${extras.length ? `<span class="prep-notes${notes.length ? " has-note" : ""}">${icon("note")}<span>${extras.map(esc).join("<br>")}</span></span>` : ""}
         </button>`;
       }).join("")}</div>
@@ -284,17 +286,22 @@
 
   function updateTimes() {
     const now = Date.now();
+    const korean = $("language").value === "ko";
+    const recent = korean ? "방금" : "Now";
     let resized = false;
+    // The wall clock and individual order minutes roll over at different times.
+    nextMinute = now - now % minute + minute;
     $("clock").textContent = torontoTime.format(now);
     for (const age of document.querySelectorAll(".age")) {
-      const seconds = Math.max(0, Math.floor((now - Number(age.dataset.time)) / 1000));
-      const pad = n => String(n).padStart(2, "0");
+      const start = Number(age.dataset.time);
+      const minutes = Math.max(0, Math.floor((now - start) / minute));
+      if (Number.isFinite(start)) nextMinute = Math.min(nextMinute, start + (minutes + 1) * minute);
       const label = age.querySelector("b");
-      const next = Number.isFinite(seconds)
-        ? `${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}` : "—";
-      if (label.textContent && label.textContent.length !== next.length) resized = true;
-      if (label.textContent !== next) label.textContent = next;
-      age.classList.toggle("late", seconds * 1000 >= lateAfter);
+      const next = !Number.isFinite(minutes) ? "—" : minutes === 0 ? recent : minutes + (korean ? "분" : "m");
+      if (label.textContent === next) continue;
+      if (label.textContent && (label.textContent === recent || label.textContent.length !== next.length)) resized = true;
+      label.textContent = next;
+      age.classList.toggle("late", now - start >= lateAfter);
     }
     if (resized) fitBoard();
   }
@@ -518,8 +525,9 @@
     void refresh();
     void subscribe(session);
     timer = setInterval(() => {
-      if (Date.now() >= nextLate) draw();
-      else updateTimes();
+      const now = Date.now();
+      if (now >= nextLate) draw();
+      else if (now >= nextMinute) updateTimes();
       updateConnection();
     }, 1000);
   }
