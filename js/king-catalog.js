@@ -14,11 +14,16 @@ const KingCatalog = (() => {
       const name = esc(item.name_ko || item.name_en);
       const membership = item.flavor_group ? "묶음에서 빼기" : "묶음에 추가";
       const subtitle = [item.name_en, item.category, item.label].filter(Boolean).join(" · ");
+      const peer = item.commonPeer;
+      const differences = peer ? KingMenu.differences(item, peer).filter(key => key !== "flavor_group").map(key => KingMenu.fields[key]) : [];
+      if (peer && item.image_url !== peer.image_url) differences.push("사진");
+      if (item.commonGroupConflict) differences.push("묶음");
       return `<div class="catalog-item" data-catalog-item="${item.id}">
         <img src="${esc(item.image_url || fallback)}" loading="lazy" alt="" />
         <div class="catalog-copy">
           <div class="catalog-name">${identity(item)}${item.is_available ? "" : ' <small>숨김</small>'}</div>
           <div class="catalog-subtitle">${esc(subtitle)}</div>
+          ${differences.length ? `<div class="catalog-common-note">지점별 ${differences.join("·")} 다름</div>` : ""}
         </div>
         <button type="button" class="catalog-price" data-quick-edit aria-label="${name} 가격 수정">${esc(formatPrice(item.price))}</button>
         <button type="button" class="catalog-description" data-quick-edit aria-label="${name} 설명 수정">
@@ -27,7 +32,8 @@ const KingCatalog = (() => {
         </button>
         <div class="catalog-buttons">
           <button type="button" class="catalog-action" data-edit-item aria-label="${name} 메뉴 편집">편집</button>
-          <button type="button" class="catalog-link" data-membership aria-label="${name} ${membership}">${membership}</button>
+          ${item.commonGroupConflict ? '<span class="catalog-common-note">묶음은 지점별 편집</span>' :
+            `<button type="button" class="catalog-link" data-membership aria-label="${name} ${membership}">${membership}</button>`}
         </div>
       </div>`;
     }
@@ -43,10 +49,12 @@ const KingCatalog = (() => {
             <h5><span class="catalog-group-label">묶음</span>${title} <small>${members.length}개</small></h5>
             ${family.description ? `<p>${esc(family.description)}</p>` : ""}
           </div>
-          <div class="catalog-group-actions">
+          ${item.commonGroupPartial || item.commonGroupConflict
+            ? '<small class="catalog-common-note">지점마다 구성이 달라 묶음은 각 지점에서 편집하세요.</small>'
+            : `<div class="catalog-group-actions">
             <button class="catalog-link" type="button" data-edit-group aria-label="${title} 묶음 편집">묶음 편집</button>
             <button class="catalog-action" type="button" data-add-member aria-label="${title}에 기존 메뉴 추가">＋ 메뉴 넣기</button>
-          </div>
+          </div>`}
         </header>
         ${members.map(menuRow).join("")}
       </section>`;
@@ -64,7 +72,7 @@ const KingCatalog = (() => {
     function quickEdit(item, membership, focusPrice) {
       const { branch, items, numbers } = context;
       const adding = membership && !item.flavor_group;
-      const groups = adding ? MenuFlavors.groups(items.filter(row => row.category === item.category)) : [];
+      const groups = adding ? MenuFlavors.groups(items.filter(row => row.category === item.category && !row.commonGroupConflict)) : [];
       el("quickMenuTitle").textContent = !membership ? "설명 · 가격 수정" : adding ? "묶음에 추가" : "묶음에서 빼기";
       el("quickMenuItem").innerHTML = `<small>${formatBranchLabel(branch)} · ${esc(item.category)}</small>
         <strong>${identity(item)}</strong>`;
@@ -83,10 +91,19 @@ const KingCatalog = (() => {
       el("quickMenuGroup").disabled = !groups.length;
       el("menuQuickSave").hidden = adding && !groups.length;
       el("menuQuickSave").textContent = !membership ? "저장" : adding ? "묶음에 추가" : "단일 메뉴로 분리";
+      if (branch === "both" && !membership) el("menuQuickSave").textContent = "두 지점 저장";
       el("quickMenuHint").textContent = !membership
         ? "선택한 지점의 이 메뉴에만 적용됩니다."
         : adding ? "묶어도 각 메뉴의 이름, 가격, 설명과 사진은 그대로 유지됩니다."
           : `‘${item.flavor_group.nameKo}’ 묶음에서만 빠집니다. 메뉴와 사진, 가격, 설명은 그대로 남습니다.`;
+      if (branch === "both") {
+        const peer = item.commonPeer;
+        const differs = peer.price !== item.price || peer.description !== item.description;
+        const other = differs ? `\n다운타운 기준으로 표시 중입니다. 업타운은 ${formatPrice(peer.price)} · ${peer.description || "설명 없음"}` : "";
+        el("quickMenuHint").textContent = membership
+          ? "두 지점 모두에 적용됩니다. " + el("quickMenuHint").textContent
+          : "수정한 항목만 두 지점에 함께 저장됩니다." + other;
+      }
       el("quickMenuStatus").textContent = "";
       dialog.showModal();
       if (!membership) el(focusPrice ? "quickMenuPrice" : "quickMenuDescription").focus();

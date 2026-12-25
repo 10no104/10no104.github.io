@@ -3021,7 +3021,7 @@
   </style>
   <link rel="stylesheet" href="css/king-reservations.css?v=20261219-1" />
   <link rel="stylesheet" href="css/king-menu.css?v=20261225-3" />
-  <link rel="stylesheet" href="css/king-catalog.css?v=20261225-3" />
+  <link rel="stylesheet" href="css/king-catalog.css?v=20261225-4" />
   <link rel="stylesheet" href="css/king-flavors.css?v=20261225-3" />
 </head>
 <body>
@@ -3277,7 +3277,8 @@
             <div class="menu-tools">
               <label id="menuToolBranch">편집 지점
                 <select id="menuBranchFilter">
-                  <option value="downtown">다운타운</option>
+                  <option value="both">공통</option>
+                  <option value="downtown" selected>다운타운</option>
                   <option value="uptown">업타운</option>
                 </select>
               </label>
@@ -3306,6 +3307,10 @@
                   <button id="menuSignOutBtn" type="button">로그아웃</button>
                 </div>
               </details>
+            </div>
+            <div id="menuCommonNotice" hidden>
+              <strong>두 지점 동시 편집</strong>
+              <span>순서와 수정한 항목은 두 지점에 함께 저장됩니다. 번호는 공통 메뉴 기준입니다.</span>
             </div>
             <div class="status-line" id="menuStatus" role="status"></div>
           </div>
@@ -3616,6 +3621,7 @@
       <form class="modal-form" id="menuEditorForm">
         <label class="field" id="menuNewBranchField" hidden>등록 지점
           <select id="menuNewBranch">
+            <option value="both">공통 · 두 지점</option>
             <option value="downtown">다운타운</option>
             <option value="uptown">업타운</option>
           </select>
@@ -3669,7 +3675,7 @@
             <input id="menuEditSortOrder" name="sort_order" type="number" inputmode="numeric" />
           </div>
           <div class="field full">
-            <label for="menuEditImageUrl">이 지점 사진 URL</label>
+            <label for="menuEditImageUrl">메뉴 사진 URL</label>
             <input id="menuEditImageUrl" name="image_url" type="url" />
           </div>
           <div class="field full">
@@ -3792,8 +3798,9 @@
   <script src="js/menu-categories.js?v=1"></script>
   <script src="js/menu-flavors.js?v=2"></script>
   <script src="js/king-menu.js?v=20261225-3"></script>
-  <script src="js/king-flavors.js?v=20261225-3"></script>
-  <script src="js/king-catalog.js?v=20261225-3"></script>
-  <script src="js/king-admin.js?v=20261225-3"></script>
+  <script src="js/king-common.js?v=20261225-4"></script>
+  <script src="js/king-flavors.js?v=20261225-4"></script>
+  <script src="js/king-catalog.js?v=20261225-4"></script>
+  <script src="js/king-admin.js?v=20261225-4"></script>
 </body>
 </html>

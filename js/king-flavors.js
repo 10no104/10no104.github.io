@@ -26,11 +26,13 @@ const KingFlavors = (() => {
               <h3>${numberBadge(numbers.get(group.members[0].id)?.range)}${esc(group.nameKo)} <small>${esc(group.nameEn)}</small></h3>
               <p>${esc(group.description)}</p>
             </div>
-            <div class="segmented">
+            ${group.members[0].commonGroupPartial || group.members[0].commonGroupConflict
+              ? '<small class="catalog-common-note">지점마다 구성이 달라 묶음은 각 지점에서 편집하세요.</small>'
+              : `<div class="segmented">
               <button type="button" class="pill-btn" data-group-edit>묶음 편집</button>
               <button type="button" class="pill-btn" data-add-existing>기존 메뉴 추가</button>
               <button type="button" class="pill-btn primary" data-flavor-add>새 메뉴 추가</button>
-            </div>
+            </div>`}
           </header>
           <div class="flavor-strip">${group.members.map((item, i) => `
             <button class="flavor-tile" type="button" data-flavor-index="${i}">
@@ -53,7 +55,7 @@ const KingFlavors = (() => {
       const category = members[0]?.category || original?.members[0].category;
       const query = normalize(search.value).replace(/^#/, "");
       candidates = editor.items.filter(item => {
-        if (members.includes(item) || (category && item.category !== category)) return false;
+        if (item.commonGroupConflict || members.includes(item) || (category && item.category !== category)) return false;
         if (item.flavor_group && item.flavor_group.id !== original?.id) return false;
         return !query || String(numberOf(item) ?? "").startsWith(query)
           || [item.name_ko, item.name_en, item.romanized_name, item.label, item.category]
@@ -117,7 +119,8 @@ const KingFlavors = (() => {
       selectedCover = members.find(item => item.flavor_group?.cover) || null;
       search.value = "";
       el("flavorSort").value = group?.sort || "price";
-      el("flavorTitle").textContent = formatBranchLabel(editor.branch) + (group ? ` · ${group.nameKo} 묶음 편집` : " · 새 묶음 만들기");
+      const scope = editor.branch === "both" ? "두 지점" : formatBranchLabel(editor.branch);
+      el("flavorTitle").textContent = scope + (group ? ` · ${group.nameKo} 묶음 편집` : " · 새 묶음 만들기");
       el("flavorKo").value = group?.nameKo || "";
       el("flavorEn").value = group?.nameEn || "";
       el("flavorDescription").value = group?.description || "";

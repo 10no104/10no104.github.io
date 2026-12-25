@@ -9,6 +9,21 @@
   cursor: default;
 }
 #menuWorkspace [inert] { opacity: .55; }
+#menuCommonNotice:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #eff5ef;
+  color: #285443;
+  font-size: .87rem;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.catalog-common-note { color: #875629; font-size: .8rem; line-height: 1.45; }
+#quickMenuHint { white-space: pre-line; }
 #menuWorkspace button:focus-visible, #menuWorkspace summary:focus-visible {
   outline: 2px solid var(--wine);
   outline-offset: -2px;

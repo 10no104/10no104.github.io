@@ -72,6 +72,7 @@
     refSession: null,
     menuItems: [],
     menuNumbers: {},
+    commonMenu: null,
     menuSearch: "",
     menuCategory: "all",
     menuBranch: "downtown",
@@ -1194,8 +1195,13 @@
     return text.startsWith("$") ? text : `$${text}`;
   }
 
+  function itemsForBranch(branch) {
+    if (branch === "both") return state.commonMenu?.items || [];
+    return state.menuItems.filter(item => KingMenu.includes(item, branch));
+  }
+
   function branchItems() {
-    return state.menuItems.filter(item => state.menuMode === "compare" || KingMenu.includes(item, state.menuBranch));
+    return state.menuMode === "compare" ? state.menuItems : itemsForBranch(state.menuBranch);
   }
 
   function menuOrderRows(view) {
@@ -1329,6 +1335,7 @@
       state.accessRequests = [];
       state.employees = [];
       state.menuItems = [];
+      state.commonMenu = null;
       state.menuNumbers = {};
       state.menuOrderRows = [];
       renderEmployees();
@@ -1833,7 +1840,13 @@
     const categories = state.categoryOrder.filter(category => !pinnedCategory(category));
     const fixed = state.categoryOrder.length - categories.length;
     const rows = [...refs.menuCategoryOrderList.querySelectorAll("[data-category]")];
-    refs.menuSaveCategoryOrderBtn.disabled = rows.every((row, i) => row.dataset.category === categories[i]);
+    const unchanged = rows.every((row, i) => row.dataset.category === categories[i]);
+    const outOfSync = state.menuBranch === "both" && KingMenu.branches.some(branch => {
+      const order = discoverCategoryOrder(itemsForBranch(branch)).filter(category => categories.includes(category));
+      return order.some((category, i) => category !== categories[i]);
+    });
+    refs.menuSaveCategoryOrderBtn.disabled = unchanged && !outOfSync;
+    if (outOfSync) byId("menuCategoryStatus").textContent = "두 지점의 순서가 다릅니다. 저장하면 보이는 순서로 맞춥니다.";
     rows.forEach((row, index) => {
       row.querySelector(".menu-number").textContent = `${(fixed + index + 1) * 1000}번대`;
     });
@@ -1884,7 +1897,7 @@
   function updateOrderNumbers() {
     const view = state.menuOrderView;
     const rows = orderedRows();
-    refs.menuSaveMenuOrderBtn.disabled = rows.every((row, i) => row === state.menuOrderRows[i]);
+    refs.menuSaveMenuOrderBtn.disabled = !state.menuOrderNeedsSync && rows.every((row, i) => row === state.menuOrderRows[i]);
     // Moving a card in All never changes its position inside its category.
     const numbers = view === "all" ? state.menuNumbers[state.menuBranch]
       : KingMenu.numberRows(rows, getCategories().indexOf(view));
@@ -1923,7 +1936,10 @@
       menuCatalog.render(matches, state.menuBranch, branchItems(), numbers);
       return;
     }
-    hint.textContent = "왼쪽 손잡이를 끌거나 화살표로 옮기세요. " + (view === "all"
+    state.menuOrderNeedsSync = state.menuBranch === "both" && state.commonMenu.needsSync(view);
+    hint.textContent = (state.menuOrderNeedsSync
+      ? "두 지점의 순서가 다릅니다. 저장하면 보이는 순서로 맞춥니다. "
+      : "왼쪽 손잡이를 끌거나 화살표로 옮기세요. ") + (view === "all"
       ? "전체 메뉴의 순서만 바뀌며 번호는 유지됩니다." : "묶음은 함께 이동하며 메뉴 번호도 바뀝니다.");
     state.menuOrderRows = rows;
     refs.menuOrderHeading.textContent = `${formatBranchLabel(state.menuBranch)} · ${heading} 순서`;
@@ -1940,6 +1956,7 @@
     refs.menuWorkspace.querySelector(".menu-tools").inert = state.menuSorting;
     refs.menuAddBtn.hidden = state.menuMode === "flavors";
     byId("menuToolBranch").hidden = compare;
+    byId("menuCommonNotice").hidden = compare || state.menuBranch !== "both";
     const unique = byId("menuUniqueBtn");
     unique.hidden = !compare;
     unique.setAttribute("aria-pressed", String(state.menuUnique));
@@ -2021,16 +2038,18 @@
 
   function setMenuItems(data) {
     state.menuItems = (data || []).map(item => ({ ...item, category: MenuCategories.display(item.category) }));
+    state.commonMenu = KingCommon.create(state.menuItems, KingMenu, MenuFlavors);
     // The same shared row may have different neighbors and numbers at each branch.
-    for (const branch of KingMenu.branches) {
-      const items = state.menuItems.filter(item => KingMenu.includes(item, branch));
+    for (const branch of [...KingMenu.branches, "both"]) {
+      const items = itemsForBranch(branch);
       state.menuNumbers[branch] = KingMenu.menuNumbers(items, getCategories(discoverCategoryOrder(items)), MenuFlavors);
     }
   }
 
-  async function saveBranchChanges(branch, changes) {
+  async function saveBranchChanges(branch, changes, { ordered = false } = {}) {
     if (!supabaseClient || !state.menuSession) throw new Error("저장하려면 먼저 로그인하세요.");
-    if (state.menuSaving || !KingMenu.branches.includes(branch)) throw new Error("지점과 저장 상태를 확인하세요.");
+    if (state.menuSaving || (branch !== "both" && !KingMenu.branches.includes(branch))) throw new Error("지점과 저장 상태를 확인하세요.");
+    if (branch === "both" && !ordered) changes = state.commonMenu.changes(changes);
     const pending = changes.filter(Boolean).map(change => {
       if (!change.fields?.category) return change;
       return { ...change, fields: { ...change.fields, category: MenuCategories.stored(change.fields.category) } };
@@ -2106,11 +2125,13 @@
       .filter(Boolean);
     if (!categories.length) return;
     const changes = categories.flatMap((category, index) =>
-      KingMenu.orderChanges(menuOrderRows(category), "sort_order", (index + 1) * SORT_BASE_STEP));
+      state.menuBranch === "both"
+        ? state.commonMenu.orderChanges(menuOrderRows(category), category, (index + 1) * SORT_BASE_STEP)
+        : KingMenu.orderChanges(menuOrderRows(category), "sort_order", (index + 1) * SORT_BASE_STEP));
     const status = byId("menuCategoryStatus");
     status.textContent = "카테고리 순서를 저장하는 중…";
     try {
-      await saveBranchChanges(state.menuBranch, changes);
+      await saveBranchChanges(state.menuBranch, changes, { ordered: true });
       closeCategoryOrderModal();
       renderMenu();
       setMenuStatus("카테고리 순서를 저장했습니다.", "success");
@@ -2126,7 +2147,8 @@
     const field = view === "all" ? "all_sort_order" : "sort_order";
     setMenuStatus(`${formatOrderScopeLabel(view)} 순서를 저장하는 중...`);
     try {
-      await saveBranchChanges(state.menuBranch, KingMenu.orderChanges(rows, field));
+      const changes = state.menuBranch === "both" ? state.commonMenu.orderChanges(rows, view) : KingMenu.orderChanges(rows, field);
+      await saveBranchChanges(state.menuBranch, changes, { ordered: true });
       state.menuSorting = false;
       renderMenu();
       setMenuStatus(`${formatOrderScopeLabel(view)} 순서를 저장했습니다.`, "success");
@@ -2153,7 +2175,7 @@
   });
 
   function syncMenuOrderFields() {
-    const grouped = Boolean(byId("menuEditFlavor").value);
+    const grouped = Boolean(byId("menuEditFlavor").value || state.menuEditor?.item?.commonGroupConflict);
     byId("menuEditSortOrder").parentElement.hidden = grouped;
     byId("menuEditAllSortOrder").parentElement.hidden = grouped;
     byId("menuEditOrderHint").hidden = !grouped;
@@ -2163,23 +2185,30 @@
     const { branch, item } = state.menuEditor;
     const label = formatBranchLabel(branch);
     refs.menuEditorTitle.textContent = `${label} · 메뉴 ${item ? "편집" : "추가"}`;
-    refs.menuDeleteBtn.textContent = label + "에서 삭제";
-    byId("menuEditorStatus").textContent = `${label} 메뉴에만 저장됩니다.`;
-    refs.menuEditorForm.querySelector('[type="submit"]').textContent = label + " 저장";
-    const groups = MenuFlavors.groups(state.menuItems.filter(row => KingMenu.includes(row, branch)));
+    const common = branch === "both";
+    refs.menuDeleteBtn.textContent = common ? "두 지점에서 삭제" : label + "에서 삭제";
+    byId("menuEditorStatus").textContent = common ? "수정한 항목만 두 지점에 함께 저장됩니다." : `${label} 메뉴에만 저장됩니다.`;
+    refs.menuEditorForm.querySelector('[type="submit"]').textContent = common ? "두 지점 저장" : label + " 저장";
+    const groups = MenuFlavors.groups(itemsForBranch(branch)).filter(group => !group.members[0].commonGroupConflict);
+    byId("menuEditFlavor").disabled = Boolean(item?.commonGroupConflict);
     state.menuEditor.groups = groups;
     byId("menuEditFlavor").innerHTML = '<option value="">단일 메뉴</option>' + groups.map(group =>
       `<option value="${escapeHtml(group.id)}">${state.menuNumbers[branch]?.get(group.members[0].id)?.range || ""} ${escapeHtml(group.nameKo)} · ${escapeHtml(group.members[0].category)}</option>`
     ).join("");
-    byId("menuEditFlavor").value = groupId;
+    if (item?.commonGroupConflict) {
+      byId("menuEditFlavor").innerHTML = '<option value="">묶음 구성은 지점별로 편집하세요</option>';
+    } else {
+      byId("menuEditFlavor").value = groupId;
+    }
     syncMenuOrderFields();
   }
 
   function openMenuEditor(item = null, branch = state.menuBranch, source = null, group = null) {
-    if (!KingMenu.branches.includes(branch)) return;
-    const other = branch === "downtown" ? "uptown" : "downtown";
-    const pair = item && KingMenu.compare(state.menuItems).find(row => row[branch] === item);
-    const peer = pair?.[other];
+    if (branch !== "both" && !KingMenu.branches.includes(branch)) return;
+    const common = branch === "both";
+    const other = branch === "uptown" ? "downtown" : "uptown";
+    const pair = !common && item && KingMenu.compare(state.menuItems).find(row => row[branch] === item);
+    const peer = common ? item?.commonPeer : pair?.[other];
     state.menuEditor = { branch, item, peer };
     refs.menuEditorForm.reset();
     byId("menuNewBranchField").hidden = Boolean(item || source || group);
@@ -2203,9 +2232,11 @@
     renderEditorTokenPicker("menuEditIngredientPicker", "ingredient", values.ingredient ?? "");
     byId("menuEditAvailable").checked = values.is_available !== false;
     refs.menuDeleteBtn.hidden = !item;
-    byId("menuEditorPeer").hidden = !peer;
+    byId("menuEditorPeer").hidden = !peer || (common && peer.id === item.id);
+    byId("menuCopyDetails").hidden = common;
     byId("menuPeerInfo").textContent = peer
-      ? `${formatBranchLabel(other)} · ${state.menuNumbers[other]?.get(peer.id)?.number || ""} ${peer.name_ko} · ${formatPrice(peer.price)} · ${peer.description || "설명 없음"}` : "";
+      ? `${common ? "다운타운 기준으로 표시 중 · 업타운" : formatBranchLabel(other)} · ${state.menuNumbers[other]?.get(peer.id)?.number || ""} ${peer.name_ko} · ${formatPrice(peer.price)} · ${peer.description || "설명 없음"}` : "";
+    state.menuEditor.initial = readMenuEditorPayload();
     refreshEditorPreview();
     refs.menuEditorModal.classList.add("is-open");
     refs.menuEditorModal.setAttribute("aria-hidden", "false");
@@ -2274,17 +2305,27 @@
       byId("menuEditorStatus").textContent = "한국어 이름과 카테고리를 입력하세요.";
       return;
     }
-    const { item, groups } = state.menuEditor;
+    const { item, groups, branch, initial } = state.menuEditor;
     const group = groups.find(entry => entry.id === byId("menuEditFlavor").value);
     if (group && group.members.some(member => member !== item && member.category !== payload.category)) {
       byId("menuEditorStatus").textContent = "묶음의 다른 메뉴와 카테고리를 맞추거나 단일 메뉴를 선택하세요.";
       return;
     }
+    if (branch === "both" && item) {
+      // Normalizing an untouched form value must never overwrite the other branch.
+      for (const key of Object.keys(payload)) {
+        if (payload[key] === initial[key]) delete payload[key];
+      }
+      if ((item.commonGroupConflict || (item.commonGroupPartial && group?.id === item.flavor_group?.id)) && payload.category) {
+        byId("menuEditorStatus").textContent = "묶음 구성이 달라 카테고리는 각 지점에서 변경해 주세요.";
+        return;
+      }
+    }
     if (group && group.id !== item?.flavor_group?.id) {
       const position = Math.max(...group.members.map(member => member.flavor_group.position)) + 1;
       payload.flavor_group = MenuFlavors.membership(group, position);
       Object.assign(payload, KingMenu.groupOrder(group.members));
-    } else if (!group && item?.flavor_group) {
+    } else if (!group && item?.flavor_group && !item.commonGroupConflict) {
       payload.flavor_group = null;
     }
     return submitMenuEditor(KingMenu.change(item, payload), "저장");
@@ -2292,7 +2333,8 @@
 
   function deleteMenuItem() {
     const { branch, item } = state.menuEditor;
-    if (!item || !window.confirm(`${formatBranchLabel(branch)}에서만 ‘${item.name_ko}’ 메뉴를 삭제할까요?`)) return;
+    const scope = branch === "both" ? "다운타운과 업타운 양쪽에서" : formatBranchLabel(branch) + "에서만";
+    if (!item || !window.confirm(`${scope} ‘${item.name_ko}’ 메뉴를 삭제할까요?`)) return;
     return submitMenuEditor({ id: item.id, updated_at: item.updated_at, remove: true }, "삭제");
   }
 
