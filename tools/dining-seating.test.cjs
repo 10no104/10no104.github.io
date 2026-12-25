@@ -146,6 +146,17 @@ test("the live cart shows quantities and line totals even outside the current me
   assert.doesNotMatch(html, /Tea/);
 });
 
+test("a shortage is visible in the staff menu and cart without removing order controls", () => {
+  const ctx = queen();
+  const menu = { id: 5, category: "Food", name_en: "Chicken", price: 18, sold_out: true };
+  ctx.state.staffManualCart[5] = 1;
+  const row = ctx.staffMenuRows([menu]);
+  assert.match(row, /품절 · Sold out/);
+  assert.doesNotMatch(row, /data-staff-menu-increment="5"[^>]*disabled/);
+  assert.match(ctx.staffCartPreviewRows([menu]), /품절 · Chicken/);
+  assert.doesNotMatch(ctx.staffMenuRows([{ ...menu, sold_out: false }]), /품절/);
+});
+
 test("the device language changes labels without changing menu search, cart notes or receipt groups", () => {
   const ctx = queen();
   const menu = { id: 7, category: "Food", name_ko: "치킨", name_en: "Chicken", price: 18 };
@@ -677,6 +688,14 @@ test("both seating routes require a new count, while editing starts at the saved
   assert.equal(ctx.seatAndOrder.disabled, true);
 });
 
+test("both branches put Open & order before the default Open table action", () => {
+  for (const branch of ["downtown", "uptown"]) {
+    const html = fs.readFileSync(require.resolve(`../${branch}/queen.html`), "utf8");
+    const dialog = html.match(/<dialog id="guestCountDialog"[^>]*>[\s\S]*?<\/dialog>/)[0];
+    assert.match(dialog, /<button type="button" id="seatAndOrder"[^>]*>Open &amp; order<\/button>\s*<button type="submit"[^>]*>Open table<\/button>/);
+  }
+});
+
 test("Open & order enters the saved table only after seating succeeds", async () => {
   const ctx = queen();
   const actions = [];
@@ -691,7 +710,7 @@ test("Open & order enters the saved table only after seating succeeds", async ()
     openStaffOrder() { actions.push("menu"); },
     savePartySetup: async () => { throw new Error("unavailable"); }
   });
-  const event = { preventDefault() {}, submitter: ctx.seatAndOrder };
+  const event = { preventDefault() {}, currentTarget: ctx.seatAndOrder };
   await ctx.submitGuestStep(event);
   assert.deepEqual(actions, []);
   assert.equal(ctx.guestDialog.open, true);
@@ -706,7 +725,7 @@ test("Open & order enters the saved table only after seating succeeds", async ()
   assert.deepEqual(actions, ["map", "A3", "menu"]);
   ctx.guestDialog.open = true;
   ctx.renderGuestStep();
-  await ctx.submitGuestStep({ ...event, submitter: ctx.guestSubmit });
+  await ctx.submitGuestStep({ ...event, currentTarget: ctx.guestDialog, submitter: ctx.guestSubmit });
   assert.deepEqual(actions, ["map", "A3", "menu", "map"]);
 });
 

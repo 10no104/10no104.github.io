@@ -6,6 +6,24 @@
   display: none;
 }
 
+.menu-page :is(.menu-tag, .menu-card-badge).sold-out {
+  background: #891c32;
+  color: #fff;
+}
+
+.menu-page :is(.menu-tag, .menu-card-badge).partly-sold-out {
+  background: #ffe7b7;
+  color: #6a370c;
+  text-shadow: none;
+}
+
+.menu-page .order-item-name .menu-tag.sold-out {
+  justify-self: start;
+  padding: 5px 8px;
+  font-size: .75rem;
+  box-shadow: none;
+}
+
 .menu-preview-gallery {
   position: relative;
   display: grid;

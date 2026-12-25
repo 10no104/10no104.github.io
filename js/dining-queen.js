@@ -125,8 +125,9 @@ async function startAuthorizedAdmin() {
   state.reservationRefreshHandle = window.setInterval(
     () => {
       if (!queenReservations.canSkipPoll()) void performAutoRefresh();
-      // Only an open order editor needs ongoing menu checks.
-      if (state.staffManualOrderOpen && !document.hidden && navigator.onLine !== false) {
+      // The open ticket board, order editor and notes share the revision check.
+      if (!document.hidden && navigator.onLine !== false && (state.staffManualOrderOpen
+          || queenMenuNotes.visible() || document.querySelector('[data-view="online"].is-active'))) {
         void loadDiningStaffMenu();
       }
     },
@@ -273,6 +274,7 @@ const state = {
   deferredPaymentRefreshPartyId: null,
   billChangedDuringCheck: false,
   staffMenuItems: [],
+  soldOutMenuIds: new Set(),
   menuLanguage: "en",
   menuCategories: new Map(),
   staffMenuLoaded: false,
@@ -1445,7 +1447,7 @@ async function submitGuestStep(event) {
   event.preventDefault();
   if (!guestDialog.open || !guestStep || guestSubmit.disabled || !guestInput.validity.valid) return;
   const step = guestStep;
-  const startOrder = !step.partyId && event.submitter === seatAndOrder;
+  const startOrder = !step.partyId && event.currentTarget === seatAndOrder;
   const count = guestInput.valueAsNumber;
   if (step.partyId) state.sizeSaving = true;
   else state.partySetupSaving = true;
@@ -1503,6 +1505,8 @@ async function submitGuestStep(event) {
     } else renderDiningRequests();
   }
 }
+// Enter still opens the table without starting an order.
+seatAndOrder.addEventListener("click", submitGuestStep);
 guestDialog.querySelector("form").addEventListener("submit", submitGuestStep);
 
 function renderPartySelectionBar() {
@@ -2714,6 +2718,10 @@ function businessDayPrompt(day) {
     message: day.can_seat ? "This business day is already open."
       : "This business day is closed. The next date starts at 6 AM Toronto time."
   };
+  if (day.sold_out !== undefined && (!Array.isArray(day.sold_out) ||
+      day.sold_out.some(item => !Number.isSafeInteger(item?.id) || item.id < 1))) return {
+    title: heading, message: "Could not verify the sold-out menu. Refresh Queen and try again."
+  };
   if (!Array.isArray(day.previous_days)) return {
     title: heading, message: "Could not verify the previous tables. Refresh Queen and try again."
   };
@@ -2760,20 +2768,26 @@ async function manageBusinessDay() {
     if (staffLocked) return;
     if (!day) return await queenMessage("Business day unavailable", "Check the connection and retry.");
     const prompt = businessDayPrompt(day);
-    const confirmed = await queenMessage(prompt.title, prompt.message, prompt.action);
+    const review = prompt.action && day.sold_out?.length ? queenMenuNotes.openingReview(day.sold_out) : null;
+    const confirmed = await queenMessage(prompt.title, prompt.message, prompt.action, review);
     if (!confirmed || !prompt.action || staffLocked) return;
+    const available = review && Object.fromEntries(Array.from(review.querySelectorAll("input:checked"),
+      input => [input.name, input.value === "yes"]));
     const result = await callQueenDiningRpc("open_dining_business_day", {
-      p_branch: QR_STORE, p_business_date: prompt.date, p_previous_days: day.previous_days
+      p_branch: QR_STORE, p_business_date: prompt.date, p_previous_days: day.previous_days,
+      ...(available && { p_menu_available: available })
     });
     if (result?.business_date !== prompt.date || result.status !== "OPEN") {
       throw new Error("Unexpected business day response");
     }
+    if (review) void loadDiningStaffMenu({ force: true });
     await Promise.all([refreshBusinessDay(), refreshDiningRequests()]);
     if (!staffLocked) await queenMessage(`Opened · ${prompt.date}`, `${branchLabel} is ready for seating.`);
   } catch (error) {
     await refreshBusinessDay();
     if (staffLocked) return;
     const message = /BALANCE_REMAINING/.test(error.message) ? "Settle unpaid tables, then try opening again."
+      : /BUSINESS_DAY_MENU_CHANGED/.test(error.message) ? "The sold-out menu changed. Review it and try opening again."
       : /BUSINESS_DAY_TABLES_ACTIVE/.test(error.message) ? "All tables and QR sessions must be closed before opening."
       : /BUSINESS_DATE_CHANGED|BUSINESS_DAY_ALREADY_OPEN|BUSINESS_DAY_TABLES_CHANGED/.test(error.message)
         ? "The date or tables changed. Review the current business day and try again."
@@ -2836,6 +2850,7 @@ function staffMenuRows(items) {
       <div class="staff-order-result" data-menu-type="${orderItemType(item)}" data-staff-menu-row="${item.id}">
         <div class="staff-order-result-copy">
           <strong>${escapeHtml(name)} <b>${formatRequestMoney(item.price)}</b></strong>
+          ${item.sold_out ? '<span class="sold-out-label">품절 · Sold out</span>' : ""}
         </div>
         <div class="staff-order-stepper">
           <button type="button" data-staff-menu-decrement="${item.id}" aria-label="Remove one ${escapeHtml(name)}"
@@ -2928,7 +2943,7 @@ function staffCartPreviewRows(items) {
     return `<li data-cart-item="${item.id}"${state.staffItemNotes[item.id]?.trim() ? " data-has-note" : ""}>
       <button type="button" data-show-cart-item="${item.id}" aria-controls="staffManualMenuResults"
         aria-label="Show ${escapeHtml(name)} in menu, quantity ${quantity}">
-        <b>${quantity}×</b><span>${escapeHtml(name)}</span>
+        <b>${quantity}×</b><span>${item.sold_out ? "품절 · " : ""}${escapeHtml(name)}</span>
         <strong>${displayCents(DiningBill.cents(item.price) * quantity)}</strong>
       </button>
     </li>`;
@@ -3075,6 +3090,7 @@ async function loadDiningStaffMenu({ force = false } = {}) {
   if (staffLocked || state.staffMenuBusy || state.staffManualOrderSaving ||
       (!force && state.staffMenuCheckedAt && Date.now() - state.staffMenuCheckedAt < STAFF_MENU_CHECK_MS)) return;
   state.staffMenuBusy = true;
+  queenMenuNotes.setBusy(true);
   state.staffMenuCheckedAt = Date.now();
   const branch = branchLabel.toLowerCase();
   try {
@@ -3106,6 +3122,7 @@ async function loadDiningStaffMenu({ force = false } = {}) {
       price: Number(item.price || 0)
     }));
     state.menuCategories = new Map(state.staffMenuItems.map(item => [item.id, item.category]));
+    state.soldOutMenuIds = new Set(state.staffMenuItems.filter(item => item.sold_out).map(item => item.id));
     state.staffMenuRevision = result.revision;
     state.staffMenuLoaded = true;
     state.staffMenuError = "";
@@ -3123,6 +3140,8 @@ async function loadDiningStaffMenu({ force = false } = {}) {
     renderTableOrderHistoryModal();
   } finally {
     state.staffMenuBusy = false;
+    queenMenuNotes.setBusy(false);
+    queenMenuNotes.render();
   }
 }
 
@@ -3967,6 +3986,7 @@ function renderOrderTicket(request) {
           const serving = state.requestUpdatingIds.has(target.requestId) || state.requestTransitionCooldownIds.has(target.requestId);
           const name = queenMenuName(item);
           const type = orderItemType(item);
+          const soldOut = !done && state.soldOutMenuIds.has(Number(String(item.menuId ?? item.menu_id).replace(/^menu-/, "")));
           const sources = item.undoTargets || [{ request, item }];
           const undo = sources.map(source => canUndoServe(source.request, source.item)
             ? correctionButton(source.request, source.item, "undo", sources.length > 1) : "").join("");
@@ -3981,6 +4001,7 @@ function renderOrderTicket(request) {
               <strong>${quantity}×</strong>
               <div class="request-item-row-copy">
                 <span>${escapeHtml(name)}</span>
+                ${soldOut ? '<span class="sold-out-label">품절 · Sold out</span>' : ""}
                 ${origin}
                 ${renderOrderItemCustomizations(item.customizations, item.note)}
                 ${(editing || (served && !done)) ? `<small>${served}/${quantity} served · ${quantity - served} left</small>` : ""}
@@ -6801,6 +6822,7 @@ document.getElementById("staffAuthPin").addEventListener("input", (event) => {
   language.addEventListener("change", () => {
     state.menuLanguage = language.value;
     save("language", language.value);
+    queenMenuNotes.render();
     renderDiningRequests();
   });
   document.getElementById("queenSettingsButton").addEventListener("click", () => {
@@ -6841,6 +6863,7 @@ initializeStaffAuth();
     views.forEach((view) => {
       view.classList.toggle("is-active", view.dataset.view === viewId);
     });
+    if (viewId === "notes") queenMenuNotes.show();
     refreshMapMinutes();
 
     if (syncHash) {

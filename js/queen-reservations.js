@@ -1,6 +1,6 @@
 // Shared by Queen reservations and the dining floor. Escape and backdrop taps
 // always cancel. Each message owns its result, even above another open dialog.
-function queenMessage(title, message, action = "") {
+function queenMessage(title, message, action = "", fields = null) {
   const dialog = document.createElement("dialog");
   dialog.className = "order-dialog queen-message";
   dialog.setAttribute("aria-label", title);
@@ -14,6 +14,7 @@ function queenMessage(title, message, action = "") {
   </form>`;
   dialog.querySelector("h3").textContent = title;
   dialog.querySelector("p").textContent = message;
+  if (fields) dialog.querySelector(".dialog-actions").before(fields);
   dialog.querySelector(".is-primary").textContent = action || "OK";
   if (!action) dialog.querySelector("[data-dismiss]").remove();
   dialog.addEventListener("click", event => {

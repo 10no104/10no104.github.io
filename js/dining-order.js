@@ -330,6 +330,7 @@ function normalizeMenuCustomizations(raw = []) {
         imageAlt: String(option?.imageAlt || option?.image_alt || "").trim(),
         emoji: String(option?.emoji || "").trim(),
         variantMenuId: option?.variantMenuId ?? option?.variant_menu_id ?? null,
+        variantSoldOut: option?.variantSoldOut === true,
         variantNameKo: String(option?.variantNameKo || option?.variant_name_ko || "").trim(),
         variantNameEn: String(option?.variantNameEn || option?.variant_name_en || "").trim(),
         variantDescription: String(option?.variantDescription || option?.variant_description || "").trim(),
@@ -381,6 +382,7 @@ function normalizeMenuRows(items = []) {
     .map((item) => ({
       id: item.id,
       flavor_group: item.flavor_group,
+      soldOut: item.sold_out === true,
       sortOrder: toSortOrder(item.all_sort_order ?? item.sort_order ?? ""),
       allSortOrder: toSortOrder(item.all_sort_order ?? item.sort_order ?? ""),
       categorySortOrder: toSortOrder(item.sort_order ?? ""),
@@ -415,6 +417,7 @@ function getFlavorFamilyOption(item, familyType, basePrice, index) {
     priceDelta: Number((itemPrice - basePrice).toFixed(2)),
     defaultSelected: index === 0,
     variantMenuId: item?.id ?? getMenuId(item),
+    variantSoldOut: item.soldOut,
     variantNameKo: item?.nameKo || "",
     variantNameEn: item?.nameEn || "",
     variantDescription: item?.description || "",
@@ -484,6 +487,8 @@ function buildFlavorFamilyItem({ members: variants, id: familyType, nameKo, name
   return {
     ...base,
     nameKo, nameEn, description,
+    soldOut: variants.every(item => item.soldOut),
+    hasSoldOutOptions: variants.some(item => item.soldOut),
     allSortOrder: first.allSortOrder,
     categorySortOrder: Math.min(...variants.map(item => item.categorySortOrder)),
     price: basePrice,
@@ -2061,6 +2066,10 @@ function setInitialOrderFields() {
   }
 }
 
+function cartMenuId(item) {
+  return item.variantMenuId != null ? getMenuId({ id: item.variantMenuId }) : item.menuId;
+}
+
 function buildOrderPayload(formValues) {
   return {
     branch: MENU_BRANCH,
@@ -2080,7 +2089,7 @@ function buildOrderPayload(formValues) {
     items: cartItems.map((item) => ({
       // Every flavor is a standalone menu row. The server validates its
       // availability, branch, price and toppings using this exact ID.
-      menuId: item.variantMenuId != null ? getMenuId({ id: item.variantMenuId }) : item.menuId,
+      menuId: cartMenuId(item),
       cartKey: item.cartKey,
       nameKo: item.nameKo,
       nameEn: item.nameEn,
@@ -2217,6 +2226,8 @@ function renderOrderSummary() {
     <div class="order-summary-row order-summary-grand-total"><span>${totalLabel}</span><strong>${formatCurrency(total)}</strong></div>
   `;
   const sentOrder = getSentOrderSummary();
+  // Resolve against the current rows, even if the selected flavor is now filtered out.
+  const soldOutIds = new Set(menuRows.filter(item => item.soldOut).map(getMenuId));
   const newItemsMarkup = cartItems.length
     ? cartItems
       .map((item) => {
@@ -2227,6 +2238,7 @@ function renderOrderSummary() {
               <div class="order-item-top">
                 <div class="order-item-name">
                   <strong>${escapeHtml(item.nameKo || item.nameEn)}</strong>
+                  ${soldOutIds.has(cartMenuId(item)) ? '<span class="menu-tag sold-out">Sold out</span>' : ""}
                   <span>${escapeHtml(item.nameEn || MenuCategories.display(item.category))}</span>
                   ${customizationSummary ? `<small class="order-item-customizations">${escapeHtml(customizationSummary)}</small>` : ""}
                 </div>
@@ -2465,6 +2477,8 @@ function renderMenu() {
   menuListEl.innerHTML = menuCards
     .map((item) => {
       const displayTags = [...item.tags.filter((tag) => tag.key !== "vegan"), ...getIngredientBadges(item)];
+      if (item.soldOut) displayTags.unshift({ label: "Sold out", color: "sold-out" });
+      else if (item.hasSoldOutOptions) displayTags.unshift({ label: "Some options sold out", color: "partly-sold-out" });
       const tagsHtml = displayTags
         .map((tag) => `<span class="menu-tag ${escapeHtml(tag.color)}">${escapeHtml(tag.label)}</span>`)
         .join("");
@@ -2523,6 +2537,7 @@ function getMenuDetailVariant(item, optionId = "") {
     || flavorGroup?.options.find((candidate) => candidate.defaultSelected)
     || null;
   const isFamilyVariant = Boolean(item?.flavorFamilyType && option);
+  const soldOut = isFamilyVariant ? option.variantSoldOut : item.soldOut;
   const ingredient = option
     ? (isFamilyVariant ? option.variantIngredient : (option.variantIngredient || item.ingredient || ""))
     : (item.ingredient || "");
@@ -2537,6 +2552,7 @@ function getMenuDetailVariant(item, optionId = "") {
     ...(variantTags || []).filter((tag) => tag.key !== "vegan"),
     ...ingredientBadges
   ].filter((tag, index, tags) => tags.findIndex((candidate) => candidate.label === tag.label) === index);
+  if (soldOut) displayTags.unshift({ label: "Sold out", color: "sold-out" });
   const price = option?.variantPrice != null
     ? Number(option.variantPrice)
     : Number((parsePriceNumber(item.price) + Number(option?.priceDelta || 0)).toFixed(2));
@@ -2544,6 +2560,7 @@ function getMenuDetailVariant(item, optionId = "") {
 
   return {
     option,
+    soldOut,
     optionIndex,
     optionCount: flavorGroup?.options.length || 1,
     nameKo: option?.variantNameKo || item.nameKo || item.nameEn || "Menu item",
@@ -2622,7 +2639,7 @@ function renderMenuDetailGallery(item) {
       ${loopCopy ? 'data-loop-copy aria-hidden="true"' : ""}
       ${image.groupId ? `data-flavor-group-id="${escapeHtml(image.groupId)}"` : ""}
       ${image.optionId ? `data-flavor-option-id="${escapeHtml(image.optionId)}"` : ""}
-      aria-label="${escapeHtml(image.label || `Photo ${index + 1}`)} · ${escapeHtml(formatCurrency(slidePrice))}${image.optionId ? " — view this menu" : ""}"
+      aria-label="${escapeHtml(image.label || `Photo ${index + 1}`)} · ${escapeHtml(formatCurrency(slidePrice))}${variant.soldOut ? " · Sold out" : ""}${image.optionId ? " — view this menu" : ""}"
     >
       ${hasFlavorChoice ? `
         <input

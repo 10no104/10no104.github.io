@@ -34,8 +34,8 @@ function queen(day) {
     formatRequestMoney: amount => "$" + amount.toFixed(2),
     renderPastOrderHistory() {}, renderServedOrderHistory() {},
     async refreshDiningRequests() { ctx.floorReads++; },
-    async queenMessage(title, message, action) {
-      ctx.prompts.push({ title, message, action });
+    async queenMessage(title, message, action, fields) {
+      ctx.prompts.push({ title, message, action, fields });
       return ctx.confirm;
     },
     async callQueenDiningRpc(name, args) {
@@ -77,6 +77,45 @@ test("one confirmation reviews every previous table and opens today with one req
   await button.click();
   assert.match(q.prompts.at(-1).message, /already open/);
   assert.equal(q.writes.length, 1);
+});
+
+test("opening sends one explicit answer per prior shortage and cancel saves neither change", async () => {
+  const items = [{ id: 7, name_ko: "치킨" }, { id: 9, name_ko: "김치전" }];
+  const q = queen({ ...pending, sold_out: items });
+  const fields = { querySelectorAll(selector) {
+    assert.equal(selector, "input:checked");
+    return [{ name: "7", value: "yes" }, { name: "9", value: "no" }];
+  } };
+  q.queenMenuNotes = { openingReview(rows) { assert.equal(rows, items); return fields; } };
+  let refreshes = 0;
+  q.loadDiningStaffMenu = ({ force }) => { if (force) refreshes++; };
+  q.confirm = false;
+  await q.manageBusinessDay();
+  assert.equal(q.prompts[0].fields, fields);
+  assert.equal(q.writes.length, 0);
+  assert.equal(refreshes, 0);
+  q.confirm = true;
+  await q.manageBusinessDay();
+  assert.equal(q.writes.length, 1);
+  assert.equal(q.writes[0].name, "open_dining_business_day");
+  assert.deepEqual({ ...q.writes[0].args.p_menu_available }, { 7: true, 9: false });
+  assert.equal(refreshes, 1);
+});
+
+test("only an actionable opening can show the menu review, and stale answers require a new review", async () => {
+  const sold_out = [{ id: 4 }];
+  for (const day of [{ ...pending, sold_out, can_manage: false }, { ...pending, sold_out: [{ id: -2 }] },
+    { ...pending, sold_out, previous_days: [{ ...prior, paid: 0 }] }]) {
+    const q = queen(day);
+    await q.manageBusinessDay();
+    assert.equal(q.prompts[0].fields, null);
+    assert.equal(q.writes.length, 0);
+  }
+  const q = queen({ ...pending, sold_out: [] });
+  q.failure = "BUSINESS_DAY_MENU_CHANGED";
+  await q.manageBusinessDay();
+  assert.match(q.prompts.at(-1).message, /sold-out menu changed/);
+  assert.equal(q.floorReads, 0);
 });
 
 test("a previously closed day or an empty floor still requires date confirmation", async () => {

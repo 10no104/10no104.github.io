@@ -69,9 +69,10 @@ test("both locations share their own validated menu across browse and service pa
       const mode = route === "menu" ? "browse" : "service";
       assert.ok(html.includes(`data-menu-mode="${mode}"`));
       assert.doesNotMatch(html, /supabase-js/);
-      for (const js of ["menu-loader", "menu-thumbnails", "dining-order"]) {
+      for (const js of ["menu-loader", "menu-thumbnails"]) {
         assert.ok(html.includes(js + ".js?v=20261223-menu2"));
       }
+      for (const type of ["js", "css"]) assert.ok(html.includes("dining-order." + type + "?v=20261225-1"));
       const { ctx, scripts, elements } = page(branch, mode, fetch, store);
       await ctx.bootstrap();
       assert.match(elements.menuList.innerHTML, /Soup/);
@@ -87,6 +88,54 @@ test("both locations share their own validated menu across browse and service pa
     assert.deepEqual(revisions, [null, "r1", "r1", "r2", "sold-out"]);
   }
   assert.equal(store.size, 2);
+});
+
+test("a new menu revision adds and clears sold-out badges on QR cards and details", async () => {
+  const branch = "uptown";
+  const store = new Map();
+  for (const [revision, sold_out] of [["a", false], ["b", true], ["c", false]]) {
+    const { ctx, elements } = page(branch, "service", async () =>
+      reply(menu(branch, [{ ...dish, sold_out }], revision)), store);
+    await ctx.bootstrap();
+    const card = vm.runInContext("menuCards[0]", ctx);
+    ctx.renderMenuDetailVariant(card);
+    assert.equal(elements.menuList.innerHTML.includes('menu-card-badge sold-out'), sold_out);
+    assert.equal(elements.menuList.innerHTML.includes('menu-tag sold-out'), sold_out);
+    assert.equal(elements.menuDetailTags.innerHTML.includes("Sold out"), sold_out);
+    assert.match(elements.menuList.innerHTML, /data-menu-id="menu-1"/);
+  }
+});
+
+test("mixed availability warns on a group and follows the selected flavor into the cart", async () => {
+  const group = { id: "soups", nameKo: "국", nameEn: "Soups", position: 1 };
+  const items = [
+    { ...dish, flavor_group: group, sold_out: true },
+    { ...dish, id: 2, name_en: "Stew", flavor_group: { ...group, position: 2 } }
+  ];
+  const { ctx, elements } = page("downtown", "browse", async () => reply(menu("downtown", items)));
+  await ctx.bootstrap();
+  assert.match(elements.menuList.innerHTML, /Some options sold out/);
+  assert.doesNotMatch(elements.menuList.innerHTML, />Sold out</);
+  const card = vm.runInContext("currentQrSession = {}; menuCards[0]", ctx);
+  elements.menuDetailGallery.children = [];
+  ctx.renderMenuDetailGallery(card);
+  assert.match(elements.menuDetailGallery.innerHTML, /Soup · [^"]+ · Sold out/);
+  assert.doesNotMatch(elements.menuDetailGallery.innerHTML, /Stew · [^"]+ · Sold out/);
+  for (const option of ctx.getMenuCustomizations(card)[0].options) {
+    ctx.renderMenuDetailVariant(card, option.id);
+    assert.equal(elements.menuDetailTags.innerHTML.includes("Sold out"), option.variantMenuId === 1);
+    assert.ok(ctx.addToCart(ctx.getMenuId(card), [option]));
+  }
+  const lines = elements.orderListMobile.innerHTML.split('<article class="order-item">');
+  assert.match(lines[1], /Sold out/);
+  assert.doesNotMatch(lines[2], /Sold out/);
+  assert.equal(elements.orderSubmitBtn.disabled, false);
+  assert.deepEqual(Array.from(ctx.buildOrderPayload({}).items, item => item.menuId), ["menu-1", "menu-2"]);
+  vm.runInContext("menuRows[1].soldOut = true; renderMenu();", ctx);
+  assert.match(elements.menuList.innerHTML, />Sold out</);
+  assert.doesNotMatch(elements.menuList.innerHTML, /Some options sold out/);
+  vm.runInContext("menuRows.forEach(item => item.soldOut = false); renderOrderSummary();", ctx);
+  assert.doesNotMatch(elements.orderListMobile.innerHTML, /Sold out/);
 });
 
 test("malformed data, rejected requests and mismatched revisions never publish cached prices", async () => {

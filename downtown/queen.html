@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20261223-16" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20261225-1" />
   <link rel="stylesheet" href="../css/queen-receipts.css?v=20261223-1" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261219-1" />
   <link rel="stylesheet" href="../css/downtown-map.css?v=20261219-1" />
@@ -231,13 +231,32 @@
     </section>
 
     <section class="app-view placeholder-view" data-view="notes">
-      <section class="purpose-hero">
+      <div class="note-tabs" role="group" aria-label="Staff notes">
+        <button type="button" data-note-tab="menu" aria-pressed="true" lang="ko">메뉴 관리</button>
+        <button type="button" data-note-tab="guide" aria-pressed="false" lang="ko">사용 안내</button>
+      </div>
+      <section class="purpose-panel menu-notes" data-note-panel="menu" lang="ko">
+        <div class="menu-notes-heading">
+          <h3>오늘 품절 <span id="soldOutCount">—</span></h3>
+          <button type="button" id="menuNotesRefresh">새로고침</button>
+        </div>
+        <p>품절은 이 지점의 Queen과 손님용 메뉴에 표시되며 주문은 계속 가능합니다.</p>
+        <div class="menu-notes-filters">
+          <input type="search" id="menuNotesSearch" class="staff-order-search" aria-label="메뉴 검색"
+            placeholder="메뉴 검색 · 한글 / EN / ㅊㅋ" autocomplete="off">
+          <select id="menuNotesCategory" aria-label="카테고리"><option value="All">전체 메뉴</option></select>
+          <button type="button" id="menuNotesOnly" aria-pressed="false">품절만 보기</button>
+        </div>
+        <p id="menuNotesStatus" role="status">메뉴를 불러오는 중…</p>
+        <ul id="menuNotesList" aria-label="메뉴별 품절 상태"></ul>
+      </section>
+      <section class="purpose-hero" data-note-panel="guide" hidden>
         <p class="purpose-kicker">EHWA Downtown</p>
         <h2>Staff notes</h2>
-        <p>From 6 AM Toronto time, tap Open day. Check the date and any tables left open from previous days. Settle unpaid bills first. Confirming closes those tables, releases their QR cards and starts the new day.</p>
+        <p>From 6 AM Toronto time, tap Open day. Check the date and any tables left open from previous days. Settle unpaid bills first. Check which sold-out items are back in stock. Confirming saves the menu status, closes those tables, releases their QR cards and starts the new day.</p>
       </section>
 
-      <section class="purpose-panel">
+      <section class="purpose-panel" data-note-panel="guide" hidden>
         <h3>Quick reference</h3>
         <div class="note-grid">
           <article class="note-card">
@@ -458,8 +477,8 @@
       <p id="guestCountError" role="alert" hidden></p>
       <div class="dialog-actions">
         <button type="button" data-dismiss>Back</button>
+        <button type="button" id="seatAndOrder" disabled>Open &amp; order</button>
         <button type="submit" class="is-primary" disabled>Open table</button>
-        <button type="submit" id="seatAndOrder" disabled>Open &amp; order</button>
       </div>
     </form>
   </dialog>
@@ -588,11 +607,12 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
   <script src="../js/reservation-api.js?v=20261218-6"></script>
   <script src="../js/reservation-ui.js?v=20261219-1"></script>
-  <script src="../js/queen-reservations.js?v=20261222-7"></script>
+  <script src="../js/queen-reservations.js?v=20261225-1"></script>
   <script src="../js/dining-bill.js?v=20261222-6"></script>
   <script src="../js/dining-menu-search.js?v=20261221-1"></script>
   <script src="../js/dining-staff.js?v=20261223-1"></script>
-  <script src="../js/dining-queen.js?v=20261223-board2"></script>
+  <script src="../js/queen-menu.js?v=20261225-1"></script>
+  <script src="../js/dining-queen.js?v=20261225-1"></script>
   <script src="../js/queen-receipts.js?v=20261223-2"></script>
 </body>
 </html>

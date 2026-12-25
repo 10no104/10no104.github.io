@@ -13,6 +13,7 @@ function queen() {
   const ctx = vm.createContext({
     branchLabel: "Uptown", state, staffLocked: false, Date: { now: () => now },
     window: {}, console: { error() {} }, renderTableOrderHistoryModal() {},
+    queenMenuNotes: { setBusy() {}, render() {} },
     renderDiningRequests() { calls.push("render"); },
     async callQueenDiningRpc(name, args) {
       assert.equal(name, "get_dining_staff_menu_if_changed");
@@ -43,6 +44,22 @@ test("staff checks are shared, and an unchanged menu leaves the editor untouched
   await ctx.loadDiningStaffMenu();
   assert.deepEqual(calls, [null, "render", "A"]);
   assert.equal(state.staffMenuItems, items);
+});
+
+test("sold-out changes update the board, preserving the cart and the order of the staff menu", async () => {
+  const { ctx, state } = queen();
+  state.staffManualCart = { 2: 3 };
+  ctx.result = { ...menu, items: menu.items.map(item => ({ ...item, sold_out: item.id === 2 })) };
+  await ctx.loadDiningStaffMenu();
+  assert.deepEqual([...state.soldOutMenuIds], [2]);
+  assert.equal(ctx.staffCartItems()[0].sold_out, true);
+  assert.equal(ctx.unavailableStaffCartIds().length, 0);
+  ctx.result = { ...menu, revision: "B", items: menu.items.map(item => ({ ...item, sold_out: false })) };
+  await ctx.loadDiningStaffMenu({ force: true });
+  assert.equal(state.soldOutMenuIds.size, 0);
+  assert.equal(ctx.staffCartItems()[0].sold_out, false);
+  assert.deepEqual(state.staffManualCart, { 2: 3 });
+  assert.deepEqual([...state.staffMenuItems].map(item => item.id), [1, 2]);
 });
 
 test("price changes are shown and a sold-out draft cannot submit only its remaining lines", async () => {

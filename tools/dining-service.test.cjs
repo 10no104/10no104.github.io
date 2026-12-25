@@ -9,7 +9,7 @@ function board() {
   const state = {
     orderEditMode: false, businessDay: { status: "OPEN" }, partyArchitectureAvailable: true,
     partySnapshot: { parties: [{ id: 2, status: "ACTIVE" }, { id: 3, status: "CLOSED" }], partyTables: [] },
-    requestUpdatingIds: new Set(), requestTransitionCooldownIds: new Set(), menuCategories: new Map()
+    requestUpdatingIds: new Set(), requestTransitionCooldownIds: new Set(), menuCategories: new Map(), soldOutMenuIds: new Set()
   };
   const ctx = vm.createContext({
     state, REQUEST_STATUS_LABELS: {}, requestCurrency: new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" })
@@ -39,6 +39,18 @@ const order = (id, items, status = "preparing", party_id = 2) => ({
 });
 const undoTargets = html => [...html.matchAll(/data-correction="undo" data-request-id="(\d+)"\s+data-correct-item="(\d+)"/g)]
   .map(([, request, item]) => [Number(request), Number(item)]);
+
+test("live tickets show current shortages on unserved items only, with either menu id format", () => {
+  const q = board();
+  q.state.soldOutMenuIds.add(4);
+  for (const menuId of [4, "menu-4"]) {
+    const item = { ...line(101, 0), menuId };
+    assert.match(q.renderOrderTicket(order(1, [item])), /품절 · Sold out/);
+    assert.doesNotMatch(q.renderOrderTicket(order(1, [{ ...item, menuId: 40 }])), /Sold out/);
+    assert.doesNotMatch(q.renderOrderTicket(order(1, [line(101, 2)])), /Sold out/);
+    assert.doesNotMatch(q.renderCompletedNote(order(1, [item], "completed")), /Sold out/);
+  }
+});
 
 test("tickets on a merged table keep their original seat and Serve targets distinct", () => {
   const q = board();
