@@ -3267,8 +3267,8 @@
 
         <div class="workspace" id="menuWorkspace" hidden>
           <div class="menu-branch-tabs" id="menuModeTabs" role="group" aria-label="메뉴 편집 모드">
-            <button data-menu-mode="compare" type="button" aria-pressed="true">두 지점 비교</button>
-            <button data-menu-mode="flavors" type="button" aria-pressed="false">QR 맛 묶음</button>
+            <button data-menu-mode="compare" type="button" aria-pressed="true">메뉴 관리</button>
+            <button data-menu-mode="flavors" type="button" aria-pressed="false">묶음 관리</button>
             <button data-menu-mode="order" type="button" aria-pressed="false">순서</button>
           </div>
           <div class="toolbar">
@@ -3282,7 +3282,7 @@
                 <select id="menuCategoryFilter"></select>
               </div>
               <div class="field" id="menuComparisonFilter" hidden>
-                <label for="menuCompareFilter">비교 필터</label>
+                <label for="menuCompareFilter">표시 조건</label>
                 <select id="menuCompareFilter">
                   <option value="all">전체 메뉴</option>
                   <option value="details">가격·설명이 다른 메뉴</option>
@@ -3312,7 +3312,7 @@
 
           <section class="menu-mode-panel" id="menuFlavorPanel">
             <div class="flavor-panel-head">
-              <p>손님이 QR 메뉴에서 사진을 넘겨 맛을 선택합니다. 노출 중인 맛이 하나면 단일 메뉴로 표시됩니다.</p>
+              <p>한 메뉴로 보여줄 맛을 묶고 대표 사진과 맛별 순서를 정하세요. 노출 중인 맛이 하나면 단일 메뉴로 표시됩니다.</p>
               <button type="button" class="pill-btn primary" id="newFlavorGroup">새 묶음 만들기</button>
             </div>
             <div class="menu-list" id="flavorGroupList"></div>
@@ -3328,7 +3328,7 @@
               </div>
               <div class="order-box">
                 <h4 id="menuOrderHeading">전체 보기 순서</h4>
-                <p class="menu-order-hint">묶음은 한 번에 이동합니다. 메뉴 번호는 카테고리 안의 순서에 따라 정해집니다. 맛별 순서는 ‘QR 맛 묶음’에서 바꾸세요.</p>
+                <p class="menu-order-hint">묶음은 한 번에 이동합니다. 메뉴 번호는 카테고리 안의 순서에 따라 정해집니다. 맛별 순서는 ‘묶음 관리’에서 바꾸세요.</p>
                 <div class="menu-order-list" id="menuOrderList"></div>
                 <div class="order-actions">
                   <button class="pill-btn primary" id="menuSaveMenuOrderBtn" type="button">순서 저장</button>
@@ -3511,7 +3511,7 @@
 
   <dialog id="flavorDialog" aria-labelledby="flavorTitle">
     <div class="modal-head">
-      <h3 id="flavorTitle">QR 맛 묶음</h3>
+      <h3 id="flavorTitle">묶음 관리</h3>
       <button class="icon-btn" type="button" data-close-flavors aria-label="닫기">×</button>
     </div>
     <form class="modal-form" id="flavorForm">
@@ -3522,7 +3522,7 @@
         <label class="field">묶음 이름 (영어)
           <input id="flavorEn" placeholder="Chicken Wings" />
         </label>
-        <label class="field full">QR 카드 설명
+        <label class="field full">묶음 설명
           <textarea id="flavorDescription" rows="2" placeholder="Swipe to choose a flavor."></textarea>
         </label>
       </div>
@@ -3535,7 +3535,7 @@
           <option value="manual">직접 정렬</option>
         </select>
       </label>
-      <small>대표 사진은 QR 목록에만 표시됩니다. 메뉴를 열면 첫 번째로 노출되는 맛이 선택됩니다.</small>
+      <small>대표 사진은 손님용 메뉴 목록에 표시됩니다. 메뉴를 열면 첫 번째로 노출되는 맛이 선택됩니다.</small>
       <label class="flavor-auto-cover"><input type="radio" name="flavorCover" id="flavorAutoCover" value="" /> 첫 번째 맛의 사진 자동 사용</label>
       <div id="flavorMembers"></div>
       <div role="status" id="flavorStatus"></div>
@@ -3600,9 +3600,9 @@
             <input id="menuEditSortOrder" name="sort_order" type="number" inputmode="numeric" />
           </div>
           <div class="field full">
-            <label for="menuEditFlavor">QR 맛 묶음</label>
+            <label for="menuEditFlavor">메뉴 묶음</label>
             <select id="menuEditFlavor"></select>
-            <small class="menu-order-hint" id="menuEditOrderHint" hidden>이 맛은 묶음과 함께 이동합니다. 묶음의 위치는 ‘순서’에서, 맛별 순서는 ‘QR 맛 묶음’에서 바꾸세요.</small>
+            <small class="menu-order-hint" id="menuEditOrderHint" hidden>묶음의 위치는 ‘순서’에서, 맛별 순서는 ‘묶음 관리’에서 바꾸세요.</small>
           </div>
           <div class="field full">
             <label for="menuEditDescription">설명</label>
@@ -3730,8 +3730,8 @@
   <script src="js/reservation-ui.js?v=20261219-1"></script>
   <script src="js/menu-categories.js?v=1"></script>
   <script src="js/menu-flavors.js?v=2"></script>
-  <script src="js/king-menu.js?v=20261225-1"></script>
-  <script src="js/king-flavors.js?v=20261225-1"></script>
-  <script src="js/king-admin.js?v=20261225-1"></script>
+  <script src="js/king-menu.js?v=20261225-2"></script>
+  <script src="js/king-flavors.js?v=20261225-2"></script>
+  <script src="js/king-admin.js?v=20261225-2"></script>
 </body>
 </html>

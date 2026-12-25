@@ -36,7 +36,7 @@ const KingFlavors = (() => {
               <strong>맛 편집</strong>
             </button>`).join("")}</div>
         </article>`;
-      }).join("") || '<div class="empty-state">이 지점에는 QR 맛 묶음이 없습니다.</div>';
+      }).join("") || '<div class="empty-state">이 지점에는 등록된 묶음이 없습니다.</div>';
     }
 
     function renderMembers() {
@@ -66,7 +66,7 @@ const KingFlavors = (() => {
           ` : ""}
           <button class="chip-btn" type="button" data-step="0">빼기</button>
         </div>`).join("");
-      el("flavorStatus").textContent = members.length === 1 ? "두 번째 맛을 추가하면 QR에서 한 카드로 묶입니다."
+      el("flavorStatus").textContent = members.length === 1 ? "두 번째 맛을 추가하면 손님에게 한 메뉴로 표시됩니다."
         : members.length && !sameMembers ? "현재 메뉴 번호입니다. 저장하면 묶음 순서대로 번호가 다시 매겨집니다." : "";
     }
 
@@ -75,7 +75,7 @@ const KingFlavors = (() => {
       members = group ? [...group.members] : [];
       selectedCover = members.find(item => item.flavor_group?.cover) || null;
       el("flavorSort").value = group?.sort || "price";
-      el("flavorTitle").textContent = formatBranchLabel(branch) + (group ? " · 묶음 편집" : " · 새 맛 묶음");
+      el("flavorTitle").textContent = formatBranchLabel(branch) + (group ? " · 묶음 편집" : " · 새 묶음 만들기");
       el("flavorKo").value = group?.nameKo || "";
       el("flavorEn").value = group?.nameEn || "";
       el("flavorDescription").value = group?.description || "";
@@ -107,7 +107,7 @@ const KingFlavors = (() => {
         await saveBranchChanges(branch, changes);
         dialog.close();
         renderMenu();
-        setMenuStatus(`${formatBranchLabel(branch)} QR 맛 묶음을 ${remove ? "해제" : "저장"}했습니다.`, "success");
+        setMenuStatus(`${formatBranchLabel(branch)} 메뉴 묶음을 ${remove ? "해제" : "저장"}했습니다.`, "success");
       } catch (error) {
         status.textContent = error.message;
       }

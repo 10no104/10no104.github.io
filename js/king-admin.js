@@ -1640,7 +1640,7 @@
   }
 
   function menuCaption(item, branch) {
-    return `<div class="menu-caption">${escapeHtml([formatBranchLabel(branch), item.category, item.label, item.flavor_group && `QR ${item.flavor_group.nameKo}`].filter(Boolean).join(" · "))}
+    return `<div class="menu-caption">${escapeHtml([formatBranchLabel(branch), item.category, item.label, item.flavor_group && `${item.flavor_group.nameKo} 묶음`].filter(Boolean).join(" · "))}
       ${item.is_available ? "" : "<strong>숨김</strong>"}</div>`;
   }
 
@@ -1690,7 +1690,7 @@
       ${menuCaption(item, branch)}
       ${menuPreview(item, branch)}
       ${changes.includes("flavor_group") ? `<small>${item.flavor_group
-        ? escFlavorSummary(item.flavor_group) : "QR 단일 메뉴"}</small>` : ""}
+        ? escFlavorSummary(item.flavor_group) : "단일 메뉴"}</small>` : ""}
       ${changes.filter(key => ["tags", "ingredient", "romanized_name"].includes(key))
         .map(key => `<small>${KingMenu.fields[key]} · ${escapeHtml(item[key] || "없음")}</small>`).join("")}
       <button class="pill-btn" type="button" data-menu-edit="${item.id}" data-branch="${branch}">${label} 편집</button>
@@ -1760,7 +1760,7 @@
             <div class="menu-diff ${notes.length ? "has-diff" : ""}">${notes.join(" · ") || "메뉴 정보 및 사진 동일"}</div>
             ${KingMenu.branches.map(branch => renderFamilySide(card, branch)).join("")}
           </div>
-          <span class="menu-family-toggle">맛별 비교 · 편집</span>
+          <span class="menu-family-toggle">맛별 보기 · 편집</span>
         </summary>
         <div class="menu-family-rows">${details.map(renderComparisonRow).join("")}</div>
       </details>`;
