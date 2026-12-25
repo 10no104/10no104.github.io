@@ -11,6 +11,81 @@ const KingMenu = (() => {
     return item.branches === "both" || item.branches === branch;
   }
 
+  // Match the guest menu's order before it collapses flavors into cards.
+  function compareOrder(field) {
+    const rank = item => Number(item[field] ?? item.sort_order ?? 0);
+    return (a, b) => rank(a) - rank(b) || a.id - b.id;
+  }
+
+  function orderAnchor(members, field) {
+    const sorted = [...members].sort(compareOrder(field));
+    return sorted.find(item => item.is_available !== false) || sorted[0];
+  }
+
+  function groupOrder(members) {
+    const all = orderAnchor(members, "all_sort_order");
+    return {
+      sort_order: orderAnchor(members, "sort_order").sort_order,
+      all_sort_order: all.all_sort_order ?? all.sort_order
+    };
+  }
+
+  // The caller supplies one branch, including hidden items. Keep the entire
+  // group together even when only one flavor is currently visible to guests.
+  function orderRows(items, view, flavors) {
+    const all = view === "all";
+    const field = all ? "all_sort_order" : "sort_order";
+    const scope = all ? items : items.filter(item => item.category === view);
+    const compare = compareOrder(field);
+    return flavors.collapse(scope, group => ({
+      item: orderAnchor(group.members, field), group, members: group.members
+    })).map(row => row.group ? row : { item: row, members: [row] })
+      .sort((a, b) => compare(a.item, b.item));
+  }
+
+  // A group takes one sortable slot, but every real dish gets its own display
+  // number. Use the full category, including hidden flavors, before filtering.
+  function numberRows(rows, categoryIndex, numbers = new Map()) {
+    let next = (categoryIndex + 1) * 1000 + 1;
+    for (const { members } of rows) {
+      const range = members.length === 1 ? String(next) : `${next}–${next + members.length - 1}`;
+      for (const member of members) numbers.set(member.id, { number: next++, range });
+    }
+    return numbers;
+  }
+
+  function menuNumbers(items, categories, flavors) {
+    const numbers = new Map();
+    categories.forEach((category, index) => {
+      numberRows(orderRows(items, category, flavors), index, numbers);
+    });
+    return numbers;
+  }
+
+  // Only moving category tabs should reassign category ranges. Older menus
+  // can have arbitrary sort values, so keep the category's first visible rank.
+  function categoryBase(rows) {
+    const visible = rows.filter(row => row.item.is_available !== false);
+    const anchors = visible.length ? visible : rows;
+    const first = Math.min(...anchors.map(row => row.item.sort_order ?? 0));
+    return first - (rows.indexOf(anchors[0]) + 1) * 10;
+  }
+
+  function orderChanges(rows, field, base) {
+    if (base == null) base = field === "sort_order" && rows.length ? categoryBase(rows) : 0;
+    return rows.flatMap(({ members }, index) => {
+      const rank = base + (index + 1) * 10;
+      return members.map(item => {
+        const fields = { [field]: rank };
+        // Preserve the effective All position when it still falls back to category order.
+        if (field === "sort_order" && item.all_sort_order == null && item.sort_order !== rank) {
+          fields.all_sort_order = item.sort_order ?? 0;
+        }
+        return change(item, fields);
+      });
+    }).filter(Boolean);
+  }
+
   function key(value) {
     return String(value ?? "").normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
   }
@@ -157,7 +232,8 @@ const KingMenu = (() => {
     return { id: item.id, updated_at: item.updated_at, fields };
   }
 
-  return { branches, fields, includes, compare, comparisonCards, differences, change };
+  return { branches, fields, includes, compare, comparisonCards, differences, change,
+    compareOrder, groupOrder, orderRows, orderChanges, numberRows, menuNumbers };
 })();
 
 if (typeof module !== "undefined") module.exports = KingMenu;

@@ -71,12 +71,14 @@
     menuSession: null,
     refSession: null,
     menuItems: [],
+    menuNumbers: {},
     menuSearch: "",
     menuCategory: "all",
     menuBranch: "downtown",
     menuMode: "compare",
     menuUnique: false,
     menuOrderView: "all",
+    menuOrderRows: [],
     categoryOrder: [],
     menuSaving: false,
     menuEditor: null,
@@ -1195,41 +1197,23 @@
     return state.menuItems.filter(item => state.menuMode === "compare" || KingMenu.includes(item, state.menuBranch));
   }
 
-  function getOrderValue(item, field) {
-    const value = Number(item?.[field] ?? item?.sort_order);
-    return Number.isFinite(value) ? value : Number.MAX_SAFE_INTEGER;
-  }
-
-  function compareByMenuField(field, a, b) {
-    const orderA = getOrderValue(a, field);
-    const orderB = getOrderValue(b, field);
-    if (orderA !== orderB) return orderA - orderB;
-    return Number(a.id || 0) - Number(b.id || 0);
-  }
-
-  function compareMenuItems(a, b) {
-    return compareByMenuField("sort_order", a, b);
-  }
-
-  function compareAllMenuItems(a, b) {
-    const orderA = getOrderValue(a, "all_sort_order");
-    const orderB = getOrderValue(b, "all_sort_order");
-    if (orderA !== orderB) return orderA - orderB;
-    return compareMenuItems(a, b);
+  function menuOrderRows(view) {
+    return KingMenu.orderRows(branchItems(), view, MenuFlavors);
   }
 
   function pinnedCategory(category) {
     return category.toLowerCase().includes("drink");
   }
 
-  function getCategories() {
-    return [...state.categoryOrder.filter(pinnedCategory), ...state.categoryOrder.filter(category => !pinnedCategory(category))];
+  function getCategories(order = state.categoryOrder) {
+    return [...order.filter(pinnedCategory), ...order.filter(category => !pinnedCategory(category))];
   }
 
-  function syncCategoryOrder() {
+  function discoverCategoryOrder(items) {
     const categoryStats = new Map();
-    branchItems().forEach((item) => {
-      if (!item.category) return;
+    const visibleCategories = new Set(items.filter(item => item.is_available).map(item => item.category));
+    items.forEach((item) => {
+      if (!item.category || (!item.is_available && visibleCategories.has(item.category))) return;
       const order = Number.isFinite(Number(item.sort_order)) ? Number(item.sort_order) : Number.MAX_SAFE_INTEGER;
       if (!categoryStats.has(item.category)) {
         categoryStats.set(item.category, order);
@@ -1238,7 +1222,7 @@
       }
     });
 
-    const discovered = [...categoryStats.entries()]
+    return [...categoryStats.entries()]
       .sort((a, b) => {
         if (a[1] !== b[1]) return a[1] - b[1];
         const preferred = DEFAULT_CATEGORY_ORDER.indexOf(a[0]) - DEFAULT_CATEGORY_ORDER.indexOf(b[0]);
@@ -1248,8 +1232,10 @@
         return a[0].localeCompare(b[0]);
       })
       .map(([category]) => category);
+  }
 
-    state.categoryOrder = discovered;
+  function syncCategoryOrder() {
+    state.categoryOrder = discoverCategoryOrder(branchItems());
     if (state.menuCategory !== "all" && !state.categoryOrder.includes(state.menuCategory)) {
       state.menuCategory = "all";
     }
@@ -1265,6 +1251,7 @@
         if (state.menuCategory !== "all" && item.category !== state.menuCategory) return false;
         if (!query) return true;
         return [
+          ...KingMenu.branches.map(branch => state.menuNumbers[branch]?.get(item.id)?.number),
           item.category,
           item.label,
           item.name_ko,
@@ -1279,11 +1266,7 @@
           item.branches
         ].filter(Boolean).some((value) => String(value).toLowerCase().includes(query));
       })
-      .sort((a, b) => {
-        return state.menuCategory === "all"
-          ? compareAllMenuItems(a, b)
-          : compareMenuItems(a, b);
-      });
+      .sort(KingMenu.compareOrder(state.menuCategory === "all" ? "all_sort_order" : "sort_order"));
   }
 
   function refreshCategoryControls() {
@@ -1345,6 +1328,8 @@
       state.accessRequests = [];
       state.employees = [];
       state.menuItems = [];
+      state.menuNumbers = {};
+      state.menuOrderRows = [];
       renderEmployees();
       renderMenu();
     }
@@ -1556,7 +1541,7 @@
       setMenuStatus(error.message, "error");
       return;
     }
-    state.menuItems = displayMenuItems(data);
+    setMenuItems(data);
     renderMenu();
     setMenuStatus();
   }
@@ -1631,14 +1616,21 @@
     if (container) container.innerHTML = renderTokenPicker(field, value);
   }
 
-  function menuPreview(item, count = 0) {
+  function numberBadge(value) {
+    return value ? `<span class="menu-number">${escapeHtml(value)}</span> ` : "";
+  }
+
+  function menuPreview(item, branch, original = item) {
+    const count = item.group?.members.length || 0;
+    const entry = state.menuNumbers[branch]?.get(item.group?.members[0].id ?? original?.id);
+    const number = count ? entry?.range : entry?.number;
     return `
       <div class="menu-preview-visual">
         ${count ? `<div class="menu-qr-cover" data-count="${count} MENUS">` : ""}
         <img class="menu-preview-image" data-preview-image src="${escapeHtml(item.image_url || FALLBACK_IMAGE)}" alt="${escapeHtml(item.name_en || item.name_ko || "메뉴 사진")}" loading="lazy" />
         ${count ? "</div>" : ""}
         <div class="menu-preview-content">
-          <p class="menu-preview-name-ko" data-preview-name-ko>${escapeHtml(item.name_ko || item.name_en || "이름 없음")}</p>
+          <p class="menu-preview-name-ko" data-preview-name-ko>${numberBadge(number)}${escapeHtml(item.name_ko || item.name_en || "이름 없음")}</p>
           <p class="menu-preview-name-en" data-preview-name-en>${escapeHtml(item.name_en)}</p>
           <p class="menu-preview-desc" data-preview-description>${escapeHtml(item.description)}</p>
           <div class="menu-meta" data-preview-tags>${renderTagBadgesFromValues(item.tags, item.ingredient)}</div>
@@ -1671,6 +1663,12 @@
       scrollSpeed: 12
     };
     if (handle) config.handle = handle;
+    if (key === "menu") {
+      config.filter = "button, summary";
+      config.preventOnFilter = false;
+      config.onEnd = updateOrderNumbers;
+    }
+    if (key === "category") config.onEnd = updateCategoryNumbers;
     state.sortables[key] = window.Sortable.create(element, config);
   }
 
@@ -1690,7 +1688,7 @@
     }
     return `<section class="menu-side">
       ${menuCaption(item, branch)}
-      ${menuPreview(item)}
+      ${menuPreview(item, branch)}
       ${changes.includes("flavor_group") ? `<small>${item.flavor_group
         ? escFlavorSummary(item.flavor_group) : "QR 단일 메뉴"}</small>` : ""}
       ${changes.filter(key => ["tags", "ingredient", "romanized_name"].includes(key))
@@ -1720,10 +1718,9 @@
 
   function renderFamilySide(card, branch) {
     const previews = card[branch].map(item => {
-      const count = item.group?.members.length || 0;
       return `<div class="menu-qr-preview">
         ${menuCaption(item, branch)}
-        ${menuPreview(item, count)}
+        ${menuPreview(item, branch)}
       </div>`;
     });
     return `<div class="menu-side">${previews.join("") ||
@@ -1783,21 +1780,31 @@
   function renderCategoryOrder() {
     const categories = state.categoryOrder.filter(category => !pinnedCategory(category));
     const pinned = state.categoryOrder.filter(pinnedCategory);
-    byId("menuOrderNote").textContent = pinned.length ? `${pinned.join(", ")} 탭은 전체 바로 뒤에 고정됩니다.` : "";
+    const fixed = pinned.map((category, index) => `${category}(${(index + 1) * 1000}번대)`).join(", ");
+    byId("menuOrderNote").textContent = (fixed ? `${fixed} 탭은 전체 바로 뒤에 고정됩니다. ` : "")
+      + "카테고리를 옮기면 해당 메뉴의 번호대도 바뀝니다.";
     refs.menuCategoryOrderList.innerHTML = categories.length
       ? categories.map((category) => {
-        const count = branchItems().filter((item) => item.category === category).length;
+        const count = menuOrderRows(category).length;
         return `
           <article class="category-order-row" data-category="${escapeHtml(category)}">
             <div class="order-row-title">
-              <strong>${escapeHtml(category)}</strong>
+              <strong><span class="menu-number"></span> ${escapeHtml(category)}</strong>
               <span>${count}개 메뉴</span>
             </div>
           </article>
         `;
       }).join("")
       : '<div class="empty-state">불러온 카테고리가 없습니다.</div>';
+    updateCategoryNumbers();
     setupSortable("category", refs.menuCategoryOrderList);
+  }
+
+  function updateCategoryNumbers() {
+    const fixed = state.categoryOrder.filter(pinnedCategory).length;
+    refs.menuCategoryOrderList.querySelectorAll(".menu-number").forEach((label, index) => {
+      label.textContent = `${(fixed + index + 1) * 1000}번대`;
+    });
   }
 
   function renderOrderChips() {
@@ -1810,25 +1817,64 @@
     ].join("");
   }
 
+  function renderMenuOrderRow({ item, members, group }, index) {
+    const name = escapeHtml(group?.nameKo || item.name_ko || item.name_en || "이름 없음");
+    const hidden = members.filter(member => !member.is_available).length;
+    const info = [
+      item.category || "미분류", group ? group.nameEn : item.name_en,
+      members.every(member => member.branches === "both") ? "공통" : "",
+      hidden === members.length ? "숨김" : hidden ? `${hidden}개 숨김` : ""
+    ].filter(Boolean).join(" · ");
+    const names = group && members.map(member =>
+      `<span><b></b> ${escapeHtml(member.name_ko || member.name_en)}${member.is_available ? "" : " (숨김)"}</span>`
+    ).join("");
+    const flavors = group ? `<div class="menu-order-flavors">${names}</div>` : "";
+    return `
+      <article class="menu-order-row" data-order-index="${index}">
+        <span class="menu-order-handle" aria-hidden="true"></span>
+        <div class="order-row-title">
+          <strong><span class="menu-number"></span> ${name}${group ? ` <b class="menu-order-badge">묶음 · 맛 ${members.length}개</b>` : ""}</strong>
+          <span>${escapeHtml(info)}</span>
+          ${members.length > 4 ? `<details><summary>맛별 번호 보기</summary>${flavors}</details>` : flavors}
+        </div>
+        <div class="menu-order-move">
+          <button type="button" data-move="-1" aria-label="${name} 위로 이동">↑</button>
+          <button type="button" data-move="1" aria-label="${name} 아래로 이동">↓</button>
+        </div>
+      </article>`;
+  }
+
+  function orderedRows() {
+    return Array.from(refs.menuOrderList.querySelectorAll("[data-order-index]"),
+      row => state.menuOrderRows[row.dataset.orderIndex]);
+  }
+
+  function updateOrderNumbers() {
+    const view = state.menuOrderView;
+    const rows = orderedRows();
+    // Moving a card in All never changes its position inside its category.
+    const numbers = view === "all" ? state.menuNumbers[state.menuBranch]
+      : KingMenu.numberRows(rows, getCategories().indexOf(view));
+    refs.menuOrderList.querySelectorAll("[data-order-index]").forEach((node, index) => {
+      const { members } = rows[index];
+      node.querySelector(".menu-number").textContent = numbers.get(members[0].id)?.range || "";
+      node.querySelectorAll(".menu-order-flavors b").forEach((label, i) => {
+        label.textContent = numbers.get(members[i].id)?.number || "";
+      });
+    });
+  }
+
   function renderMenuOrder() {
-    const isAll = state.menuOrderView === "all";
-    const items = isAll
-      ? branchItems().sort(compareAllMenuItems)
-      : branchItems()
-        .filter((item) => item.category === state.menuOrderView)
-        .sort(compareMenuItems);
-    refs.menuOrderHeading.textContent = `${formatBranchLabel(state.menuBranch)} · ${isAll ? "전체 보기" : state.menuOrderView} 순서`;
-    refs.menuOrderList.innerHTML = items.length
-      ? items.map((item) => `
-        <article class="menu-order-row" data-menu-id="${escapeHtml(item.id)}">
-          <div class="order-row-title">
-            <strong>${escapeHtml(item.name_ko || item.name_en || "이름 없음")}</strong>
-            <span>${escapeHtml(item.category || "미분류")} / ${escapeHtml(item.name_en || "")} / ${escapeHtml(formatBranchLabel(item.branches || "both"))} / ${isAll ? `전체 ${escapeHtml(item.all_sort_order ?? "-")}` : `카테고리 ${escapeHtml(item.sort_order ?? "-")}`}</span>
-          </div>
-        </article>
-      `).join("")
+    const view = state.menuOrderView;
+    const rows = menuOrderRows(view);
+    state.menuOrderRows = rows;
+    refs.menuOrderHeading.textContent = `${formatBranchLabel(state.menuBranch)} · ${formatOrderScopeLabel(view)} 순서 (${rows.length}개)`;
+    refs.menuOrderList.innerHTML = rows.length
+      ? rows.map(renderMenuOrderRow).join("")
       : '<div class="empty-state">현재 보기에는 메뉴가 없습니다.</div>';
-    setupSortable("menu", refs.menuOrderList);
+    refs.menuSaveMenuOrderBtn.disabled = !rows.length;
+    updateOrderNumbers();
+    setupSortable("menu", refs.menuOrderList, window.matchMedia("(pointer: coarse)").matches ? ".menu-order-handle" : null);
   }
 
   function renderOrderPanel() {
@@ -1874,7 +1920,7 @@
       renderOrderPanel();
     } else if (state.menuMode === "flavors") {
       destroySortable("menu");
-      flavorPanel.render(state.menuBranch, branchItems().sort(compareAllMenuItems));
+      flavorPanel.render(state.menuBranch, branchItems(), state.menuNumbers[state.menuBranch]);
     } else {
       renderComparisonPanel();
     }
@@ -1918,8 +1964,13 @@
     return coerceMenuPayload(rawPayload);
   }
 
-  function displayMenuItems(data) {
-    return (data || []).map(item => ({ ...item, category: MenuCategories.display(item.category) }));
+  function setMenuItems(data) {
+    state.menuItems = (data || []).map(item => ({ ...item, category: MenuCategories.display(item.category) }));
+    // The same shared row may have different neighbors and numbers at each branch.
+    for (const branch of KingMenu.branches) {
+      const items = state.menuItems.filter(item => KingMenu.includes(item, branch));
+      state.menuNumbers[branch] = KingMenu.menuNumbers(items, getCategories(discoverCategoryOrder(items)), MenuFlavors);
+    }
   }
 
   async function saveBranchChanges(branch, changes) {
@@ -1938,7 +1989,7 @@
         p_branch: branch, p_changes: pending
       });
       if (error) throw error;
-      state.menuItems = displayMenuItems(data);
+      setMenuItems(data);
     } finally {
       state.menuSaving = false;
       sections.forEach(section => { section.inert = false; });
@@ -1993,37 +2044,16 @@
     return true;
   }
 
-  function getSortBaseForCategory(category) {
-    const movable = state.categoryOrder.filter(value => !pinnedCategory(value));
-    const index = pinnedCategory(category) ? movable.length : movable.indexOf(category);
-    return (index + 1) * SORT_BASE_STEP;
-  }
-
-  async function saveSortUpdates(updates, field = "sort_order") {
-    const changes = updates.map(item => KingMenu.change(getMenuById(item.id), { [field]: item[field] }));
-    await saveBranchChanges(state.menuBranch, changes);
-  }
-
   async function saveCategoryOrder() {
     const categories = [...refs.menuCategoryOrderList.querySelectorAll("[data-category]")]
       .map((row) => row.dataset.category)
       .filter(Boolean);
     if (!categories.length) return;
-    const updates = [];
-    categories.forEach((category, categoryIndex) => {
-      branchItems()
-        .filter((item) => item.category === category)
-        .sort(compareMenuItems)
-        .forEach((item, itemIndex) => {
-          updates.push({
-            id: item.id,
-            sort_order: (categoryIndex + 1) * SORT_BASE_STEP + (itemIndex + 1) * 10
-          });
-        });
-    });
+    const changes = categories.flatMap((category, index) =>
+      KingMenu.orderChanges(menuOrderRows(category), "sort_order", (index + 1) * SORT_BASE_STEP));
     setMenuStatus("카테고리 버튼 순서를 저장하는 중...");
     try {
-      await saveSortUpdates(updates);
+      await saveBranchChanges(state.menuBranch, changes);
       closeCategoryOrderModal();
       renderMenu();
       setMenuStatus("카테고리 버튼 순서를 저장했습니다.", "success");
@@ -2034,19 +2064,14 @@
   }
 
   async function saveMenuOrder() {
-    const rows = [...refs.menuOrderList.querySelectorAll("[data-menu-id]")];
-    const isAll = state.menuOrderView === "all";
-    const base = isAll ? 0 : getSortBaseForCategory(state.menuOrderView);
-    const field = isAll ? "all_sort_order" : "sort_order";
-    const updates = rows.map((row, index) => ({
-      id: row.dataset.menuId,
-      [field]: base + (index + 1) * 10
-    }));
-    setMenuStatus(`${formatOrderScopeLabel(isAll ? "all" : state.menuOrderView)} 순서를 저장하는 중...`);
+    const rows = orderedRows();
+    const view = state.menuOrderView;
+    const field = view === "all" ? "all_sort_order" : "sort_order";
+    setMenuStatus(`${formatOrderScopeLabel(view)} 순서를 저장하는 중...`);
     try {
-      await saveSortUpdates(updates, field);
+      await saveBranchChanges(state.menuBranch, KingMenu.orderChanges(rows, field));
       renderMenu();
-      setMenuStatus(`${formatOrderScopeLabel(isAll ? "all" : state.menuOrderView)} 순서를 저장했습니다.`, "success");
+      setMenuStatus(`${formatOrderScopeLabel(view)} 순서를 저장했습니다.`, "success");
     } catch (error) {
       window.ehwaReportError?.("menu-save", error);
       setMenuStatus(error.message, "error");
@@ -2054,13 +2079,21 @@
   }
 
   function refreshEditorPreview() {
-    byId("menuEditorPreview").innerHTML = menuPreview(readMenuEditorPayload());
+    const { branch, item } = state.menuEditor;
+    byId("menuEditorPreview").innerHTML = menuPreview(readMenuEditorPayload(), branch, item);
   }
 
   const flavorPanel = KingFlavors.create({
-    escapeHtml, formatPrice, formatBranchLabel, openMenuEditor, saveBranchChanges,
+    escapeHtml, formatPrice, formatBranchLabel, numberBadge, openMenuEditor, saveBranchChanges,
     renderMenu, setMenuStatus, fallback: FALLBACK_IMAGE
   });
+
+  function syncMenuOrderFields() {
+    const grouped = Boolean(byId("menuEditFlavor").value);
+    byId("menuEditSortOrder").parentElement.hidden = grouped;
+    byId("menuEditAllSortOrder").parentElement.hidden = grouped;
+    byId("menuEditOrderHint").hidden = !grouped;
+  }
 
   function setMenuEditorBranch(groupId = "") {
     const { branch, item } = state.menuEditor;
@@ -2072,9 +2105,10 @@
     const groups = MenuFlavors.groups(state.menuItems.filter(row => KingMenu.includes(row, branch)));
     state.menuEditor.groups = groups;
     byId("menuEditFlavor").innerHTML = '<option value="">단일 메뉴</option>' + groups.map(group =>
-      `<option value="${escapeHtml(group.id)}">${escapeHtml(group.nameKo)} · ${escapeHtml(group.members[0].category)}</option>`
+      `<option value="${escapeHtml(group.id)}">${state.menuNumbers[branch]?.get(group.members[0].id)?.range || ""} ${escapeHtml(group.nameKo)} · ${escapeHtml(group.members[0].category)}</option>`
     ).join("");
     byId("menuEditFlavor").value = groupId;
+    syncMenuOrderFields();
   }
 
   function openMenuEditor(item = null, branch = state.menuBranch, source = null, group = null) {
@@ -2106,7 +2140,7 @@
     refs.menuDeleteBtn.hidden = !item;
     byId("menuEditorPeer").hidden = !peer;
     byId("menuPeerInfo").textContent = peer
-      ? `${formatBranchLabel(other)} · ${peer.name_ko} · ${formatPrice(peer.price)} · ${peer.description || "설명 없음"}` : "";
+      ? `${formatBranchLabel(other)} · ${state.menuNumbers[other]?.get(peer.id)?.number || ""} ${peer.name_ko} · ${formatPrice(peer.price)} · ${peer.description || "설명 없음"}` : "";
     refreshEditorPreview();
     refs.menuEditorModal.classList.add("is-open");
     refs.menuEditorModal.setAttribute("aria-hidden", "false");
@@ -2141,8 +2175,10 @@
       price: byId("menuEditPrice").value,
       category: byId("menuEditCategory").value,
       label: byId("menuEditLabel").value,
-      all_sort_order: byId("menuEditAllSortOrder").value,
-      sort_order: byId("menuEditSortOrder").value,
+      ...(byId("menuEditFlavor").value ? {} : {
+        all_sort_order: byId("menuEditAllSortOrder").value,
+        sort_order: byId("menuEditSortOrder").value
+      }),
       description: byId("menuEditDescription").value,
       image_url: byId("menuEditImageUrl").value,
       tags: editorTokens.tags,
@@ -2182,6 +2218,7 @@
     if (group && group.id !== item?.flavor_group?.id) {
       const position = Math.max(...group.members.map(member => member.flavor_group.position)) + 1;
       payload.flavor_group = MenuFlavors.membership(group, position);
+      Object.assign(payload, KingMenu.groupOrder(group.members));
     } else if (!group && item?.flavor_group) {
       payload.flavor_group = null;
     }
@@ -4733,12 +4770,28 @@
       state.menuEditor.branch = event.target.value;
       setMenuEditorBranch();
     });
+    byId("menuEditFlavor").addEventListener("change", syncMenuOrderFields);
     refs.menuOrderChips.addEventListener("click", (event) => {
       const button = event.target.closest("[data-order-view]");
       if (!button) return;
       state.menuOrderView = button.dataset.orderView || "all";
       renderOrderChips();
       renderMenuOrder();
+    });
+    refs.menuOrderList.addEventListener("click", event => {
+      const button = event.target.closest("[data-move]");
+      if (!button) return;
+      const row = button.closest("[data-order-index]");
+      const up = button.dataset.move === "-1";
+      const neighbor = up ? row.previousElementSibling : row.nextElementSibling;
+      if (!neighbor) return;
+      if (up) neighbor.before(row);
+      else neighbor.after(row);
+      updateOrderNumbers();
+      const atEnd = up ? !row.previousElementSibling : !row.nextElementSibling;
+      const focus = atEnd ? row.querySelector(`[data-move="${up ? 1 : -1}"]`) : button;
+      focus.focus({ preventScroll: true });
+      row.scrollIntoView({ block: "nearest" });
     });
     refs.menuCategoryOrderBtn.addEventListener("click", openCategoryOrderModal);
     refs.menuSaveCategoryOrderBtn.addEventListener("click", () => void saveCategoryOrder());

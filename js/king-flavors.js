@@ -1,21 +1,24 @@
 const KingFlavors = (() => {
-  function create({ escapeHtml: esc, formatPrice, formatBranchLabel, openMenuEditor,
+  function create({ escapeHtml: esc, formatPrice, formatBranchLabel, numberBadge, openMenuEditor,
     saveBranchChanges, renderMenu, setMenuStatus, fallback }) {
     const el = id => document.getElementById(id);
     const dialog = el("flavorDialog");
     const list = el("flavorGroupList");
-    let branch, items, groups, original, members, selectedCover;
+    let branch, items, numbers, groups, original, members, selectedCover;
 
-    function render(selectedBranch, branchItems) {
+    const numberOf = item => numbers.get(item.id)?.number;
+
+    function render(selectedBranch, branchItems, menuNumbers) {
       branch = selectedBranch;
-      items = branchItems;
+      numbers = menuNumbers;
+      items = branchItems.sort((a, b) => numberOf(a) - numberOf(b));
       groups = MenuFlavors.groups(items);
       list.innerHTML = groups.map((group, index) => {
         const available = group.members.filter(item => item.is_available);
         return `<article class="flavor-family" data-group-index="${index}">
           <header>
             <div><small>${formatBranchLabel(branch)} · ${esc(group.members[0].category)} · ${available.length} / ${group.members.length}개 노출</small>
-              <h3>${esc(group.nameKo)} <small>${esc(group.nameEn)}</small></h3>
+              <h3>${numberBadge(numbers.get(group.members[0].id)?.range)}${esc(group.nameKo)} <small>${esc(group.nameEn)}</small></h3>
               <p>${esc(group.description)}</p>
             </div>
             <div class="segmented">
@@ -27,7 +30,7 @@ const KingFlavors = (() => {
             <button class="flavor-tile" type="button" data-flavor-index="${i}">
               <img src="${esc(item.image_url || fallback)}" alt="" loading="lazy" />
               <small>${item === (group.cover || available[0]) ? "대표 사진 · " : ""}${item.is_available ? (item === available[0] ? "기본 선택" : "노출") : "숨김"} · ${esc(formatPrice(item.price))}</small>
-              <b>${esc(item.name_ko)}</b>
+              <b>${numberBadge(numberOf(item))}${esc(item.name_ko)}</b>
               <span>${esc(item.name_en)}</span>
               <span>${esc(item.description)}</span>
               <strong>맛 편집</strong>
@@ -41,16 +44,19 @@ const KingFlavors = (() => {
       if (!manual) members.sort(MenuFlavors.byPrice);
       el("flavorAutoCover").checked = !selectedCover;
       const category = members[0]?.category;
+      const sameMembers = original && members.length === original.members.length
+        && members.every(item => original.members.includes(item));
+      const firstNumber = sameMembers && numberOf(original.members[0]);
       const candidates = items.filter(item => !members.includes(item)
         && (!item.flavor_group || item.flavor_group.id === original?.id)
         && (!category || item.category === category));
       el("flavorChoice").innerHTML = `<option value="">${category ? esc(category) + " · " : ""}메뉴 선택</option>`
-        + candidates.map(item => `<option value="${item.id}">${esc([item.category, item.label, item.name_ko, item.name_en].filter(Boolean).join(" · "))}</option>`).join("");
+        + candidates.map(item => `<option value="${item.id}">${esc([numberOf(item), item.category, item.label, item.name_ko, item.name_en].filter(Boolean).join(" · "))}</option>`).join("");
       el("flavorMembers").innerHTML = members.map((item, index) => `
         <div class="flavor-member" data-index="${index}">
           <label class="flavor-cover">
             <img src="${esc(item.image_url || fallback)}" alt="" />
-            <span>${index + 1}. ${esc(item.name_ko)} · ${esc(formatPrice(item.price))} ${item.is_available ? "" : "(숨김)"}</span>
+            <span>${numberBadge(firstNumber ? firstNumber + index : numberOf(item))}${esc(item.name_ko)} · ${esc(formatPrice(item.price))} ${item.is_available ? "" : "(숨김)"}</span>
             <span class="flavor-cover-pick"><input type="radio" name="flavorCover" value="${index}"
               aria-label="${esc(item.name_ko)} 대표 사진" ${item === selectedCover ? "checked" : ""} /> 대표 사진</span>
           </label>
@@ -60,7 +66,8 @@ const KingFlavors = (() => {
           ` : ""}
           <button class="chip-btn" type="button" data-step="0">빼기</button>
         </div>`).join("");
-      el("flavorStatus").textContent = members.length === 1 ? "두 번째 맛을 추가하면 QR에서 한 카드로 묶입니다." : "";
+      el("flavorStatus").textContent = members.length === 1 ? "두 번째 맛을 추가하면 QR에서 한 카드로 묶입니다."
+        : members.length && !sameMembers ? "현재 메뉴 번호입니다. 저장하면 묶음 순서대로 번호가 다시 매겨집니다." : "";
     }
 
     function open(group) {
@@ -90,8 +97,11 @@ const KingFlavors = (() => {
         nameEn: el("flavorEn").value.trim(), description: el("flavorDescription").value.trim(),
         members: remove ? [] : members, cover: selectedCover, sort: el("flavorSort").value
       };
-      const changes = MenuFlavors.edits(original, draft).map(({ item, value }) =>
-        KingMenu.change(item, { flavor_group: value }));
+      const order = !remove && KingMenu.groupOrder(original?.members || members);
+      const changes = MenuFlavors.edits(original, draft).map(({ item, value }) => {
+        const joining = value && !original?.members.includes(item);
+        return KingMenu.change(item, { flavor_group: value, ...(joining ? order : {}) });
+      });
       status.textContent = "저장 중…";
       try {
         await saveBranchChanges(branch, changes);
