@@ -72,7 +72,7 @@ test("both locations share their own validated menu across browse and service pa
       for (const js of ["menu-loader", "menu-thumbnails"]) {
         assert.ok(html.includes(js + ".js?v=20261223-menu2"));
       }
-      for (const type of ["js", "css"]) assert.ok(html.includes("dining-order." + type + "?v=20261225-1"));
+      for (const type of ["js", "css"]) assert.ok(html.includes("dining-order." + type + "?v=20261225-2"));
       const { ctx, scripts, elements } = page(branch, mode, fetch, store);
       await ctx.bootstrap();
       assert.match(elements.menuList.innerHTML, /Soup/);
@@ -90,7 +90,21 @@ test("both locations share their own validated menu across browse and service pa
   assert.equal(store.size, 2);
 });
 
-test("a new menu revision adds and clears sold-out badges on QR cards and details", async () => {
+test("both Queen dashboards label the existing notes tab 기타", () => {
+  for (const branch of ["downtown", "uptown"]) {
+    const tab = read(branch + "/queen.html").match(/<button [^>]*data-queen-tab="notes"[^>]*>[\s\S]*?<\/button>/);
+    assert.ok(tab, branch);
+    assert.match(tab[0], /<span>기타<\/span>/);
+  }
+});
+
+function checkStamp(markup, soldOut) {
+  const stamps = markup.match(/<[^>]*class="sold-out-stamp"[^>]*>/g) || [];
+  assert.equal(stamps.length, soldOut ? 1 : 0);
+  if (soldOut) assert.match(stamps[0], /aria-hidden="true"/);
+}
+
+test("a new menu revision adds and clears sold-out tags and photo stamps on QR cards and details", async () => {
   const branch = "uptown";
   const store = new Map();
   for (const [revision, sold_out] of [["a", false], ["b", true], ["c", false]]) {
@@ -99,6 +113,11 @@ test("a new menu revision adds and clears sold-out badges on QR cards and detail
     await ctx.bootstrap();
     const card = vm.runInContext("menuCards[0]", ctx);
     ctx.renderMenuDetailVariant(card);
+    elements.menuDetailGallery.children = [];
+    ctx.renderMenuDetailGallery(card);
+    checkStamp(elements.menuList.innerHTML, sold_out);
+    assert.equal(/aria-label="View Soup · Sold out"/.test(elements.menuList.innerHTML), sold_out);
+    checkStamp(elements.menuDetailGallery.innerHTML, sold_out);
     assert.equal(elements.menuList.innerHTML.includes('menu-card-badge sold-out'), sold_out);
     assert.equal(elements.menuList.innerHTML.includes('menu-tag sold-out'), sold_out);
     assert.equal(elements.menuDetailTags.innerHTML.includes("Sold out"), sold_out);
@@ -106,36 +125,48 @@ test("a new menu revision adds and clears sold-out badges on QR cards and detail
   }
 });
 
-test("mixed availability warns on a group and follows the selected flavor into the cart", async () => {
-  const group = { id: "soups", nameKo: "국", nameEn: "Soups", position: 1 };
+test("a mixed group keeps its usual preview and stamps only the sold-out flavor and cart line", async () => {
+  const group = { id: "soju", nameKo: "소주", nameEn: "Soju Selection", position: 1 };
+  const drink = { id: 1, category: "Drink", name_en: "Peach", price: 14, tags: "Soju" };
   const items = [
-    { ...dish, flavor_group: group, sold_out: true },
-    { ...dish, id: 2, name_en: "Stew", flavor_group: { ...group, position: 2 } }
+    { ...drink, flavor_group: group, sold_out: true, image_url: "peach.webp", tags: "Popular, Soju" },
+    { ...drink, id: 2, name_en: "Plum", image_url: "plum.webp", flavor_group: { ...group, position: 2 } }
   ];
   const { ctx, elements } = page("downtown", "browse", async () => reply(menu("downtown", items)));
   await ctx.bootstrap();
-  assert.match(elements.menuList.innerHTML, /Some options sold out/);
-  assert.doesNotMatch(elements.menuList.innerHTML, />Sold out</);
+  assert.match(elements.menuList.innerHTML, /peach\.webp.*plum\.webp/s);
+  assert.doesNotMatch(elements.menuList.innerHTML, /sold out|sold-out/i);
+  assert.match(elements.menuList.innerHTML, /menu-card-badge yellow">⭐ Popular</);
+  assert.match(elements.menuList.innerHTML, /menu-card-badge gray">Soju</);
   const card = vm.runInContext("currentQrSession = {}; menuCards[0]", ctx);
   elements.menuDetailGallery.children = [];
   ctx.renderMenuDetailGallery(card);
-  assert.match(elements.menuDetailGallery.innerHTML, /Soup · [^"]+ · Sold out/);
-  assert.doesNotMatch(elements.menuDetailGallery.innerHTML, /Stew · [^"]+ · Sold out/);
+  assert.match(elements.menuDetailGallery.innerHTML, /Peach · [^"]+ · Sold out/);
+  assert.doesNotMatch(elements.menuDetailGallery.innerHTML, /Plum · [^"]+ · Sold out/);
+  const slides = elements.menuDetailGallery.innerHTML.split('class="menu-detail-slide ').slice(1);
+  assert.equal(slides.length, 4); // Two flavors and their wrap-around copies.
+  for (const slide of slides) {
+    const media = slide.split('class="menu-detail-slide-media"')[1].split('class="menu-detail-slide-body"')[0];
+    checkStamp(media, slide.includes("peach.webp"));
+  }
   for (const option of ctx.getMenuCustomizations(card)[0].options) {
     ctx.renderMenuDetailVariant(card, option.id);
     assert.equal(elements.menuDetailTags.innerHTML.includes("Sold out"), option.variantMenuId === 1);
     assert.ok(ctx.addToCart(ctx.getMenuId(card), [option]));
   }
   const lines = elements.orderListMobile.innerHTML.split('<article class="order-item">');
-  assert.match(lines[1], /Sold out/);
+  assert.match(lines[1], /menu-tag sold-out">Sold out</);
   assert.doesNotMatch(lines[2], /Sold out/);
+  checkStamp(lines[1].split('class="order-item-thumb"')[1], true);
+  checkStamp(lines[2], false);
   assert.equal(elements.orderSubmitBtn.disabled, false);
   assert.deepEqual(Array.from(ctx.buildOrderPayload({}).items, item => item.menuId), ["menu-1", "menu-2"]);
   vm.runInContext("menuRows[1].soldOut = true; renderMenu();", ctx);
-  assert.match(elements.menuList.innerHTML, />Sold out</);
-  assert.doesNotMatch(elements.menuList.innerHTML, /Some options sold out/);
+  assert.match(elements.menuList.innerHTML, /menu-tag sold-out">Sold out</);
+  assert.match(elements.menuList.innerHTML, /peach\.webp.*plum\.webp/s);
+  checkStamp(elements.menuList.innerHTML, true);
   vm.runInContext("menuRows.forEach(item => item.soldOut = false); renderOrderSummary();", ctx);
-  assert.doesNotMatch(elements.orderListMobile.innerHTML, /Sold out/);
+  assert.doesNotMatch(elements.orderListMobile.innerHTML, /sold out|sold-out/i);
 });
 
 test("malformed data, rejected requests and mismatched revisions never publish cached prices", async () => {

@@ -19,6 +19,7 @@ const SPICY_CATEGORY = "Spicy 🌶️";
 const POPULAR_CATEGORY = "Popular ⭐";
 const VEGAN_SUBOPTIONS = ["Seafood", "Egg", "Dairy"];
 const ONTARIO_HST_RATE = 0.13;
+const SOLD_OUT_STAMP = '<span class="sold-out-stamp" aria-hidden="true"><b>Sold out</b></span>';
 const MENU_IMAGE_PLACEHOLDER = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
 
 let menuRows = [];
@@ -488,7 +489,6 @@ function buildFlavorFamilyItem({ members: variants, id: familyType, nameKo, name
     ...base,
     nameKo, nameEn, description,
     soldOut: variants.every(item => item.soldOut),
-    hasSoldOutOptions: variants.some(item => item.soldOut),
     allSortOrder: first.allSortOrder,
     categorySortOrder: Math.min(...variants.map(item => item.categorySortOrder)),
     price: basePrice,
@@ -2231,6 +2231,7 @@ function renderOrderSummary() {
   const newItemsMarkup = cartItems.length
     ? cartItems
       .map((item) => {
+        const soldOut = soldOutIds.has(cartMenuId(item));
         const customizationSummary = formatCustomizationSummary(item.customizations || []);
         return `
           <article class="order-item">
@@ -2238,7 +2239,7 @@ function renderOrderSummary() {
               <div class="order-item-top">
                 <div class="order-item-name">
                   <strong>${escapeHtml(item.nameKo || item.nameEn)}</strong>
-                  ${soldOutIds.has(cartMenuId(item)) ? '<span class="menu-tag sold-out">Sold out</span>' : ""}
+                  ${soldOut ? '<span class="menu-tag sold-out">Sold out</span>' : ""}
                   <span>${escapeHtml(item.nameEn || MenuCategories.display(item.category))}</span>
                   ${customizationSummary ? `<small class="order-item-customizations">${escapeHtml(customizationSummary)}</small>` : ""}
                 </div>
@@ -2255,6 +2256,7 @@ function renderOrderSummary() {
             </div>
             <span class="order-item-thumb">
               <img src="${escapeHtml(item.imageUrl || MENU_IMAGE_PLACEHOLDER)}" alt="${escapeHtml(item.nameEn || item.nameKo)}" />
+              ${soldOut ? SOLD_OUT_STAMP : ""}
             </span>
           </article>
         `;
@@ -2444,7 +2446,7 @@ function renderMenuPreviewGallery(item) {
       class="menu-preview-gallery${galleryClass}"
       data-menu-gallery-id="${escapeHtml(getMenuId(item))}"
       type="button"
-      aria-label="${escapeHtml(label)}"
+      aria-label="${escapeHtml(label)}${item.soldOut ? " · Sold out" : ""}"
     >
       ${visibleImages.map((image) => `
         <span class="menu-preview-shot">
@@ -2459,6 +2461,7 @@ function renderMenuPreviewGallery(item) {
           />
         </span>
       `).join("")}
+      ${item.soldOut ? SOLD_OUT_STAMP : ""}
     </button>
   `;
 }
@@ -2478,7 +2481,6 @@ function renderMenu() {
     .map((item) => {
       const displayTags = [...item.tags.filter((tag) => tag.key !== "vegan"), ...getIngredientBadges(item)];
       if (item.soldOut) displayTags.unshift({ label: "Sold out", color: "sold-out" });
-      else if (item.hasSoldOutOptions) displayTags.unshift({ label: "Some options sold out", color: "partly-sold-out" });
       const tagsHtml = displayTags
         .map((tag) => `<span class="menu-tag ${escapeHtml(tag.color)}">${escapeHtml(tag.label)}</span>`)
         .join("");
@@ -2653,6 +2655,7 @@ function renderMenuDetailGallery(item) {
       ` : ""}
       <span class="menu-detail-slide-media">
         <img src="${escapeHtml(image.imageUrl || MENU_IMAGE_PLACEHOLDER)}" alt="${escapeHtml(image.imageAlt || image.label || item.nameEn || item.nameKo)}" loading="${index === 0 ? "eager" : "lazy"}" decoding="async" />
+        ${variant.soldOut ? SOLD_OUT_STAMP : ""}
       </span>
       ${isMenuSet ? `
         <span class="menu-detail-slide-body">

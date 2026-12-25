@@ -11,10 +11,35 @@
   color: #fff;
 }
 
-.menu-page :is(.menu-tag, .menu-card-badge).partly-sold-out {
-  background: #ffe7b7;
-  color: #6a370c;
-  text-shadow: none;
+/* A single stamp covers the whole preview, even on a multi-photo card. */
+.sold-out-stamp {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: rgba(23, 17, 18, .54);
+  container-type: inline-size;
+}
+
+.sold-out-stamp b {
+  transform: rotate(-9deg);
+  padding: .22em .34em;
+  color: #fff;
+  background: #891c32;
+  border: .09em solid currentColor;
+  border-radius: .2em;
+  box-shadow: 0 .1em .4em #16010955;
+  font: 900 12px/1 system-ui, sans-serif;
+  font-size: min(13cqi, 2.75rem);
+  letter-spacing: .045em;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.menu-page :has(> .sold-out-stamp) img {
+  filter: grayscale(.85);
 }
 
 .menu-page .order-item-name .menu-tag.sold-out {
@@ -524,6 +549,7 @@
 }
 
 .order-item-thumb {
+  position: relative;
   width: 64px;
   height: 64px;
   border-radius: 18px;
@@ -1767,6 +1793,7 @@ body.menu-page.is-detail-view .to-top {
 }
 
 .menu-detail-slide-media {
+  position: relative;
   display: block;
   flex: 0 0 auto;
   width: 100%;
