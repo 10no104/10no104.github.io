@@ -1,18 +1,14 @@
 // Queen's notes and order editor share one branch menu and its revision.
 const queenMenuNotes = (() => {
   const view = document.querySelector('[data-view="notes"]');
-  const panel = view.querySelector('[data-note-panel="menu"]');
   const list = document.getElementById("menuNotesList");
   const search = document.getElementById("menuNotesSearch");
-  const category = document.getElementById("menuNotesCategory");
-  const only = document.getElementById("menuNotesOnly");
   const refresh = document.getElementById("menuNotesRefresh");
   const status = document.getElementById("menuNotesStatus");
   let saveError = "";
-  let lastMenu;
 
   function visible() {
-    return !panel.hidden && view.classList.contains("is-active");
+    return view.classList.contains("is-active");
   }
 
   function render() {
@@ -21,29 +17,21 @@ const queenMenuNotes = (() => {
     const ready = state.staffMenuLoaded && items.every(item => typeof item.sold_out === "boolean");
     const error = saveError || (state.staffMenuError ? "메뉴를 가져오지 못했습니다. 새로고침해 주세요."
       : state.staffMenuLoaded && !ready ? "품절 관리 기능을 사용할 수 없습니다. 잠시 후 새로고침해 주세요." : "");
-    document.getElementById("soldOutCount").textContent = ready ? items.filter(item => item.sold_out).length : "—";
-    if (lastMenu !== items) {
-      const selected = category.value;
-      const groups = new Set(items.map(item => item.category || "Uncategorized"));
-      category.replaceChildren(new Option("전체 메뉴", "All"),
-        ...Array.from(groups, group => new Option(group, group)));
-      if (groups.has(selected)) category.value = selected;
-      lastMenu = items;
-    }
-    const onlyOut = only.getAttribute("aria-pressed") === "true";
-    const filtered = ready ? DiningMenuSearch.filter(items, search.value, category.value) : [];
-    const rows = onlyOut ? filtered.filter(item => item.sold_out) : [...filtered];
-    if (!search.value.trim() && !onlyOut) rows.sort((a, b) => Number(b.sold_out) - Number(a.sold_out));
+    const soldOut = ready ? items.filter(item => item.sold_out) : [];
+    document.getElementById("soldOutCount").textContent = ready ? soldOut.length : "—";
+    // The shared order search returns the whole menu for an empty or punctuation-only query.
+    const searching = /[a-z0-9\u1100-\u11ff]/i.test(search.value.normalize("NFKD"));
+    const rows = ready && searching ? DiningMenuSearch.filter(items, search.value) : soldOut;
     status.classList.toggle("is-error", Boolean(error));
     status.textContent = error || (!ready ? "메뉴를 불러오는 중…" : rows.length ? ""
       : !items.length ? "등록된 메뉴가 없습니다."
-      : search.value.trim() || category.value !== "All" ? "조건에 맞는 메뉴가 없습니다."
+      : searching ? "검색 결과가 없습니다."
       : "현재 품절된 메뉴가 없습니다.");
     const focused = document.activeElement?.dataset?.stockId;
     list.innerHTML = rows.map(item => {
       const name = queenMenuName(item, `Menu ${item.id}`);
       const secondary = state.menuLanguage === "ko" ? item.name_en : item.name_ko;
-      const action = item.sold_out ? "품절 해제" : "품절 표시";
+      const action = item.sold_out ? "품절 해제" : "품절 추가";
       return `<li${item.sold_out ? ' class="is-sold-out"' : ""}>
         <div><strong>${escapeHtml(name)}</strong>
         ${secondary && secondary !== name ? `<small>${escapeHtml(secondary)}</small>` : ""}</div>
@@ -61,6 +49,7 @@ const queenMenuNotes = (() => {
   }
 
   function show() {
+    search.value = "";
     if (!visible() || !staffAppStarted || staffLocked) return;
     saveError = "";
     render();
@@ -72,6 +61,7 @@ const queenMenuNotes = (() => {
     const item = state.staffMenuItems.find(row => row.id === Number(button.dataset.stockId));
     if (!item || typeof item.sold_out !== "boolean") return;
     const soldOut = !item.sold_out;
+    const query = search.value;
     saveError = "";
     state.staffMenuBusy = true;
     setBusy(true);
@@ -83,6 +73,7 @@ const queenMenuNotes = (() => {
       if (staffLocked) return;
       if (saved !== soldOut) throw new Error("Menu status not confirmed");
       item.sold_out = saved;
+      if (search.value === query) search.value = "";
       // The last revision no longer describes our local menu.
       state.staffMenuRevision = "";
       state.staffMenuCheckedAt = 0;
@@ -99,19 +90,7 @@ const queenMenuNotes = (() => {
     }
   }
 
-  view.querySelectorAll("[data-note-tab]").forEach(tab => tab.addEventListener("click", () => {
-    view.querySelectorAll("[data-note-tab]").forEach(other => other.setAttribute("aria-pressed", String(other === tab)));
-    view.querySelectorAll("[data-note-panel]").forEach(section => {
-      section.hidden = section.dataset.notePanel !== tab.dataset.noteTab;
-    });
-    show();
-  }));
   search.addEventListener("input", render);
-  category.addEventListener("change", render);
-  only.addEventListener("click", () => {
-    only.setAttribute("aria-pressed", String(only.getAttribute("aria-pressed") !== "true"));
-    render();
-  });
   refresh.addEventListener("click", show);
   list.addEventListener("click", event => save(event.target.closest("[data-stock-id]")));
 
