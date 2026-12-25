@@ -90,6 +90,37 @@ const KingMenu = (() => {
     return String(value ?? "").normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
   }
 
+  // Search the complete branch cards so a matching flavor keeps its siblings and number.
+  function filterRows(rows, query, numbers) {
+    const compact = value => key(value).replaceAll(" ", "");
+    const needle = compact(query);
+    if (!needle) return rows;
+    const matches = value => compact(value).includes(needle);
+    return rows.filter(({ item, group, members }) => {
+      const family = group || item.flavor_group;
+      if (family && [family.nameKo, family.nameEn, family.description].some(matches)) return true;
+      return members.some(member =>
+        String(numbers?.get(member.id)?.number ?? "").startsWith(needle)
+        || [member.category, member.label, member.name_ko, member.name_en, member.romanized_name,
+          member.description, member.tags, member.ingredient].some(matches));
+    });
+  }
+
+  function membershipChange(item, group, flavors) {
+    if (item?.id == null) throw new Error("묶음을 변경할 메뉴를 선택하세요.");
+    if (group === null) return change(item, { flavor_group: null });
+    if (!group?.id || !group.members?.length) throw new Error("메뉴를 추가할 묶음을 선택하세요.");
+    if (item.flavor_group?.id === group.id) return null;
+    if (group.members.some(member => member.category !== item.category)) {
+      throw new Error("같은 카테고리의 메뉴만 묶을 수 있습니다.");
+    }
+    const position = Math.max(...group.members.map(member => member.flavor_group.position)) + 1;
+    return change(item, {
+      flavor_group: flavors.membership(group, position),
+      ...groupOrder(group.members)
+    });
+  }
+
   function sameName(a, b) {
     return ["name_ko", "name_en"].some(field => key(a[field]) && key(a[field]) === key(b[field]));
   }
@@ -233,7 +264,7 @@ const KingMenu = (() => {
   }
 
   return { branches, fields, includes, compare, comparisonCards, differences, change,
-    compareOrder, groupOrder, orderRows, orderChanges, numberRows, menuNumbers };
+    compareOrder, groupOrder, orderRows, orderChanges, numberRows, menuNumbers, filterRows, membershipChange };
 })();
 
 if (typeof module !== "undefined") module.exports = KingMenu;

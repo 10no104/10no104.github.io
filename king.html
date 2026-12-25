@@ -3020,7 +3020,9 @@
     }
   </style>
   <link rel="stylesheet" href="css/king-reservations.css?v=20261219-1" />
-  <link rel="stylesheet" href="css/king-menu.css?v=20261225-1" />
+  <link rel="stylesheet" href="css/king-menu.css?v=20261225-3" />
+  <link rel="stylesheet" href="css/king-catalog.css?v=20261225-3" />
+  <link rel="stylesheet" href="css/king-flavors.css?v=20261225-3" />
 </head>
 <body>
   <div class="shell">
@@ -3244,7 +3246,7 @@
     <main class="admin-section" id="menuAdminPanel">
       <section class="panel">
         <div class="panel-head">
-          <h3>Menu Manager</h3>
+          <h3>메뉴 변경</h3>
           <span id="menuSessionLabel">로그인이 필요합니다</span>
         </div>
 
@@ -3267,17 +3269,23 @@
 
         <div class="workspace" id="menuWorkspace" hidden>
           <div class="menu-branch-tabs" id="menuModeTabs" role="group" aria-label="메뉴 편집 모드">
-            <button data-menu-mode="compare" type="button" aria-pressed="true">메뉴 관리</button>
+            <button data-menu-mode="manage" type="button" aria-pressed="true">메뉴 관리</button>
             <button data-menu-mode="flavors" type="button" aria-pressed="false">묶음 관리</button>
-            <button data-menu-mode="order" type="button" aria-pressed="false">순서</button>
+            <button data-menu-mode="compare" type="button" aria-pressed="false">지점별 보기</button>
           </div>
           <div class="toolbar">
-            <div class="field-grid">
-              <div class="field">
-                <label for="menuSearchInput">검색</label>
-                <input id="menuSearchInput" type="search" placeholder="메뉴 번호, 이름, 카테고리, 태그, 재료" />
+            <div class="menu-tools">
+              <label id="menuToolBranch">편집 지점
+                <select id="menuBranchFilter">
+                  <option value="downtown">다운타운</option>
+                  <option value="uptown">업타운</option>
+                </select>
+              </label>
+              <div class="menu-search">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                <input id="menuSearchInput" type="search" placeholder="번호, 메뉴명, 묶음, 설명 검색" aria-label="메뉴 검색" />
               </div>
-              <div class="field">
+              <div class="field" hidden>
                 <label for="menuCategoryFilter">카테고리</label>
                 <select id="menuCategoryFilter"></select>
               </div>
@@ -3289,50 +3297,56 @@
                   <option value="photo">사진이 다른 메뉴</option>
                 </select>
               </div>
-            </div>
-            <div class="segmented">
-              <button class="chip-btn" id="menuUniqueBtn" type="button" aria-pressed="false">고유 메뉴만 보기</button>
-              <label id="menuToolBranch" hidden>편집 지점
-                <select id="menuBranchFilter">
-                  <option value="downtown">다운타운</option>
-                  <option value="uptown">업타운</option>
-                </select>
-              </label>
-              <button class="chip-btn" id="menuRefreshBtn" type="button">새로고침</button>
-              <button class="chip-btn" id="menuAddBtn" type="button">메뉴 추가</button>
-              <button class="chip-btn" id="menuSignOutBtn" type="button">로그아웃</button>
+              <button class="chip-btn" id="menuUniqueBtn" type="button" aria-pressed="false" hidden>고유 메뉴만 보기</button>
+              <button class="pill-btn primary" id="menuAddBtn" type="button">＋ 메뉴 추가</button>
+              <details class="menu-more">
+                <summary aria-label="메뉴 관리 도구">•••</summary>
+                <div>
+                  <button id="menuRefreshBtn" type="button">새로고침</button>
+                  <button id="menuSignOutBtn" type="button">로그아웃</button>
+                </div>
+              </details>
             </div>
             <div class="status-line" id="menuStatus" role="status"></div>
           </div>
 
-          <section class="menu-mode-panel is-active" id="menuVisualPanel">
+          <section class="menu-mode-panel" id="menuVisualPanel">
             <div class="segmented menu-category-chips" id="menuCategoryChips"></div>
             <div class="menu-list menu-preview-list" id="menuList"></div>
           </section>
 
           <section class="menu-mode-panel" id="menuFlavorPanel">
             <div class="flavor-panel-head">
-              <p>한 메뉴로 보여줄 맛을 묶고 대표 사진과 맛별 순서를 정하세요. 노출 중인 맛이 하나면 단일 메뉴로 표시됩니다.</p>
+              <p>같은 카테고리의 메뉴를 묶고 대표 사진과 순서를 정하세요. 묶어도 각 메뉴의 가격과 설명은 따로 수정할 수 있습니다.</p>
               <button type="button" class="pill-btn primary" id="newFlavorGroup">새 묶음 만들기</button>
             </div>
             <div class="menu-list" id="flavorGroupList"></div>
           </section>
 
-          <section class="menu-mode-panel" id="menuOrderPanel">
+          <section class="menu-mode-panel is-active" id="menuOrderPanel">
             <div class="order-layout">
-              <div class="order-toolbar">
-                <div class="segmented menu-category-chips" id="menuOrderChips"></div>
-                <div class="order-actions">
-                  <button class="pill-btn" id="menuCategoryOrderBtn" type="button">카테고리 순서</button>
+              <aside class="order-toolbar">
+                <div class="category-toolbar">
+                  <h4>카테고리</h4>
+                  <button class="catalog-action" id="menuCategoryOrderBtn" type="button">카테고리 순서</button>
                 </div>
-              </div>
+                <div id="menuOrderChips" role="group" aria-label="카테고리 선택"></div>
+              </aside>
               <div class="order-box">
-                <h4 id="menuOrderHeading">전체 보기 순서</h4>
-                <p class="menu-order-hint">묶음은 한 번에 이동합니다. 메뉴 번호는 카테고리 안의 순서에 따라 정해집니다. 맛별 순서는 ‘묶음 관리’에서 바꾸세요.</p>
-                <div class="menu-order-list" id="menuOrderList"></div>
-                <div class="order-actions">
-                  <button class="pill-btn primary" id="menuSaveMenuOrderBtn" type="button">순서 저장</button>
+                <div class="catalog-heading">
+                  <h4 id="menuOrderHeading">전체 메뉴</h4>
+                  <div class="order-actions" id="menuCatalogActions">
+                    <button class="catalog-action" id="menuCreateGroup" type="button">＋ 새 묶음</button>
+                    <button class="catalog-action" id="menuStartOrder" type="button">메뉴 순서 변경</button>
+                  </div>
+                  <div class="order-actions" id="menuSortActions" hidden>
+                    <button class="catalog-action" id="menuCancelOrder" type="button">취소</button>
+                    <button class="pill-btn primary" id="menuSaveMenuOrderBtn" type="button">순서 저장</button>
+                  </div>
+                  <p id="menuOrderHint" class="menu-order-hint" hidden></p>
                 </div>
+                <div id="menuCatalog"></div>
+                <div class="menu-order-list" id="menuOrderList" hidden></div>
               </div>
             </div>
           </section>
@@ -3523,26 +3537,72 @@
           <input id="flavorEn" placeholder="Chicken Wings" />
         </label>
         <label class="field full">묶음 설명
-          <textarea id="flavorDescription" rows="2" placeholder="Swipe to choose a flavor."></textarea>
+          <textarea id="flavorDescription" rows="2" placeholder="묶음에 공통으로 표시할 설명"></textarea>
         </label>
       </div>
-      <label class="field">기존 메뉴를 맛으로 추가
-        <select id="flavorChoice"></select>
-      </label>
-      <label class="field">맛 선택 순서
-        <select id="flavorSort">
-          <option value="price">가격 낮은 순</option>
-          <option value="manual">직접 정렬</option>
-        </select>
-      </label>
-      <small>대표 사진은 손님용 메뉴 목록에 표시됩니다. 메뉴를 열면 첫 번째로 노출되는 맛이 선택됩니다.</small>
-      <label class="flavor-auto-cover"><input type="radio" name="flavorCover" id="flavorAutoCover" value="" /> 첫 번째 맛의 사진 자동 사용</label>
-      <div id="flavorMembers"></div>
-      <div role="status" id="flavorStatus"></div>
+      <div class="flavor-builder">
+        <section aria-labelledby="flavorChoiceTitle">
+          <div class="flavor-section-head">
+            <h4 id="flavorChoiceTitle"><label for="flavorSearch">기존 메뉴 추가</label></h4>
+            <small id="flavorScope"></small>
+          </div>
+          <input type="search" id="flavorSearch" placeholder="메뉴 번호, 한글·영어 이름" autocomplete="off"
+            aria-controls="flavorChoices" aria-describedby="flavorScope" />
+          <div id="flavorChoices"></div>
+        </section>
+        <section aria-labelledby="flavorMemberTitle">
+          <div class="flavor-section-head">
+            <h4 id="flavorMemberTitle">묶은 메뉴 <span id="flavorCount" aria-live="polite"></span></h4>
+            <label>메뉴 순서
+              <select id="flavorSort">
+                <option value="price">가격 낮은 순</option>
+                <option value="manual">직접 정렬</option>
+              </select>
+            </label>
+          </div>
+          <label class="flavor-auto-cover"><input type="radio" name="flavorCover" id="flavorAutoCover" value="" /> 첫 번째로 노출되는 메뉴의 사진을 대표로 사용</label>
+          <div id="flavorMembers"></div>
+          <small>묶음에서 빼면 단일 메뉴로 남습니다. 손님에게는 노출 중인 첫 번째 메뉴가 기본으로 선택됩니다.</small>
+        </section>
+      </div>
+      <div class="flavor-footer">
+        <div role="status" id="flavorStatus"></div>
+        <div class="form-actions">
+          <button class="pill-btn" type="button" id="ungroupFlavors">묶음 해제</button>
+          <button class="pill-btn" type="button" data-close-flavors>취소</button>
+          <button class="pill-btn primary" type="submit">묶음 저장</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="menuQuickDialog" aria-labelledby="quickMenuTitle">
+    <div class="modal-head">
+      <h3 id="quickMenuTitle">메뉴 수정</h3>
+      <button type="button" class="icon-btn" data-quick-close aria-label="닫기">×</button>
+    </div>
+    <form class="modal-form" id="menuQuickForm">
+      <div id="quickMenuItem"></div>
+      <div id="quickMenuDetails" class="field-grid">
+        <div class="field full">
+          <label for="quickMenuDescription">메뉴 설명</label>
+          <textarea id="quickMenuDescription" rows="4" placeholder="이 메뉴의 설명을 입력하세요"></textarea>
+        </div>
+        <div class="field full">
+          <label for="quickMenuPrice">가격 ($)</label>
+          <input id="quickMenuPrice" type="number" inputmode="decimal" min="0" step="0.01" />
+        </div>
+      </div>
+      <div class="field" id="quickMenuMembership" hidden>
+        <label for="quickMenuGroup">추가할 묶음</label>
+        <select id="quickMenuGroup"></select>
+        <button class="catalog-action" id="quickCreateGroup" type="button">＋ 이 메뉴로 새 묶음 만들기</button>
+      </div>
+      <p id="quickMenuHint"></p>
+      <div id="quickMenuStatus" role="status" class="status-line"></div>
       <div class="form-actions">
-        <button class="pill-btn danger" type="button" id="ungroupFlavors">묶음 해제</button>
-        <button class="pill-btn" type="button" data-close-flavors>취소</button>
-        <button class="pill-btn primary" type="submit">묶음 저장</button>
+        <button class="pill-btn" type="button" data-quick-close>취소</button>
+        <button class="pill-btn primary" type="submit" id="menuQuickSave">저장</button>
       </div>
     </form>
   </dialog>
@@ -3575,16 +3635,25 @@
             <input id="menuEditNameEn" name="name_en" type="text" />
           </div>
           <div class="field">
-            <label for="menuEditRomanizedName">로마자 이름</label>
-            <input id="menuEditRomanizedName" name="romanized_name" type="text" />
-          </div>
-          <div class="field">
             <label for="menuEditPrice">가격</label>
             <input id="menuEditPrice" name="price" type="number" min="0" step="0.01" inputmode="decimal" />
           </div>
           <div class="field">
             <label for="menuEditCategory">카테고리</label>
             <input id="menuEditCategory" name="category" type="text" required list="menuCategoryOptions" />
+          </div>
+          <div class="field full">
+            <label for="menuEditDescription">메뉴 설명</label>
+            <textarea id="menuEditDescription" name="description"></textarea>
+          </div>
+          <div class="field full">
+            <label for="menuEditFlavor">메뉴 묶음</label>
+            <select id="menuEditFlavor"></select>
+            <small class="menu-order-hint" id="menuEditOrderHint" hidden>묶음 전체는 ‘메뉴 순서 변경’에서, 묶음 안의 메뉴는 ‘묶음 편집’에서 옮길 수 있습니다.</small>
+          </div>
+          <div class="field">
+            <label for="menuEditRomanizedName">로마자 이름</label>
+            <input id="menuEditRomanizedName" name="romanized_name" type="text" />
           </div>
           <div class="field">
             <label for="menuEditLabel">세부 분류</label>
@@ -3598,15 +3667,6 @@
           <div class="field">
             <label for="menuEditSortOrder">카테고리 안 정렬값</label>
             <input id="menuEditSortOrder" name="sort_order" type="number" inputmode="numeric" />
-          </div>
-          <div class="field full">
-            <label for="menuEditFlavor">메뉴 묶음</label>
-            <select id="menuEditFlavor"></select>
-            <small class="menu-order-hint" id="menuEditOrderHint" hidden>묶음의 위치는 ‘순서’에서, 맛별 순서는 ‘묶음 관리’에서 바꾸세요.</small>
-          </div>
-          <div class="field full">
-            <label for="menuEditDescription">설명</label>
-            <textarea id="menuEditDescription" name="description"></textarea>
           </div>
           <div class="field full">
             <label for="menuEditImageUrl">이 지점 사진 URL</label>
@@ -3645,6 +3705,7 @@
       <div class="modal-form">
         <div id="menuOrderNote"></div>
         <div class="category-order-list" id="menuCategoryOrderList"></div>
+        <div class="status-line" id="menuCategoryStatus" role="status"></div>
         <div class="form-actions">
           <button class="pill-btn" id="menuCategoryOrderCancel" type="button">취소</button>
           <button class="pill-btn primary" id="menuSaveCategoryOrderBtn" type="button">카테고리 순서 저장</button>
@@ -3730,8 +3791,9 @@
   <script src="js/reservation-ui.js?v=20261219-1"></script>
   <script src="js/menu-categories.js?v=1"></script>
   <script src="js/menu-flavors.js?v=2"></script>
-  <script src="js/king-menu.js?v=20261225-2"></script>
-  <script src="js/king-flavors.js?v=20261225-2"></script>
-  <script src="js/king-admin.js?v=20261225-2"></script>
+  <script src="js/king-menu.js?v=20261225-3"></script>
+  <script src="js/king-flavors.js?v=20261225-3"></script>
+  <script src="js/king-catalog.js?v=20261225-3"></script>
+  <script src="js/king-admin.js?v=20261225-3"></script>
 </body>
 </html>

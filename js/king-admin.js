@@ -75,7 +75,8 @@
     menuSearch: "",
     menuCategory: "all",
     menuBranch: "downtown",
-    menuMode: "compare",
+    menuMode: "manage",
+    menuSorting: false,
     menuUnique: false,
     menuOrderView: "all",
     menuOrderRows: [],
@@ -1663,17 +1664,16 @@
       scrollSpeed: 12
     };
     if (handle) config.handle = handle;
-    if (key === "menu") {
+    if (key === "menu" || key === "category") {
       config.filter = "button, summary";
       config.preventOnFilter = false;
-      config.onEnd = updateOrderNumbers;
+      config.onEnd = key === "menu" ? updateOrderNumbers : updateCategoryNumbers;
     }
-    if (key === "category") config.onEnd = updateCategoryNumbers;
     state.sortables[key] = window.Sortable.create(element, config);
   }
 
   function escFlavorSummary(group) {
-    return escapeHtml([group.nameEn, `${group.position}번째 맛`, group.description].filter(Boolean).join(" · "));
+    return escapeHtml([group.nameEn, `${group.position}번째 메뉴`, group.description].filter(Boolean).join(" · "));
   }
 
   function comparisonSide(row, branch, changes) {
@@ -1749,7 +1749,7 @@
       const notes = [
         preview?.changes.length ? "묶음 정보 다름" : "",
         preview?.photo ? "대표 사진 다름" : "",
-        changed ? `차이 있는 맛 ${changed}개` : "",
+        changed ? `차이 있는 메뉴 ${changed}개` : "",
         unique ? `지점 고유 ${unique}개` : "",
         rows.some(info => info.row.ambiguous) ? "이름 중복" : ""
       ].filter(Boolean);
@@ -1760,7 +1760,7 @@
             <div class="menu-diff ${notes.length ? "has-diff" : ""}">${notes.join(" · ") || "메뉴 정보 및 사진 동일"}</div>
             ${KingMenu.branches.map(branch => renderFamilySide(card, branch)).join("")}
           </div>
-          <span class="menu-family-toggle">맛별 보기 · 편집</span>
+          <span class="menu-family-toggle">개별 메뉴 보기 · 편집</span>
         </summary>
         <div class="menu-family-rows">${details.map(renderComparisonRow).join("")}</div>
       </details>`;
@@ -1777,48 +1777,83 @@
     refs.menuList.innerHTML = html || '<div class="empty-state">현재 조건에 맞는 메뉴가 없습니다.</div>';
   }
 
+  function moveButtons(name) {
+    return `<div class="menu-order-move">
+      <button type="button" data-move="-1" aria-label="${escapeHtml(name)} 위로 이동">↑</button>
+      <button type="button" data-move="1" aria-label="${escapeHtml(name)} 아래로 이동">↓</button>
+    </div>`;
+  }
+
+  function moveOrderRow(event) {
+    const button = event.target.closest("[data-move]");
+    if (!button) return;
+    const row = button.closest("[data-order-index], [data-category]");
+    const up = button.dataset.move === "-1";
+    const neighbor = up ? row.previousElementSibling : row.nextElementSibling;
+    if (!neighbor) return;
+    if (up) neighbor.before(row);
+    else neighbor.after(row);
+    if (event.currentTarget === refs.menuOrderList) updateOrderNumbers();
+    else updateCategoryNumbers();
+    const atEnd = up ? !row.previousElementSibling : !row.nextElementSibling;
+    const focus = atEnd ? row.querySelector(`[data-move="${up ? 1 : -1}"]`) : button;
+    focus.focus({ preventScroll: true });
+    row.scrollIntoView({ block: "nearest" });
+  }
+
   function renderCategoryOrder() {
     const categories = state.categoryOrder.filter(category => !pinnedCategory(category));
     const pinned = state.categoryOrder.filter(pinnedCategory);
     const fixed = pinned.map((category, index) => `${category}(${(index + 1) * 1000}번대)`).join(", ");
     byId("menuOrderNote").textContent = (fixed ? `${fixed} 탭은 전체 바로 뒤에 고정됩니다. ` : "")
       + "카테고리를 옮기면 해당 메뉴의 번호대도 바뀝니다.";
+    byId("menuCategoryStatus").textContent = "";
     refs.menuCategoryOrderList.innerHTML = categories.length
       ? categories.map((category) => {
-        const count = menuOrderRows(category).length;
+        const rows = menuOrderRows(category);
+        const count = rows.reduce((sum, row) => sum + row.members.length, 0);
+        const grouped = rows.filter(row => row.item.flavor_group).length;
         return `
           <article class="category-order-row" data-category="${escapeHtml(category)}">
+            <span class="menu-order-handle" aria-hidden="true"></span>
             <div class="order-row-title">
               <strong><span class="menu-number"></span> ${escapeHtml(category)}</strong>
-              <span>${count}개 메뉴</span>
+              <span>메뉴 ${count}개${grouped ? ` · 묶음 ${grouped}개` : ""}</span>
             </div>
+            ${moveButtons(category)}
           </article>
         `;
       }).join("")
       : '<div class="empty-state">불러온 카테고리가 없습니다.</div>';
     updateCategoryNumbers();
-    setupSortable("category", refs.menuCategoryOrderList);
+    setupSortable("category", refs.menuCategoryOrderList, ".menu-order-handle");
   }
 
   function updateCategoryNumbers() {
-    const fixed = state.categoryOrder.filter(pinnedCategory).length;
-    refs.menuCategoryOrderList.querySelectorAll(".menu-number").forEach((label, index) => {
-      label.textContent = `${(fixed + index + 1) * 1000}번대`;
+    const categories = state.categoryOrder.filter(category => !pinnedCategory(category));
+    const fixed = state.categoryOrder.length - categories.length;
+    const rows = [...refs.menuCategoryOrderList.querySelectorAll("[data-category]")];
+    refs.menuSaveCategoryOrderBtn.disabled = rows.every((row, i) => row.dataset.category === categories[i]);
+    rows.forEach((row, index) => {
+      row.querySelector(".menu-number").textContent = `${(fixed + index + 1) * 1000}번대`;
     });
   }
 
   function renderOrderChips() {
-    const categories = getCategories();
-    refs.menuOrderChips.innerHTML = [
-      `<button class="chip-btn ${state.menuOrderView === "all" ? "is-active" : ""}" data-order-view="all" type="button">전체</button>`,
-      ...categories.map((category) => `
-        <button class="chip-btn ${state.menuOrderView === category ? "is-active" : ""}" data-order-view="${escapeHtml(category)}" type="button">${escapeHtml(category)}</button>
-      `)
-    ].join("");
+    const items = branchItems();
+    const scroll = refs.menuOrderChips.scrollLeft;
+    refs.menuOrderChips.innerHTML = ["all", ...getCategories()].map(category => {
+      const all = category === "all";
+      const count = all ? items.length : items.filter(item => item.category === category).length;
+      return `<button type="button" aria-pressed="${state.menuOrderView === category}" data-order-view="${escapeHtml(category)}">
+        ${all ? "전체 메뉴" : escapeHtml(category)} <span>${count}</span>
+      </button>`;
+    }).join("");
+    refs.menuOrderChips.scrollLeft = scroll;
   }
 
   function renderMenuOrderRow({ item, members, group }, index) {
-    const name = escapeHtml(group?.nameKo || item.name_ko || item.name_en || "이름 없음");
+    const name = group?.nameKo || item.name_ko || item.name_en || "이름 없음";
     const hidden = members.filter(member => !member.is_available).length;
     const info = [
       item.category || "미분류", group ? group.nameEn : item.name_en,
@@ -1833,14 +1868,11 @@
       <article class="menu-order-row" data-order-index="${index}">
         <span class="menu-order-handle" aria-hidden="true"></span>
         <div class="order-row-title">
-          <strong><span class="menu-number"></span> ${name}${group ? ` <b class="menu-order-badge">묶음 · 맛 ${members.length}개</b>` : ""}</strong>
+          <strong><span class="menu-number"></span> ${escapeHtml(name)}${group ? ` <b class="menu-order-badge">묶음 · ${members.length}개</b>` : ""}</strong>
           <span>${escapeHtml(info)}</span>
-          ${members.length > 4 ? `<details><summary>맛별 번호 보기</summary>${flavors}</details>` : flavors}
+          ${members.length > 4 ? `<details><summary>메뉴별 번호 보기</summary>${flavors}</details>` : flavors}
         </div>
-        <div class="menu-order-move">
-          <button type="button" data-move="-1" aria-label="${name} 위로 이동">↑</button>
-          <button type="button" data-move="1" aria-label="${name} 아래로 이동">↓</button>
-        </div>
+        ${moveButtons(name)}
       </article>`;
   }
 
@@ -1852,6 +1884,7 @@
   function updateOrderNumbers() {
     const view = state.menuOrderView;
     const rows = orderedRows();
+    refs.menuSaveMenuOrderBtn.disabled = rows.every((row, i) => row === state.menuOrderRows[i]);
     // Moving a card in All never changes its position inside its category.
     const numbers = view === "all" ? state.menuNumbers[state.menuBranch]
       : KingMenu.numberRows(rows, getCategories().indexOf(view));
@@ -1864,49 +1897,71 @@
     });
   }
 
-  function renderMenuOrder() {
+  function renderOrderPanel() {
+    destroySortable("menu");
+    renderOrderChips();
     const view = state.menuOrderView;
     const rows = menuOrderRows(view);
+    const sorting = state.menuSorting;
+    const heading = view === "all" ? "전체 메뉴" : view;
+    byId("menuCatalog").hidden = sorting;
+    byId("menuCatalogActions").hidden = sorting;
+    byId("menuSortActions").hidden = !sorting;
+    refs.menuOrderList.hidden = !sorting;
+    refs.menuOrderPanel.classList.toggle("is-sorting", sorting);
+    refs.menuOrderPanel.querySelector(".order-toolbar").inert = sorting;
+    const hint = byId("menuOrderHint");
+    hint.hidden = !sorting;
+    if (!sorting) {
+      const numbers = state.menuNumbers[state.menuBranch];
+      const matches = KingMenu.filterRows(rows, state.menuSearch, numbers);
+      const count = matches.reduce((total, row) => total + row.members.length, 0);
+      refs.menuOrderHeading.textContent = `${heading} · ${count}개`;
+      const start = byId("menuStartOrder");
+      start.disabled = rows.length < 2;
+      start.textContent = state.menuSearch.trim() ? "검색 해제 후 순서 변경" : "메뉴 순서 변경";
+      menuCatalog.render(matches, state.menuBranch, branchItems(), numbers);
+      return;
+    }
+    hint.textContent = "왼쪽 손잡이를 끌거나 화살표로 옮기세요. " + (view === "all"
+      ? "전체 메뉴의 순서만 바뀌며 번호는 유지됩니다." : "묶음은 함께 이동하며 메뉴 번호도 바뀝니다.");
     state.menuOrderRows = rows;
-    refs.menuOrderHeading.textContent = `${formatBranchLabel(state.menuBranch)} · ${formatOrderScopeLabel(view)} 순서 (${rows.length}개)`;
+    refs.menuOrderHeading.textContent = `${formatBranchLabel(state.menuBranch)} · ${heading} 순서`;
     refs.menuOrderList.innerHTML = rows.length
       ? rows.map(renderMenuOrderRow).join("")
       : '<div class="empty-state">현재 보기에는 메뉴가 없습니다.</div>';
-    refs.menuSaveMenuOrderBtn.disabled = !rows.length;
     updateOrderNumbers();
     setupSortable("menu", refs.menuOrderList, window.matchMedia("(pointer: coarse)").matches ? ".menu-order-handle" : null);
   }
 
-  function renderOrderPanel() {
-    destroySortable("visual");
-    renderOrderChips();
-    renderMenuOrder();
-  }
-
   function renderMenuModePanels() {
     const compare = state.menuMode === "compare";
-    refs.menuAddBtn.hidden = !compare;
+    refs.menuModeTabs.inert = state.menuSorting;
+    refs.menuWorkspace.querySelector(".menu-tools").inert = state.menuSorting;
+    refs.menuAddBtn.hidden = state.menuMode === "flavors";
     byId("menuToolBranch").hidden = compare;
     const unique = byId("menuUniqueBtn");
     unique.hidden = !compare;
     unique.setAttribute("aria-pressed", String(state.menuUnique));
     unique.textContent = state.menuUnique ? "전체 메뉴 보기" : "고유 메뉴만 보기";
     byId("menuComparisonFilter").hidden = !compare || state.menuUnique;
-    refs.menuSearchInput.parentElement.hidden = !compare;
+    refs.menuSearchInput.parentElement.hidden = state.menuMode === "flavors";
     refs.menuCategoryFilter.parentElement.hidden = !compare;
     refs.menuModeTabs.querySelectorAll("[data-menu-mode]").forEach(button => {
       button.setAttribute("aria-pressed", String(button.dataset.menuMode === state.menuMode));
     });
     refs.menuVisualPanel.classList.toggle("is-active", compare);
     byId("menuFlavorPanel").classList.toggle("is-active", state.menuMode === "flavors");
-    refs.menuOrderPanel.classList.toggle("is-active", state.menuMode === "order");
+    refs.menuOrderPanel.classList.toggle("is-active", state.menuMode === "manage");
   }
 
   function renderMenu() {
+    if (!state.menuSession) state.menuSorting = false;
     syncCategoryOrder();
     refreshCategoryControls();
     renderMenuModePanels();
     if (!state.menuSession) {
+      menuCatalog.clear();
       closeMenuEditor();
       byId("flavorDialog").close();
       closeCategoryOrderModal();
@@ -1916,7 +1971,7 @@
       destroySortable("menu");
       return;
     }
-    if (state.menuMode === "order") {
+    if (state.menuMode === "manage") {
       renderOrderPanel();
     } else if (state.menuMode === "flavors") {
       destroySortable("menu");
@@ -1982,7 +2037,8 @@
     });
     if (!pending.length) return;
     state.menuSaving = true;
-    const sections = [refs.menuWorkspace, refs.menuEditorModal, refs.menuCategoryOrderModal, byId("flavorDialog")];
+    const sections = [refs.menuWorkspace, refs.menuEditorModal, refs.menuCategoryOrderModal,
+      byId("flavorDialog"), byId("menuQuickDialog")];
     sections.forEach(section => { section.inert = true; });
     try {
       const { data, error } = await supabaseClient.rpc("king_save_branch_menu", {
@@ -2051,15 +2107,16 @@
     if (!categories.length) return;
     const changes = categories.flatMap((category, index) =>
       KingMenu.orderChanges(menuOrderRows(category), "sort_order", (index + 1) * SORT_BASE_STEP));
-    setMenuStatus("카테고리 버튼 순서를 저장하는 중...");
+    const status = byId("menuCategoryStatus");
+    status.textContent = "카테고리 순서를 저장하는 중…";
     try {
       await saveBranchChanges(state.menuBranch, changes);
       closeCategoryOrderModal();
       renderMenu();
-      setMenuStatus("카테고리 버튼 순서를 저장했습니다.", "success");
+      setMenuStatus("카테고리 순서를 저장했습니다.", "success");
     } catch (error) {
       window.ehwaReportError?.("menu-save", error);
-      setMenuStatus(error.message, "error");
+      status.textContent = error.message;
     }
   }
 
@@ -2070,10 +2127,12 @@
     setMenuStatus(`${formatOrderScopeLabel(view)} 순서를 저장하는 중...`);
     try {
       await saveBranchChanges(state.menuBranch, KingMenu.orderChanges(rows, field));
+      state.menuSorting = false;
       renderMenu();
       setMenuStatus(`${formatOrderScopeLabel(view)} 순서를 저장했습니다.`, "success");
     } catch (error) {
       window.ehwaReportError?.("menu-save", error);
+      byId("menuOrderHint").textContent = error.message;
       setMenuStatus(error.message, "error");
     }
   }
@@ -2086,6 +2145,11 @@
   const flavorPanel = KingFlavors.create({
     escapeHtml, formatPrice, formatBranchLabel, numberBadge, openMenuEditor, saveBranchChanges,
     renderMenu, setMenuStatus, fallback: FALLBACK_IMAGE
+  });
+
+  const menuCatalog = KingCatalog.create({
+    escapeHtml, formatPrice, formatBranchLabel, numberBadge, openMenuEditor, saveBranchChanges,
+    flavorPanel, renderMenu, setMenuStatus, fallback: FALLBACK_IMAGE
   });
 
   function syncMenuOrderFields() {
@@ -2127,7 +2191,8 @@
     byId("menuEditNameEn").value = values.name_en ?? "";
     byId("menuEditRomanizedName").value = values.romanized_name ?? "";
     byId("menuEditPrice").value = values.price ?? "";
-    byId("menuEditCategory").value = values.category ?? (state.menuCategory !== "all" ? state.menuCategory : "");
+    const category = state.menuMode === "manage" ? state.menuOrderView : state.menuCategory;
+    byId("menuEditCategory").value = values.category ?? (category !== "all" ? category : "");
     byId("menuLabelOptions").innerHTML = getMenuOptionValues("label").map(value => `<option value="${escapeHtml(value)}"></option>`).join("");
     byId("menuEditLabel").value = values.label ?? "";
     byId("menuEditSortOrder").value = values.sort_order ?? "";
@@ -2212,7 +2277,7 @@
     const { item, groups } = state.menuEditor;
     const group = groups.find(entry => entry.id === byId("menuEditFlavor").value);
     if (group && group.members.some(member => member !== item && member.category !== payload.category)) {
-      byId("menuEditorStatus").textContent = "묶음의 다른 맛과 카테고리를 맞추거나 단일 메뉴를 선택하세요.";
+      byId("menuEditorStatus").textContent = "묶음의 다른 메뉴와 카테고리를 맞추거나 단일 메뉴를 선택하세요.";
       return;
     }
     if (group && group.id !== item?.flavor_group?.id) {
@@ -4720,12 +4785,17 @@
         void signInMenuAdmin();
       }
     });
+    const more = refs.menuWorkspace.querySelector(".menu-more");
+    document.addEventListener("click", event => {
+      if (!event.target.closest(".menu-more summary")) more.open = false;
+    });
     refs.menuSignOutBtn.addEventListener("click", () => void signOutMenuAdmin());
     refs.menuRefreshBtn.addEventListener("click", () => void fetchMenuItems());
     refs.menuAddBtn.addEventListener("click", () => openMenuEditor());
     refs.menuSearchInput.addEventListener("input", (event) => {
       state.menuSearch = event.target.value;
-      renderMenu();
+      if (state.menuMode === "manage") renderOrderPanel();
+      else renderComparisonPanel();
     });
     refs.menuCategoryFilter.addEventListener("change", (event) => {
       state.menuCategory = event.target.value;
@@ -4775,24 +4845,27 @@
       const button = event.target.closest("[data-order-view]");
       if (!button) return;
       state.menuOrderView = button.dataset.orderView || "all";
-      renderOrderChips();
-      renderMenuOrder();
+      setMenuStatus();
+      renderOrderPanel();
+      refs.menuOrderChips.querySelector('[aria-pressed="true"]').scrollIntoView({ block: "nearest", inline: "nearest" });
+      if (refs.menuOrderPanel.getBoundingClientRect().top < 0) {
+        refs.menuOrderPanel.scrollIntoView({ block: "start" });
+      }
     });
-    refs.menuOrderList.addEventListener("click", event => {
-      const button = event.target.closest("[data-move]");
-      if (!button) return;
-      const row = button.closest("[data-order-index]");
-      const up = button.dataset.move === "-1";
-      const neighbor = up ? row.previousElementSibling : row.nextElementSibling;
-      if (!neighbor) return;
-      if (up) neighbor.before(row);
-      else neighbor.after(row);
-      updateOrderNumbers();
-      const atEnd = up ? !row.previousElementSibling : !row.nextElementSibling;
-      const focus = atEnd ? row.querySelector(`[data-move="${up ? 1 : -1}"]`) : button;
-      focus.focus({ preventScroll: true });
-      row.scrollIntoView({ block: "nearest" });
+    byId("menuStartOrder").addEventListener("click", () => {
+      state.menuSorting = true;
+      state.menuSearch = refs.menuSearchInput.value = "";
+      setMenuStatus();
+      renderMenu();
+      refs.menuOrderPanel.scrollIntoView({ block: "start" });
     });
+    byId("menuCancelOrder").addEventListener("click", () => {
+      state.menuSorting = false;
+      setMenuStatus();
+      renderMenu();
+    });
+    refs.menuOrderList.addEventListener("click", moveOrderRow);
+    refs.menuCategoryOrderList.addEventListener("click", moveOrderRow);
     refs.menuCategoryOrderBtn.addEventListener("click", openCategoryOrderModal);
     refs.menuSaveCategoryOrderBtn.addEventListener("click", () => void saveCategoryOrder());
     refs.menuSaveMenuOrderBtn.addEventListener("click", () => void saveMenuOrder());
