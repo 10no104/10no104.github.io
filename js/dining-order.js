@@ -334,6 +334,8 @@ function normalizeMenuCustomizations(raw = []) {
         variantSoldOut: option?.variantSoldOut === true,
         variantNameKo: String(option?.variantNameKo || option?.variant_name_ko || "").trim(),
         variantNameEn: String(option?.variantNameEn || option?.variant_name_en || "").trim(),
+        variantRomanizedName: String(option?.variantRomanizedName || "").trim(),
+        variantTranslationEn: String(option?.variantTranslationEn || "").trim(),
         variantDescription: String(option?.variantDescription || option?.variant_description || "").trim(),
         variantIngredient: String(option?.variantIngredient || option?.variant_ingredient || "").trim(),
         variantDietaryTags: parseDietaryTagList(
@@ -391,6 +393,8 @@ function normalizeMenuRows(items = []) {
       label: item.label || "",
       nameKo: item.name_ko || "",
       nameEn: item.name_en || "",
+      romanizedName: item.romanized_name || "",
+      translationEn: item.translation_en || "",
       description: item.description || "",
       price: item.price ?? "",
       imageUrl: item.image_url || "",
@@ -411,13 +415,21 @@ function normalizeMenuRows(items = []) {
 }
 
 // Keep the stored names independent of the guest-facing display order.
-function menuDisplayNames({ nameEn, nameKo }) {
-  const en = (nameEn || "").trim();
+function menuDisplayNames({ nameEn, nameKo, romanizedName, translationEn, description }) {
+  const en = romanizedName?.trim() || nameEn?.trim() || "";
   const ko = (nameKo || "").trim();
+  const primary = en || ko || "Menu item";
+  const normalize = value => (value || "").normalize("NFKD").toLowerCase().replace(/\p{M}/gu, "")
+    .replace(/&/g, " and ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const title = normalize(primary);
+  const translation = normalize(translationEn);
+  const body = normalize(description);
   return {
-    primary: en || ko || "Menu item",
+    primary,
     lang: !en && ko ? "ko" : "en",
-    secondary: en && ko !== en ? ko : ""
+    secondary: en && ko !== en ? ko : "",
+    meaning: translation && translation !== title ? translationEn.trim() : "",
+    summary: body && body !== title && body !== translation ? description : ""
   };
 }
 
@@ -432,6 +444,8 @@ function getFlavorFamilyOption(item, familyType, basePrice, index) {
     variantSoldOut: item.soldOut,
     variantNameKo: item?.nameKo || "",
     variantNameEn: item?.nameEn || "",
+    variantRomanizedName: item?.romanizedName || "",
+    variantTranslationEn: item?.translationEn || "",
     variantDescription: item?.description || "",
     variantIngredient: item?.ingredient || "",
     variantDietaryTags: Array.isArray(item?.dietaryTags) ? item.dietaryTags : [],
@@ -480,7 +494,7 @@ function getFlavorFamilyOption(item, familyType, basePrice, index) {
   };
 }
 
-function buildFlavorFamilyItem({ members: variants, id: familyType, nameKo, nameEn, description, cover }, first) {
+function buildFlavorFamilyItem({ members: variants, id: familyType, nameKo, nameEn, romanizedName, translationEn, description, cover }, first) {
   const base = variants[0];
   const basePrice = Math.min(...variants.map((item) => parsePriceNumber(item.price)));
   const options = variants.map((item, index) => getFlavorFamilyOption(item, familyType, basePrice, index));
@@ -499,7 +513,7 @@ function buildFlavorFamilyItem({ members: variants, id: familyType, nameKo, name
   )));
   return {
     ...base,
-    nameKo, nameEn, description,
+    nameKo, nameEn, romanizedName, translationEn, description,
     soldOut: variants.every(item => item.soldOut),
     allSortOrder: first.allSortOrder,
     categorySortOrder: Math.min(...variants.map(item => item.categorySortOrder)),
@@ -883,6 +897,7 @@ function getMenuCustomizations(item) {
 }
 
 function getMenuGallery(item) {
+  const { primary } = menuDisplayNames(item);
   const flavorGroup = getMenuCustomizations(item).find(isFlavorCustomizationGroup);
   const flavorImages = flavorGroup
     ? flavorGroup.options.filter((option) => option.imageUrl).map((option) => ({
@@ -904,13 +919,13 @@ function getMenuGallery(item) {
     : [];
   const extraImages = normalizeMenuImages(item?.galleryImages || []).map((image) => ({
     ...image,
-    label: image.label || item?.nameEn || item?.nameKo || "Menu item"
+    label: image.label || primary
   }));
   const primaryImage = item?.imageUrl
     ? [{
         imageUrl: item.imageUrl,
-        imageAlt: item.nameEn || item.nameKo || "Menu item",
-        label: item.nameEn || item.nameKo || "Menu item",
+        imageAlt: primary,
+        label: primary,
         emoji: "",
         groupId: "",
         optionId: ""
@@ -1056,6 +1071,7 @@ function addToCart(menuId, customizations = []) {
       category: menuItem.category,
       nameKo: selectedVariant ? selectedVariant.variantNameKo : menuItem.nameKo,
       nameEn: selectedVariant ? selectedVariant.variantNameEn : menuItem.nameEn,
+      romanizedName: selectedVariant ? selectedVariant.variantRomanizedName : menuItem.romanizedName,
       quantity: 1,
       unitPrice: Number(resolvedUnitPrice.toFixed(2)),
       imageUrl: selectedVariant?.imageUrl || menuItem.imageUrl,
@@ -2259,7 +2275,7 @@ function renderOrderSummary() {
                 <strong class="order-item-price">${escapeHtml(formatCurrency(item.unitPrice * item.quantity))}</strong>
               </div>
               <div class="order-item-bottom">
-                <div class="order-qty" role="group" aria-label="Quantity controls for ${escapeHtml(item.nameEn || item.nameKo)}">
+                <div class="order-qty" role="group" aria-label="Quantity controls for ${escapeHtml(primary)}">
                   <button type="button" data-qty-action="decrease" data-cart-key="${escapeHtml(item.cartKey)}">-</button>
                   <span>${item.quantity}</span>
                   <button type="button" data-qty-action="increase" data-cart-key="${escapeHtml(item.cartKey)}">+</button>
@@ -2268,7 +2284,7 @@ function renderOrderSummary() {
               </div>
             </div>
             <span class="order-item-thumb">
-              <img src="${escapeHtml(item.imageUrl || MENU_IMAGE_PLACEHOLDER)}" alt="${escapeHtml(item.nameEn || item.nameKo)}" />
+              <img src="${escapeHtml(item.imageUrl || MENU_IMAGE_PLACEHOLDER)}" alt="${escapeHtml(primary)}" />
               ${soldOut ? SOLD_OUT_STAMP : ""}
             </span>
           </article>
@@ -2451,7 +2467,7 @@ function renderMenuPreviewGallery(item) {
   const gallery = getMenuGallery(item);
   const visibleImages = getMenuPreviewImages(item, gallery);
   const galleryClass = visibleImages.length === 1 ? " is-single" : visibleImages.length === 2 ? " is-pair" : "";
-  const name = item.nameEn || item.nameKo || "menu item";
+  const { primary: name } = menuDisplayNames(item);
   const label = gallery.length > 1 ? `View ${gallery.length} variations of ${name}` : `View ${name}`;
 
   return `
@@ -2482,17 +2498,20 @@ function renderMenuPreviewGallery(item) {
 function renderMenu() {
   const menuListEl = document.getElementById("menuList");
   // Popular keeps whole families. Dietary and spicy filters select individual dishes.
-  menuCards = prepareMenuFlavorFamilies(filterMenus(menuRows));
+  const query = window.MenuSearch?.query;
+  menuCards = prepareMenuFlavorFamilies(query ? window.MenuSearch.filter(menuRows, query) : filterMenus(menuRows));
+  window.MenuSearch?.updateCount(menuCards.length);
 
   if (!menuCards.length) {
-    menuListEl.innerHTML = `<div class="empty">${escapeHtml(menuStatus || "No menu items found in this category.")}</div>`;
+    const emptyMessage = query ? "No matches. Try another menu name." : "No menu items found in this category.";
+    menuListEl.innerHTML = `<div class="empty">${escapeHtml(menuStatus || emptyMessage)}</div>`;
     initLazyMenuImages(menuListEl);
     return;
   }
 
   menuListEl.innerHTML = menuCards
     .map((item) => {
-      const { primary, secondary, lang } = menuDisplayNames(item);
+      const { primary, secondary, lang, meaning, summary } = menuDisplayNames(item);
       const displayTags = [...item.tags.filter((tag) => tag.key !== "vegan"), ...getIngredientBadges(item)];
       if (item.soldOut) displayTags.unshift({ label: "Sold out", color: "sold-out" });
       const tagsHtml = displayTags
@@ -2514,10 +2533,13 @@ function renderMenu() {
         <article class="menu-card">
           ${renderMenuPreviewGallery(item)}
           <div class="menu-content">
-            <p class="menu-title name-${lang}" lang="${lang}">${escapeHtml(primary)}</p>
-            ${secondary ? `<p class="menu-title menu-title-alt name-ko" lang="ko">${escapeHtml(secondary)}</p>` : ""}
+            <div class="dish-heading">
+              <p class="menu-title name-${lang}" lang="${lang}">${escapeHtml(primary)}</p>
+              ${secondary ? `<p class="menu-title menu-title-alt name-ko" lang="ko">${escapeHtml(secondary)}</p>` : ""}
+            </div>
+            ${meaning ? `<span class="dish-meaning" lang="en">${escapeHtml(meaning)}</span>` : ""}
             ${compactTagsSection}
-            <p class="menu-desc desc">${escapeHtml(item.description)}</p>
+            ${summary ? `<p class="menu-desc desc">${escapeHtml(summary)}</p>` : ""}
             ${tagsSection}
           </div>
           <div class="menu-price-box">
@@ -2581,6 +2603,8 @@ function getMenuDetailVariant(item, optionId = "") {
     optionCount: flavorGroup?.options.length || 1,
     nameKo: isFamilyVariant ? option.variantNameKo : (option?.variantNameKo || item.nameKo || ""),
     nameEn: isFamilyVariant ? option.variantNameEn : (option?.variantNameEn || item.nameEn || ""),
+    romanizedName: isFamilyVariant ? option.variantRomanizedName : item.romanizedName,
+    translationEn: isFamilyVariant ? option.variantTranslationEn : item.translationEn,
     description: option?.variantDescription || option?.description || (!isFamilyVariant && item.description) || "Ask your server if you need ingredient details.",
     ingredient,
     displayTags,
@@ -2597,12 +2621,15 @@ function renderMenuDetailVariant(item, optionId = "") {
   const kicker = document.getElementById("menuDetailVariantKicker");
   if (!nameKo || !heading || !description || !tags || !kicker) return variant;
 
-  const { primary, secondary, lang } = menuDisplayNames(variant);
+  const { primary, secondary, lang, meaning, summary } = menuDisplayNames(variant);
+  const subtitle = document.getElementById("menuDetailMeaning");
+  if (subtitle) subtitle.textContent = meaning;
   heading.textContent = primary;
   heading.lang = lang;
   nameKo.textContent = secondary;
   nameKo.hidden = !secondary;
-  description.textContent = variant.description;
+  description.textContent = summary;
+  description.hidden = !summary;
   kicker.textContent = variant.optionCount > 1
     ? `${variant.optionIndex + 1} of ${variant.optionCount} · swipe between menus`
     : "Menu details";
@@ -2623,8 +2650,8 @@ function renderMenuDetailGallery(item) {
   const images = getMenuGallery(item);
   const slides = images.length ? images : [{
     imageUrl: item.imageUrl || MENU_IMAGE_PLACEHOLDER,
-    imageAlt: item.nameEn || item.nameKo || "Menu item",
-    label: item.nameEn || item.nameKo || "Menu item",
+    imageAlt: menuDisplayNames(item).primary,
+    label: menuDisplayNames(item).primary,
     emoji: "",
     groupId: "",
     optionId: ""
@@ -2647,7 +2674,7 @@ function renderMenuDetailGallery(item) {
     const hasFlavorChoice = !loopCopy && Boolean(image.groupId && image.optionId);
     const slideTag = hasFlavorChoice ? "label" : "div";
     const variant = getMenuDetailVariant(item, image.optionId || "");
-    const { primary, secondary, lang } = menuDisplayNames(variant);
+    const { primary, secondary, lang, meaning, summary } = menuDisplayNames(variant);
     const cardTags = variant.displayTags
       .map((tag) => `<span class="menu-tag ${escapeHtml(tag.color || "gray")}">${escapeHtml(tag.label)}</span>`)
       .join("");
@@ -2671,19 +2698,22 @@ function renderMenuDetailGallery(item) {
         />
       ` : ""}
       <span class="menu-detail-slide-media">
-        <img src="${escapeHtml(image.imageUrl || MENU_IMAGE_PLACEHOLDER)}" alt="${escapeHtml(image.imageAlt || image.label || item.nameEn || item.nameKo)}" loading="${index === 0 ? "eager" : "lazy"}" decoding="async" />
+        <img src="${escapeHtml(image.imageUrl || MENU_IMAGE_PLACEHOLDER)}" alt="${escapeHtml(image.imageAlt || image.label || primary)}" loading="${index === 0 ? "eager" : "lazy"}" decoding="async" />
         ${variant.soldOut ? SOLD_OUT_STAMP : ""}
       </span>
       ${isMenuSet ? `
         <span class="menu-detail-slide-body">
           <span class="menu-detail-slide-top">
             <span class="menu-detail-slide-heading">
-              <strong lang="${lang}">${escapeHtml(primary)}</strong>
-              ${secondary ? `<small lang="ko">${escapeHtml(secondary)}</small>` : ""}
+              <span class="dish-heading">
+                <strong lang="${lang}">${escapeHtml(primary)}</strong>
+                ${secondary ? `<small lang="ko">${escapeHtml(secondary)}</small>` : ""}
+              </span>
+              ${meaning ? `<span class="dish-meaning" lang="en">${escapeHtml(meaning)}</span>` : ""}
             </span>
             <strong class="menu-detail-slide-price">${escapeHtml(formatCurrency(slidePrice))}</strong>
           </span>
-          <span class="menu-detail-slide-description">${escapeHtml(variant.description)}</span>
+          ${summary ? `<span class="menu-detail-slide-description">${escapeHtml(summary)}</span>` : ""}
           ${cardTags ? `<span class="menu-detail-slide-tags">${cardTags}</span>` : ""}
         </span>
       ` : ""}
@@ -2978,6 +3008,7 @@ function getSelectedMenuCustomizations() {
       variantMenuId: option.variantMenuId,
       variantNameKo: option.variantNameKo,
       variantNameEn: option.variantNameEn,
+      variantRomanizedName: option.variantRomanizedName,
       variantPrice: option.variantPrice,
       imageUrl: option.imageUrl
     }];
@@ -3059,8 +3090,11 @@ function setupMenuDetail() {
       </div>
       <div class="menu-detail-copy" aria-live="polite">
         <p class="menu-detail-variant-kicker" id="menuDetailVariantKicker">Swipe to explore menus</p>
-        <h3 id="menuDetailName">Menu item</h3>
-        <p class="menu-detail-name-ko" id="menuDetailNameKo" lang="ko" hidden></p>
+        <div class="dish-heading">
+          <h3 id="menuDetailName">Menu item</h3>
+          <p class="menu-detail-name-ko" id="menuDetailNameKo" lang="ko" hidden></p>
+        </div>
+        <span class="dish-meaning" id="menuDetailMeaning" lang="en"></span>
         <p class="menu-detail-description" id="menuDetailDescription"></p>
         <div class="menu-detail-tags" id="menuDetailTags"></div>
       </div>
@@ -3328,6 +3362,10 @@ function setupDiningOrders() {
 async function bootstrap() {
   setupToTopButton();
   setupMenuDetail();
+  window.MenuSearch?.attach({ onChange() {
+    if (selectedMenuDetailId) closeMenuDetail();
+    if (menuRows.length) renderMenu();
+  } });
   if (IS_SERVICE_PAGE) setupServerCall();
   if (IS_ORDER_PAGE) setupDiningOrders();
 

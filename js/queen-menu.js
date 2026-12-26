@@ -30,11 +30,11 @@ const queenMenuNotes = (() => {
     const focused = document.activeElement?.dataset?.stockId;
     list.innerHTML = rows.map(item => {
       const name = queenMenuName(item, `Menu ${item.id}`);
-      const secondary = state.menuLanguage === "ko" ? item.name_en : item.name_ko;
+      const secondary = DiningMenuSearch.secondary(item, name, search.value, state.menuLanguage, true);
       const action = item.sold_out ? "품절 해제" : "품절 추가";
       return `<li${item.sold_out ? ' class="is-sold-out"' : ""}>
         <div><strong>${escapeHtml(name)}</strong>
-        ${secondary && secondary !== name ? `<small>${escapeHtml(secondary)}</small>` : ""}</div>
+        ${secondary ? `<small>${escapeHtml(secondary)}</small>` : ""}</div>
         <button type="button" data-stock-id="${item.id}" aria-label="${escapeHtml(name)} ${action}"
           ${state.staffMenuBusy || state.staffMenuError ? "disabled" : ""}>${action}</button>
       </li>`;

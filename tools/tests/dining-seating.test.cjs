@@ -14,7 +14,8 @@ function queen() {
     adjustmentSavingIds: new Set(), staffOrderDrafts: new Map(), staffManualCart: {}, staffItemNotes: {}, staffManualNote: ""
   };
   const context = vm.createContext({
-    state, DiningBill, requestCurrency: new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" })
+    state, DiningBill, DiningMenuSearch: require("../../js/dining-menu-search.js"),
+    requestCurrency: new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" })
   });
   for (const name of [
     "normalizeDiningPartySnapshot", "getTableMapPreviewStatus", "getDiningPartyTables",
@@ -157,6 +158,23 @@ test("a shortage is visible in the staff menu and cart without removing order co
   assert.doesNotMatch(ctx.staffMenuRows([{ ...menu, sold_out: false }]), /품절/);
 });
 
+test("guest labels identify selectable flavors without renaming receipts or changing prices", () => {
+  const ctx = queen();
+  const item = { id: 82, category: "Food", name_en: "Kitchen Chicken", name_ko: "치킨", price: 13.75,
+    romanized_name: "G-quva Chicken", translation_en: "Spicy <Chicken> & Udon",
+    flavor_group: { id: "grill", nameKo: "구이", nameEn: "Grilled Dishes" } };
+  Object.assign(ctx.state, { staffManualCart: { 82: 2 }, staffMenuQuery: "G-quva", menuLanguage: "en" });
+  const html = ctx.staffMenuRows([item]);
+  assert.match(html, /<strong>Kitchen Chicken <b>\$13\.75<\/b>/);
+  assert.match(html, /G-quva Chicken · Spicy &lt;Chicken&gt; &amp; Udon · Group · Grilled Dishes/);
+  assert.match(html, /data-staff-menu-increment="82"/);
+  assert.match(ctx.staffCartPreviewRows([item]), /Kitchen Chicken<\/span>\s*<strong>\$27\.50/);
+  assert.equal(ctx.queenMenuName(item), "Kitchen Chicken");
+  ctx.state.menuLanguage = "ko";
+  assert.match(ctx.staffMenuRows([item]), /<strong>치킨 .+\$13\.75/);
+  assert.equal(ctx.queenMenuName(item), "치킨");
+});
+
 test("the device language changes labels without changing menu search, cart notes or receipt groups", () => {
   const ctx = queen();
   const menu = { id: 7, category: "Food", name_ko: "치킨", name_en: "Chicken", price: 18 };
@@ -164,7 +182,7 @@ test("the device language changes labels without changing menu search, cart note
   const requests = [{ kind: "order", items: [line, { ...line, menuId: "menu-8", nameEn: "Spicy chicken" }] }];
   const results = {};
   Object.assign(ctx, {
-    document: { getElementById: () => results }, DiningMenuSearch: require("../../js/dining-menu-search.js"),
+    document: { getElementById: () => results },
     previousStaffMenuItems: () => []
   });
   Object.assign(ctx.state, { staffMenuItems: [menu], staffManualCart: { 7: 2 },
@@ -194,7 +212,7 @@ test("jumping from the cart exposes the exact menu item once without changing th
     { id: 8, category: "Special", name_ko: "치킨", price: 21 }
   ];
   Object.assign(ctx, {
-    document: { getElementById: () => rows }, DiningMenuSearch: require("../../js/dining-menu-search.js"),
+    document: { getElementById: () => rows },
     previousStaffMenuItems: () => [], orderItemType: () => "food"
   });
   Object.assign(ctx.state, {
@@ -269,6 +287,8 @@ test("staff orders go to the matching ticket for manual confirmation only on suc
   Object.assign(state, {
     diningRequests: [], dismissedFullscreenRequestIds: new Set(),
     tableOrderHistoryPartyId: 1, tableOrderHistoryTableCode: "C1", staffManualCart: { 7: 1, 8: 2 },
+    staffMenuItems: [{ id: 7, romanized_name: "Bulgogi", translation_en: "Marinated Beef",
+      flavor_group: { id: "group" } }, { id: 8, name_en: "Rice" }],
     staffItemNotes: { 7: "  양파 빼기 ", 8: "  " }, staffManualNote: "Serve together"
   });
   Object.assign(ctx, {

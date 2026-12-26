@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
+const { filter } = require("../../js/dining-menu-search");
 
 const source = fs.readFileSync(require.resolve("../../js/dining-queen"), "utf8");
 const menu = { branch: "uptown", revision: "A", unchanged: false,
@@ -44,6 +45,22 @@ test("staff checks are shared, and an unchanged menu leaves the editor untouched
   await ctx.loadDiningStaffMenu();
   assert.deepEqual(calls, [null, "render", "A"]);
   assert.equal(state.staffMenuItems, items);
+});
+
+test("a renamed menu revision refreshes the search index without replacing the cart", async () => {
+  const { ctx, state } = queen();
+  const item = { ...menu.items[0], name_en: "Chicken", translation_en: "Boneless Chicken",
+    flavor_group: { id: "c", romanizedName: "Sunsal" } };
+  ctx.result = { ...menu, items: [item] };
+  await ctx.loadDiningStaffMenu();
+  assert.equal(filter(state.staffMenuItems, "Sunsal Boneless").length, 1);
+  state.staffManualCart = { 1: 2 };
+  ctx.result = { ...menu, revision: "B", items: [{ ...item, translation_en: "Crispy Chicken",
+    flavor_group: { id: "c", romanizedName: "Dak" } }] };
+  await ctx.loadDiningStaffMenu({ force: true });
+  assert.equal(filter(state.staffMenuItems, "Sunsal Boneless").length, 0);
+  assert.equal(filter(state.staffMenuItems, "Dak Crispy")[0], ctx.staffCartItems()[0]);
+  assert.deepEqual(state.staffManualCart, { 1: 2 });
 });
 
 test("sold-out changes update the board, preserving the cart and the order of the staff menu", async () => {

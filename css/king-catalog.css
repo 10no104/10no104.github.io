@@ -96,7 +96,7 @@
   background: white;
   box-shadow: var(--shadow);
 }
-.menu-more button, .catalog-link, .catalog-description, .catalog-price {
+.menu-more button, .catalog-link, .catalog-names, .catalog-description, .catalog-price {
   border: 0;
   background: none;
   padding: 0;
@@ -221,6 +221,15 @@
   white-space: nowrap;
 }
 .catalog-subtitle, #quickMenuItem small { font-size: .8rem; color: var(--muted); margin-top: 3px; }
+.catalog-names {
+  display: block;
+  min-height: 30px;
+  text-align: left;
+  font-size: .9rem;
+  color: var(--wine);
+  overflow-wrap: anywhere;
+}
+.catalog-names:hover { text-decoration: underline; }
 .catalog-price {
   grid-area: price;
   min-height: 40px;
@@ -310,7 +319,13 @@
 #quickMenuHint { margin: 0; color: var(--muted); font-size: .88rem; line-height: 1.5; word-break: keep-all; }
 #quickMenuGroup { appearance: auto; min-width: 0; }
 #menuQuickDialog .field { min-width: 0; font-weight: 700; }
-#menuQuickDialog textarea { font-weight: 400; }
+#menuQuickDialog textarea { font-weight: 400; min-height: 68px; }
+#menuQuickDialog .form-actions {
+  position: sticky;
+  bottom: 0;
+  background: #fffcf7;
+  padding: 10px 0;
+}
 @media (max-width: 950px) {
   #menuOrderPanel .order-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   #menuOrderPanel .order-toolbar { position: static; }

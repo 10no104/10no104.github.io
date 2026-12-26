@@ -13,7 +13,7 @@ const KingCatalog = (() => {
     function menuRow(item) {
       const name = esc(item.name_ko || item.name_en);
       const membership = item.flavor_group ? "묶음에서 빼기" : "묶음에 추가";
-      const subtitle = [item.name_en, item.category, item.label].filter(Boolean).join(" · ");
+      const subtitle = KingMenu.guestSummary(item);
       const peer = item.commonPeer;
       const differences = peer ? KingMenu.differences(item, peer).filter(key => key !== "flavor_group").map(key => KingMenu.fields[key]) : [];
       if (peer && item.image_url !== peer.image_url) differences.push("사진");
@@ -22,10 +22,11 @@ const KingCatalog = (() => {
         <img src="${esc(item.image_url || fallback)}" loading="lazy" alt="" />
         <div class="catalog-copy">
           <div class="catalog-name">${identity(item)}${item.is_available ? "" : ' <small>숨김</small>'}</div>
-          <div class="catalog-subtitle">${esc(subtitle)}</div>
+          <button type="button" class="catalog-names" data-quick-edit="name" aria-label="${name} 손님용 영문명·번역 수정">${esc(subtitle || "영문명·번역 추가")}</button>
+          <div class="catalog-subtitle">${esc([item.category, item.label].filter(Boolean).join(" · "))}</div>
           ${differences.length ? `<div class="catalog-common-note">지점별 ${differences.join("·")} 다름</div>` : ""}
         </div>
-        <button type="button" class="catalog-price" data-quick-edit aria-label="${name} 가격 수정">${esc(formatPrice(item.price))}</button>
+        <button type="button" class="catalog-price" data-quick-edit="price" aria-label="${name} 가격 수정">${esc(formatPrice(item.price))}</button>
         <button type="button" class="catalog-description" data-quick-edit aria-label="${name} 설명 수정">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 4 4 4M4 20l5-1L21 7a2.8 2.8 0 0 0-4-4L5 15Z"/></svg>
           <span>${esc(item.description || "설명 추가")}</span>
@@ -43,10 +44,12 @@ const KingCatalog = (() => {
       const family = group || item.flavor_group;
       if (!family) return menuRow(item);
       const title = esc(family.nameKo);
+      const english = KingMenu.guestSummary(family);
       return `<section class="catalog-group" data-family="${esc(family.id)}">
         <header>
           <div>
             <h5><span class="catalog-group-label">묶음</span>${title} <small>${members.length}개</small></h5>
+            ${english ? `<p>${esc(english)}</p>` : ""}
             ${family.description ? `<p>${esc(family.description)}</p>` : ""}
           </div>
           ${item.commonGroupPartial || item.commonGroupConflict
@@ -69,20 +72,26 @@ const KingCatalog = (() => {
       flavorPanel.openForMenu(context.branch, context.items, context.numbers, options);
     }
 
-    function quickEdit(item, membership, focusPrice) {
+    function quickEdit(item, membership, focus) {
       const { branch, items, numbers } = context;
       const adding = membership && !item.flavor_group;
       const groups = adding ? MenuFlavors.groups(items.filter(row => row.category === item.category && !row.commonGroupConflict)) : [];
-      el("quickMenuTitle").textContent = !membership ? "설명 · 가격 수정" : adding ? "묶음에 추가" : "묶음에서 빼기";
+      el("quickMenuTitle").textContent = !membership ? "메뉴 빠른 수정" : adding ? "묶음에 추가" : "묶음에서 빼기";
       el("quickMenuItem").innerHTML = `<small>${formatBranchLabel(branch)} · ${esc(item.category)}</small>
         <strong>${identity(item)}</strong>`;
       el("quickMenuDetails").hidden = membership;
+      const display = el("quickMenuRomanizedName");
+      const translation = el("quickMenuTranslationEn");
       const description = el("quickMenuDescription");
       const price = el("quickMenuPrice");
+      display.value = item.romanized_name ?? "";
+      display.placeholder = `기본값 · ${item.name_en || item.name_ko}`;
+      translation.value = item.translation_en ?? "";
       description.value = item.description ?? "";
       price.value = item.price ?? "";
       price.disabled = membership;
-      draft = { item, branch, membership, groups, description: description.value, price: price.value };
+      draft = { item, branch, membership, groups, display: display.value, translation: translation.value,
+        description: description.value, price: price.value };
       el("quickMenuMembership").hidden = !adding;
       el("quickMenuGroup").innerHTML = groups.map(group => {
         const range = numbers.get(group.members[0].id)?.range || "";
@@ -98,15 +107,17 @@ const KingCatalog = (() => {
           : `‘${item.flavor_group.nameKo}’ 묶음에서만 빠집니다. 메뉴와 사진, 가격, 설명은 그대로 남습니다.`;
       if (branch === "both") {
         const peer = item.commonPeer;
-        const differs = peer.price !== item.price || peer.description !== item.description;
-        const other = differs ? `\n다운타운 기준으로 표시 중입니다. 업타운은 ${formatPrice(peer.price)} · ${peer.description || "설명 없음"}` : "";
+        const differs = peer.price !== item.price || peer.description !== item.description
+          || peer.romanized_name !== item.romanized_name || peer.translation_en !== item.translation_en;
+        const other = differs ? `\n다운타운 기준으로 표시 중 · 업타운 ${[KingMenu.guestSummary(peer),
+          formatPrice(peer.price), peer.description || "설명 없음"].filter(Boolean).join(" · ")}` : "";
         el("quickMenuHint").textContent = membership
           ? "두 지점 모두에 적용됩니다. " + el("quickMenuHint").textContent
           : "수정한 항목만 두 지점에 함께 저장됩니다." + other;
       }
       el("quickMenuStatus").textContent = "";
       dialog.showModal();
-      if (!membership) el(focusPrice ? "quickMenuPrice" : "quickMenuDescription").focus();
+      if (!membership) (focus === "name" ? display : focus === "price" ? price : description).focus();
       else if (adding) el(groups.length ? "quickMenuGroup" : "quickCreateGroup").focus();
     }
 
@@ -124,7 +135,7 @@ const KingCatalog = (() => {
       }
       const item = context.items.find(entry => String(entry.id) === row.dataset.catalogItem);
       if (button.hasAttribute("data-edit-item")) openMenuEditor(item, context.branch);
-      else quickEdit(item, button.hasAttribute("data-membership"), button.classList.contains("catalog-price"));
+      else quickEdit(item, button.hasAttribute("data-membership"), button.dataset.quickEdit);
     });
     el("menuCreateGroup").addEventListener("click", () => openGroup({}));
     el("quickCreateGroup").addEventListener("click", () => {
@@ -140,9 +151,13 @@ const KingCatalog = (() => {
       const status = el("quickMenuStatus");
       try {
         const group = item.flavor_group ? null : groups.find(entry => entry.id === el("quickMenuGroup").value);
+        const display = el("quickMenuRomanizedName").value;
+        const translation = el("quickMenuTranslationEn").value;
         const description = el("quickMenuDescription").value;
         const price = el("quickMenuPrice");
         const fields = {};
+        if (display !== draft.display) fields.romanized_name = display.trim() || null;
+        if (translation !== draft.translation) fields.translation_en = translation.trim() || null;
         if (description !== draft.description) fields.description = description.trim() || null;
         if (price.value !== draft.price) fields.price = price.value === "" ? null : price.valueAsNumber;
         const change = membership ? KingMenu.membershipChange(item, group, MenuFlavors) : KingMenu.change(item, fields);

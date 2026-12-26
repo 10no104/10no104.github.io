@@ -3020,9 +3020,9 @@
     }
   </style>
   <link rel="stylesheet" href="css/king-reservations.css?v=20261219-1" />
-  <link rel="stylesheet" href="css/king-menu.css?v=20261225-3" />
-  <link rel="stylesheet" href="css/king-catalog.css?v=20261225-4" />
-  <link rel="stylesheet" href="css/king-flavors.css?v=20261225-3" />
+  <link rel="stylesheet" href="css/king-menu.css?v=20261226-names1" />
+  <link rel="stylesheet" href="css/king-catalog.css?v=20261226-names1" />
+  <link rel="stylesheet" href="css/king-flavors.css?v=20261226-names1" />
 </head>
 <body>
   <div class="shell">
@@ -3284,7 +3284,7 @@
               </label>
               <div class="menu-search">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-                <input id="menuSearchInput" type="search" placeholder="번호, 메뉴명, 묶음, 설명 검색" aria-label="메뉴 검색" />
+                <input id="menuSearchInput" type="search" placeholder="번호, 메뉴명, 번역, 묶음, 설명 검색" aria-label="메뉴 검색" />
               </div>
               <div class="field" hidden>
                 <label for="menuCategoryFilter">카테고리</label>
@@ -3294,6 +3294,7 @@
                 <label for="menuCompareFilter">표시 조건</label>
                 <select id="menuCompareFilter">
                   <option value="all">전체 메뉴</option>
+                  <option value="names">이름·번역이 다른 메뉴</option>
                   <option value="details">가격·설명이 다른 메뉴</option>
                   <option value="photo">사진이 다른 메뉴</option>
                 </select>
@@ -3322,7 +3323,7 @@
 
           <section class="menu-mode-panel" id="menuFlavorPanel">
             <div class="flavor-panel-head">
-              <p>같은 카테고리의 메뉴를 묶고 대표 사진과 순서를 정하세요. 묶어도 각 메뉴의 가격과 설명은 따로 수정할 수 있습니다.</p>
+              <p>묶음 편집에서 목록에 보일 이름과 번역을 정하세요. 각 메뉴를 누르면 상세 화면에 보일 이름과 번역을 따로 수정할 수 있습니다.</p>
               <button type="button" class="pill-btn primary" id="newFlavorGroup">새 묶음 만들기</button>
             </div>
             <div class="menu-list" id="flavorGroupList"></div>
@@ -3536,11 +3537,19 @@
     <form class="modal-form" id="flavorForm">
       <div class="field-grid">
         <label class="field">묶음 이름 (한국어)
-          <input id="flavorKo" placeholder="예: 치킨윙" required />
+          <input id="flavorKo" placeholder="예: 순살 치킨" required />
         </label>
-        <label class="field">묶음 이름 (영어)
-          <input id="flavorEn" placeholder="Chicken Wings" />
+        <label class="field">기본 영문명
+          <input id="flavorEn" placeholder="Crispy Boneless Chicken" />
         </label>
+        <label class="field">손님용 영문명
+          <input id="flavorRomanizedName" placeholder="Sunsal Chicken" />
+        </label>
+        <label class="field">영어 번역
+          <input id="flavorTranslationEn" placeholder="Boneless Fried Chicken" />
+        </label>
+        <p class="menu-name-hint" id="flavorNameHint">손님용 영문명을 비우면 기본 영문명이 표시됩니다. 번역을 비우면 번역 줄은 사라집니다.</p>
+        <div class="menu-name-preview" id="flavorNamePreview"></div>
         <label class="field full">묶음 설명
           <textarea id="flavorDescription" rows="2" placeholder="묶음에 공통으로 표시할 설명"></textarea>
         </label>
@@ -3551,7 +3560,7 @@
             <h4 id="flavorChoiceTitle"><label for="flavorSearch">기존 메뉴 추가</label></h4>
             <small id="flavorScope"></small>
           </div>
-          <input type="search" id="flavorSearch" placeholder="메뉴 번호, 한글·영어 이름" autocomplete="off"
+          <input type="search" id="flavorSearch" placeholder="메뉴 번호, 한글·영어 이름, 번역" autocomplete="off"
             aria-controls="flavorChoices" aria-describedby="flavorScope" />
           <div id="flavorChoices"></div>
         </section>
@@ -3590,8 +3599,16 @@
       <div id="quickMenuItem"></div>
       <div id="quickMenuDetails" class="field-grid">
         <div class="field full">
+          <label for="quickMenuRomanizedName">손님용 영문명</label>
+          <input id="quickMenuRomanizedName" type="text" />
+        </div>
+        <div class="field full">
+          <label for="quickMenuTranslationEn">영어 번역</label>
+          <input id="quickMenuTranslationEn" type="text" placeholder="비우면 번역 줄 숨김" />
+        </div>
+        <div class="field full">
           <label for="quickMenuDescription">메뉴 설명</label>
-          <textarea id="quickMenuDescription" rows="4" placeholder="이 메뉴의 설명을 입력하세요"></textarea>
+          <textarea id="quickMenuDescription" rows="2" placeholder="이 메뉴의 설명을 입력하세요"></textarea>
         </div>
         <div class="field full">
           <label for="quickMenuPrice">가격 ($)</label>
@@ -3637,9 +3654,18 @@
             <input id="menuEditNameKo" name="name_ko" type="text" required />
           </div>
           <div class="field">
-            <label for="menuEditNameEn">영어 이름</label>
+            <label for="menuEditNameEn">기본 영문명 (주문·영수증)</label>
             <input id="menuEditNameEn" name="name_en" type="text" />
           </div>
+          <div class="field">
+            <label for="menuEditRomanizedName">손님용 영문명</label>
+            <input id="menuEditRomanizedName" name="romanized_name" type="text" placeholder="예: Cheese Buldak" />
+          </div>
+          <div class="field">
+            <label for="menuEditTranslationEn">영어 번역</label>
+            <input id="menuEditTranslationEn" name="translation_en" type="text" placeholder="예: Spicy Chicken with Cheese" />
+          </div>
+          <p class="menu-name-hint">손님용 영문명을 비우면 기본 영문명이 표시됩니다. 번역을 비우면 번역 줄은 사라집니다.</p>
           <div class="field">
             <label for="menuEditPrice">가격</label>
             <input id="menuEditPrice" name="price" type="number" min="0" step="0.01" inputmode="decimal" />
@@ -3657,11 +3683,7 @@
             <select id="menuEditFlavor"></select>
             <small class="menu-order-hint" id="menuEditOrderHint" hidden>묶음 전체는 ‘메뉴 순서 변경’에서, 묶음 안의 메뉴는 ‘묶음 편집’에서 옮길 수 있습니다.</small>
           </div>
-          <div class="field">
-            <label for="menuEditRomanizedName">로마자 이름</label>
-            <input id="menuEditRomanizedName" name="romanized_name" type="text" />
-          </div>
-          <div class="field">
+          <div class="field full">
             <label for="menuEditLabel">세부 분류</label>
             <input id="menuEditLabel" name="label" type="text" list="menuLabelOptions" placeholder="예: Soju, Topping" />
             <datalist id="menuLabelOptions"></datalist>
@@ -3796,11 +3818,11 @@
   <script src="js/reservation-api.js?v=20261218-6"></script>
   <script src="js/reservation-ui.js?v=20261219-1"></script>
   <script src="js/menu-categories.js?v=1"></script>
-  <script src="js/menu-flavors.js?v=2"></script>
-  <script src="js/king-menu.js?v=20261225-3"></script>
-  <script src="js/king-common.js?v=20261225-4"></script>
-  <script src="js/king-flavors.js?v=20261225-4"></script>
-  <script src="js/king-catalog.js?v=20261225-4"></script>
-  <script src="js/king-admin.js?v=20261225-4"></script>
+  <script src="js/menu-flavors.js?v=20261226-names1"></script>
+  <script src="js/king-menu.js?v=20261226-names1"></script>
+  <script src="js/king-common.js?v=20261226-names1"></script>
+  <script src="js/king-flavors.js?v=20261226-names1"></script>
+  <script src="js/king-catalog.js?v=20261226-names1"></script>
+  <script src="js/king-admin.js?v=20261226-names1"></script>
 </body>
 </html>

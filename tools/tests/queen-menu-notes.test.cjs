@@ -34,7 +34,7 @@ function notes() {
   vm.runInContext(source + "\nqueenMenuNotes.show();", ctx);
   const { menuNotesSearch: search, menuNotesList: list, menuNotesStatus: status } = elements;
   return {
-    ctx, search, status,
+    ctx, search, status, list,
     type(value) { search.value = value; search.input(); },
     ids: () => Array.from(list.innerHTML.matchAll(/data-stock-id="(\d+)"/g), match => Number(match[1])),
     toggle: id => list.click({ target: { closest: () => ({ dataset: { stockId: String(id) } }) } })
@@ -76,4 +76,21 @@ test("a failed edit keeps the search and the last confirmed availability", async
   assert.ok(q.status.textContent);
   q.type("");
   assert.deepEqual(q.ids(), [1]);
+});
+
+test("a stock change from a guest group search targets only the selected menu ID", async () => {
+  const q = notes();
+  const family = { id: "sets", nameKo: "한상", romanizedName: "Hansang", translationEn: "Korean Set Meals" };
+  Object.assign(q.ctx.state.staffMenuItems[1], { flavor_group: family, romanized_name: "Sunsal Chicken",
+    translation_en: "Boneless Fried Chicken" });
+  q.ctx.state.staffMenuItems[2].flavor_group = family;
+  q.type("Korean Set Meals");
+  assert.deepEqual(q.ids(), [2, 3]);
+  assert.match(q.list.innerHTML, /Sunsal Chicken · Boneless Fried Chicken · Group · Korean Set Meals/);
+  let sent;
+  q.ctx.callQueenDiningRpc = async (name, payload) => { sent = { name, ...payload }; return true; };
+  await q.toggle(2);
+  assert.deepEqual(sent, { name: "set_queen_menu_sold_out", p_branch: "uptown", p_menu_id: 2,
+    p_sold_out: true, p_business_date: "2026-12-25" });
+  assert.deepEqual(q.ids(), [1, 2]);
 });

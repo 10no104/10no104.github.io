@@ -1001,7 +1001,7 @@ function isOpenRequest(request) {
   return !["completed", "served", "canceled"].includes(request.status);
 }
 
-// Use the same name on the menu, tickets and bill. Search still indexes both.
+// Use the same operational name on the menu, tickets and bill.
 function queenMenuName(item, fallback = "Menu item") {
   const ko = (item?.nameKo || item?.name_ko || "").trim();
   const en = (item?.nameEn || item?.name_en || "").trim();
@@ -2467,6 +2467,7 @@ function renderTableOrderHistoryModal() {
   if (!ordering) manualOrderPanel.replaceChildren();
   else if (viewChanged || !manualOrderPanel.querySelector(".staff-order-panel")
       || manualOrderPanel.dataset.menuRevision !== state.staffMenuRevision
+      || manualOrderPanel.dataset.menuLanguage !== state.menuLanguage
       || Boolean(manualOrderPanel.dataset.saving) !== state.staffManualOrderSaving) {
     renderStaffManualOrderPanel();
   }
@@ -2846,11 +2847,13 @@ function staffMenuRows(items) {
     const quantity = Number(state.staffManualCart[item.id] || 0);
     const note = state.staffItemNotes[item.id] || "";
     const name = queenMenuName(item, `Menu ${item.id}`);
+    const aliases = DiningMenuSearch.secondary(item, name, state.staffMenuQuery, state.menuLanguage);
     return `
       <div class="staff-order-result" data-menu-type="${orderItemType(item)}" data-staff-menu-row="${item.id}">
         <div class="staff-order-result-copy">
           <strong>${escapeHtml(name)} <b>${formatRequestMoney(item.price)}</b></strong>
           ${item.sold_out ? '<span class="sold-out-label">품절 · Sold out</span>' : ""}
+          ${aliases ? `<small>${escapeHtml(aliases)}</small>` : ""}
         </div>
         <div class="staff-order-stepper">
           <button type="button" data-staff-menu-decrement="${item.id}" aria-label="Remove one ${escapeHtml(name)}"
@@ -2991,6 +2994,7 @@ function renderStaffManualOrderPanel() {
   const panel = document.getElementById("tableManualOrderPanel");
   panel.dataset.saving = state.staffManualOrderSaving ? "yes" : "";
   panel.dataset.menuRevision = state.staffMenuRevision;
+  panel.dataset.menuLanguage = state.menuLanguage;
   if (!state.staffMenuItems.length) {
     panel.innerHTML = `<p class="table-option-empty">${escapeHtml(state.staffMenuError
       || (state.staffMenuLoaded ? "No available menu items." : "Loading staff menu…"))}</p>`;

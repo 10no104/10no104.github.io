@@ -1,0 +1,85 @@
+/* Keep the food name and its Korean spelling together when space allows. */
+.dish-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  min-width: 0;
+}
+
+.dish-heading > :is([lang="ko-Latn"], [lang="en"]) {
+  overflow-wrap: anywhere;
+  letter-spacing: -0.035em;
+}
+
+/* Use the same Korean typography for food and drink labels. */
+.menu-page :is(.menu-title-alt, .menu-detail-name-ko, .menu-detail-slide-heading small)[lang="ko"] {
+  font-weight: 750;
+  color: #473128;
+  line-height: 1.35;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  letter-spacing: 0;
+}
+
+.menu-page .dish-heading > [lang="ko"] { margin: 0; }
+.menu-page .menu-content .dish-heading > [lang="ko"] { font-size: 1.3rem; }
+.menu-page .menu-detail-name-ko[lang="ko"] { font-size: 1.125rem; }
+.menu-page .menu-detail-slide-heading small[lang="ko"] { font-size: 1.0625rem; }
+
+.dish-meaning {
+  display: block;
+  margin: 5px 0 10px;
+  color: #812c3c;
+  font-size: 1.16rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.dish-meaning:empty { display: none; }
+
+@media (min-width: 641px) {
+  .menu-content:not(:has(.dish-meaning)) .menu-desc { margin-top: 6px; }
+}
+
+.menu-page .menu-content .menu-desc {
+  font-size: 1rem;
+  line-height: 1.45;
+  color: #594b43;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  margin-bottom: 10px;
+}
+
+
+.menu-detail-slide-body { align-content: start; grid-template-columns: minmax(0, 1fr); }
+.menu-detail-slide-heading { gap: 4px; }
+.menu-detail-slide-heading .dish-heading { gap: 3px 8px; }
+.menu-detail-slide-heading .dish-heading strong { font-size: 1.16rem; }
+.menu-detail-copy .dish-heading h3 { font-size: 1.4rem; }
+.menu-detail-sheet .dish-meaning { margin: 0; font-size: 0.98rem; }
+.menu-detail-slide-heading .dish-meaning { font-size: 0.9rem; }
+.menu-detail-sheet .menu-detail-description,
+.menu-detail-sheet .menu-detail-slide-description { font-size: 0.84rem; font-weight: 500; }
+.menu-detail-sheet :is(.menu-detail-description, .menu-detail-slide-description)[hidden] { display: none; }
+
+
+@media (max-width: 640px) {
+  /* Keep the description with its title, above the compact dietary badges. */
+  .menu-page .menu-content { display: flex; flex-direction: column; }
+  .menu-page .menu-card-badges { order: 1; }
+  .menu-page .menu-content .menu-desc {
+    display: block;
+    font-size: 0.875rem;
+    margin: 5px 0 0;
+  }
+  .menu-content .dish-heading { gap: 3px 8px; }
+  .menu-page .menu-content .menu-title-alt[lang="ko"] { font-size: 1rem; }
+  .menu-content .dish-meaning { margin: 4px 0 0; font-size: 0.84rem; }
+  .menu-detail-sheet .dish-heading { gap: 3px 8px; }
+  .menu-detail-copy .dish-heading h3 { font-size: 1.25rem; }
+  .menu-detail-slide-heading .dish-heading strong { font-size: 1.08rem; }
+  .menu-detail-slide-top { gap: 8px; }
+}

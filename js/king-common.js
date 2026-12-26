@@ -51,6 +51,31 @@ const KingCommon = (() => {
       });
     }
 
+    // A membership is stored as one JSON object. When a common group is
+    // edited, only replace fields that changed in the downtown-based form.
+    function scopedFields(fields, entry, copy) {
+      const target = fields.flavor_group;
+      const members = target && groups.get(target.id);
+      if (!members) return fields;
+      const joining = !entry || groupId(entry.item) !== target.id;
+      const localGroup = branch => members.find(member => menu.includes(member, branch))?.flavor_group;
+      const source = joining ? localGroup("downtown") : entry.copies[0].flavor_group;
+      const local = joining ? localGroup("uptown") : copy.flavor_group;
+      if (!source || !local || source === local || copy?.branches === "downtown") return fields;
+      const group = { ...target };
+      const keys = ["nameKo", "nameEn", "romanizedName", "translationEn", "description", "sort"];
+      if (!joining) keys.push("position", "cover");
+      for (const key of keys) {
+        if ((source[key] ?? "") !== (target[key] ?? "") || source[key] === local[key]) continue;
+        if (!copy || copy.branches === "both") {
+          throw new Error("두 지점의 묶음 정보가 달라 메뉴 추가는 각 지점에서 해 주세요.");
+        }
+        if (local[key] == null) delete group[key];
+        else group[key] = local[key];
+      }
+      return { ...fields, flavor_group: group };
+    }
+
     function changes(edits) {
       return edits.filter(Boolean).flatMap(edit => {
         const entry = byId.get(edit.id);
@@ -69,10 +94,10 @@ const KingCommon = (() => {
             fields.flavor_group = { ...target, position: Math.max(...members.map(member => member.flavor_group.position)) + 1 };
           }
         }
-        if (!entry) return [{ fields, branches: "both" }];
+        if (!entry) return [{ fields: scopedFields(fields), branches: "both" }];
         return entry.copies.map(copy => ({
           id: copy.id, updated_at: copy.updated_at, branches: copy.branches,
-          ...(edit.remove ? { remove: true } : { fields })
+          ...(edit.remove ? { remove: true } : { fields: scopedFields(fields, entry, copy) })
         }));
       });
     }

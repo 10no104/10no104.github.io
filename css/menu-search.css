@@ -42,8 +42,9 @@
 .menu-search input::placeholder { color: #75635a; }
 .menu-search input::-webkit-search-cancel-button { appearance: none; }
 .menu-search output:empty { display: none; }
-.menu-search output { font-size: 0.8rem; font-weight: 650; }
+.menu-search output { font-size: 0.8rem; font-weight: 650; white-space: nowrap; }
 .menu-search button {
+  flex: none;
   border: 0;
   cursor: pointer;
   background: transparent;
@@ -59,6 +60,7 @@
 .menu-homebar .specials-trigger { margin-left: 0; }
 .menu-compact { grid-template-columns: auto minmax(0, 1fr) auto; }
 .menu-search-shortcut { cursor: pointer; padding: 0 12px; }
+.menu-search svg,
 .menu-search-shortcut svg { flex: none; }
 .menu-search-shortcut span:empty { display: none; }
 .menu-search-shortcut span {

@@ -69,10 +69,12 @@ test("both locations share their own validated menu across browse and service pa
       const mode = route === "menu" ? "browse" : "service";
       assert.ok(html.includes(`data-menu-mode="${mode}"`));
       assert.doesNotMatch(html, /supabase-js/);
-      for (const js of ["menu-loader", "menu-thumbnails"]) {
-        assert.ok(html.includes(js + ".js?v=20261223-menu2"));
+      for (const js of ["menu-flavors", "menu-loader", "menu-search", "dining-order"]) {
+        assert.ok(html.includes(js + ".js?v=20261226-names1"));
       }
-      for (const type of ["js", "css"]) assert.ok(html.includes("dining-order." + type + "?v=20261225-en1"));
+      assert.ok(html.includes("menu-thumbnails.js?v=20261223-menu2"));
+      assert.ok(html.includes("dining-order.css?v=20261225-en1"));
+      assert.ok(html.includes("menu-names.css?v=20261226-names1"));
       const { ctx, scripts, elements } = page(branch, mode, fetch, store);
       await ctx.bootstrap();
       assert.match(elements.menuList.innerHTML, /Soup/);

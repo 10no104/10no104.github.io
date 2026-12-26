@@ -5,19 +5,57 @@ const DiningMenuSearch = (() => {
   const normalize = value => String(value ?? "").normalize("NFKD").toLowerCase()
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9\u1100-\u11ff]+/g, " ").trim();
+  const compact = value => normalize(value).replaceAll(" ", "");
 
   function fields(item) {
     if (!index.has(item)) {
-      const initials = normalize(item.name_ko).replace(/[^\u1100-\u1112]/g, "");
-      const names = [item.name_ko, item.name_en, item.romanized_name].map(normalize).filter(Boolean);
+      // A guest sees one card for several flavors. Index its labels on each
+      // real row, never turn the group itself into a selectable order item.
+      const group = item.flavor_group;
+      const originals = [item.name_ko, item.name_en, item.romanized_name, item.translation_en];
+      const family = [group?.nameKo, group?.nameEn, group?.romanizedName, group?.translationEn];
+      const names = [...new Set([...originals, ...family].map(normalize).filter(Boolean))];
+      const initials = [item.name_ko, group?.nameKo]
+        .map(value => normalize(value).replace(/[^\u1100-\u1112]/g, "")).join(" ");
       const tags = [item.label, item.category, item.tags].map(normalize).filter(Boolean);
       index.set(item, {
+        originals: originals.map(compact).filter(Boolean),
         names: names.map(name => name.replaceAll(" ", "")),
         initials, tags: tags.join(" "),
         words: names.join(" ").split(" ").filter(Boolean)
       });
     }
     return index.get(item);
+  }
+
+  // Keep tickets and receipts in the staff language. Only the two pickers
+  // show guest aliases, with the matching group label when available.
+  function secondary(item, primary, query, language, bilingual = false) {
+    const seen = new Set([compact(primary)]);
+    const parts = [];
+    function add(value, prefix = "") {
+      const key = compact(value);
+      if (typeof value !== "string" || !key || seen.has(key)) return;
+      seen.add(key);
+      parts.push(prefix + value.trim());
+    }
+    if (bilingual) {
+      add(item.name_ko);
+      add(item.name_en);
+    }
+    add(item.romanized_name);
+    add(item.translation_en);
+    const group = item.flavor_group;
+    if (group) {
+      const options = language === "ko"
+        ? [group.nameKo, group.romanizedName, group.nameEn, group.translationEn]
+        : [group.romanizedName, group.nameEn, group.nameKo, group.translationEn];
+      const term = compact(query);
+      const match = term && (options.find(value => compact(value) === term)
+        || options.find(value => compact(value).includes(term)));
+      add(match || options.find(value => compact(value)), language === "ko" ? "묶음 · " : "Group · ");
+    }
+    return parts.join(" · ");
   }
 
   // Bounded Damerau-Levenshtein distance against a word or its prefix.
@@ -61,15 +99,15 @@ const DiningMenuSearch = (() => {
     const value = normalize(query);
     if (!value) return available;
     const parts = value.split(" ");
-    const compact = parts.join("");
+    const compactQuery = parts.join("");
     return available.map(item => {
       const data = fields(item);
-      const rank = data.names.includes(compact) ? -1
+      const rank = data.originals.includes(compactQuery) ? -2 : data.names.includes(compactQuery) ? -1
         : parts.reduce((sum, part) => sum + score(part, data), 0);
       return { item, rank };
     }).filter(hit => Number.isFinite(hit.rank))
       .sort((a, b) => a.rank - b.rank).map(hit => hit.item);
   }
-  return { filter };
+  return { filter, secondary };
 })();
 if (typeof module !== "undefined") module.exports = DiningMenuSearch;

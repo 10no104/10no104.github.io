@@ -14,6 +14,8 @@
   <link rel="stylesheet" href="../../css/uptown-specials.css?v=20261218-1" />
   <script defer src="../../js/uptown-specials.js?v=20261218-1"></script>
   <link rel="stylesheet" href="../../css/dining-order.css?v=20261225-en1" />
+  <link rel="stylesheet" href="../../css/menu-names.css?v=20261226-names1" />
+  <link rel="stylesheet" href="../../css/menu-search.css?v=20261226-names1" />
 </head>
 <body class="menu-page">
   <div class="menu-sticky-shell">
@@ -23,6 +25,16 @@
           <img class="menu-home-logo" src="../../assets/logo-dark.webp" alt="EHWA home" />
         </a>
         <span id="menuStore"></span>
+        <form class="menu-search" role="search">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="10.5" cy="10.5" r="7.5" />
+            <path d="M16 16l5 5" />
+          </svg>
+          <input id="menuSearch" type="search" placeholder="Search menu · 메뉴 검색" aria-label="Search menu · 메뉴 검색"
+                 aria-controls="menuList" enterkeyhint="search" autocomplete="off" autocapitalize="none" spellcheck="false" />
+          <output for="menuSearch" aria-live="polite"></output>
+          <button type="button" aria-label="Clear search" hidden>×</button>
+        </form>
       </div>
       <section class="tabs" aria-label="Categories" id="tabs"></section>
       <section class="subtabs-wrap hidden" id="subtabsWrap">
@@ -47,9 +59,11 @@
 
   <script src="../../js/dining-branch.js?v=20261217-8"></script>
   <script src="../../js/menu-categories.js?v=3"></script>
-  <script src="../../js/menu-flavors.js?v=2"></script>
-  <script src="../../js/menu-loader.js?v=20261223-menu2"></script>
+  <script src="../../js/menu-flavors.js?v=20261226-names1"></script>
+  <script src="../../js/menu-loader.js?v=20261226-names1"></script>
   <script src="../../js/menu-thumbnails.js?v=20261223-menu2"></script>
-  <script src="../../js/dining-order.js?v=20261225-en1"></script>
+  <script src="../../js/menu-aliases.js?v=20261226-names1"></script>
+  <script src="../../js/menu-search.js?v=20261226-names1"></script>
+  <script src="../../js/dining-order.js?v=20261226-names1"></script>
 </body>
 </html>

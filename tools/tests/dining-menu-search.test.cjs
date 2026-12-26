@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { filter } = require("../../js/dining-menu-search.js");
+const { filter, secondary } = require("../../js/dining-menu-search.js");
 
 const menu = [
   { id: 1, category: "Drink", name_ko: "망고 칵테일 소주", name_en: "Mango Cocktail Soju", tags: "fruit" },
@@ -32,4 +32,33 @@ test("keep category filters, tags and short searches precise", () => {
   assert.deepEqual(ids("", "Drink"), [1, 2, 5]);
   const fullMenu = Array.from({ length: 210 }, (_, id) => ({ id, name_en: "Combo " + id }));
   assert.equal(filter(fullMenu, "combo").length, 210);
+});
+
+test("guest names and group labels resolve to real flavors without changing their identities", () => {
+  const family = { id: "set", nameKo: "한상", nameEn: "Dinner Combos",
+    romanizedName: "Hansang", translationEn: "Korean Set Meals" };
+  const beef = { id: 44, name_ko: "불고기", name_en: "BBQ Beef", romanized_name: "Bulgogi",
+    translation_en: "Soy Marinated Beef", flavor_group: family };
+  const pork = { id: 37, name_ko: "삼겹살", name_en: "Pork Belly", flavor_group: family, sold_out: true };
+  const rows = [pork, beef];
+  const before = structuredClone(rows);
+  for (const query of ["한상", "ㅎㅅ", "Dinner Combos", "Hansang", "korean set meals"]) {
+    assert.deepEqual(filter(rows, query), rows, query);
+  }
+  for (const query of ["불고기", "BBQ Beef", "Bulgogi", "soy marinated", "Hansang beef"]) {
+    assert.equal(filter(rows, query)[0], beef, query);
+  }
+  assert.equal(filter(rows, "korean meals 삼겹살")[0], pork);
+  assert.deepEqual(rows, before);
+  const exact = { id: 71, name_en: "Hansang" };
+  assert.deepEqual(filter([...rows, exact], "Hansang"), [exact, pork, beef]);
+  assert.equal(secondary(beef, "BBQ Beef", "set meals", "en"),
+    "Bulgogi · Soy Marinated Beef · Group · Korean Set Meals");
+  assert.equal(secondary(pork, "삼겹살", "", "ko", true), "Pork Belly · 묶음 · 한상");
+});
+
+test("menu labels ignore absent options and duplicate spellings", () => {
+  const item = { name_en: "Rosé", name_ko: "로제", romanized_name: "  ", translation_en: "Rose" };
+  assert.equal(secondary(item, "Rosé", "", "en"), "");
+  assert.equal(secondary(item, "로제", "", "ko", true), "Rosé");
 });

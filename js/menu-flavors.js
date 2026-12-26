@@ -23,10 +23,10 @@ const MenuFlavors = (() => {
     }
     return Array.from(byId.values(), members => {
       members.sort((a, b) => a.flavor_group.position - b.flavor_group.position || a.id - b.id);
-      const { id, nameKo, nameEn, description } = members[0].flavor_group;
+      const { id, nameKo, nameEn, romanizedName, translationEn, description } = members[0].flavor_group;
       const sort = members[0].flavor_group.sort === "manual" ? "manual" : "price";
       if (sort === "price") members.sort(byPrice);
-      return { id, nameKo, nameEn, description, members, sort, cover: coverOf(members) };
+      return { id, nameKo, nameEn, romanizedName, translationEn, description, members, sort, cover: coverOf(members) };
     });
   }
 
@@ -46,6 +46,8 @@ const MenuFlavors = (() => {
   function membership(group, position, item = null) {
     const { id, nameKo, nameEn, description } = group;
     const value = { id, nameKo, nameEn, description, position };
+    if (group.romanizedName?.trim()) value.romanizedName = group.romanizedName.trim();
+    if (group.translationEn?.trim()) value.translationEn = group.translationEn.trim();
     if (group.sort === "manual") value.sort = "manual";
     // Store the flag on the flavor itself. A branch split can change its row ID.
     if (item && group.cover === item) value.cover = true;

@@ -1,6 +1,6 @@
 const KingFlavors = (() => {
   function create({ escapeHtml: esc, formatPrice, formatBranchLabel, numberBadge, openMenuEditor,
-    saveBranchChanges, renderMenu, setMenuStatus, fallback }) {
+    saveBranchChanges, renderMenu, setMenuStatus, fallback, menuNamePreview }) {
     const el = id => document.getElementById(id);
     const dialog = el("flavorDialog");
     const list = el("flavorGroupList");
@@ -23,7 +23,7 @@ const KingFlavors = (() => {
         return `<article class="flavor-family" data-group-index="${index}">
           <header>
             <div><small>${esc(formatBranchLabel(branch))} · ${esc(group.members[0].category)} · ${available.length} / ${group.members.length}개 노출</small>
-              <h3>${numberBadge(numbers.get(group.members[0].id)?.range)}${esc(group.nameKo)} <small>${esc(group.nameEn)}</small></h3>
+              <h3>${numberBadge(numbers.get(group.members[0].id)?.range)}${esc(group.nameKo)} <small>${esc(KingMenu.guestSummary(group))}</small></h3>
               <p>${esc(group.description)}</p>
             </div>
             ${group.members[0].commonGroupPartial || group.members[0].commonGroupConflict
@@ -39,7 +39,7 @@ const KingFlavors = (() => {
               <img src="${esc(item.image_url || fallback)}" alt="" loading="lazy" />
               <small>${item === (group.cover || available[0]) ? "대표 사진 · " : ""}${item.is_available ? (item === available[0] ? "기본 선택" : "노출") : "숨김"} · ${esc(formatPrice(item.price))}</small>
               <b>${numberBadge(numbers.get(item.id)?.number)}${esc(item.name_ko)}</b>
-              <span>${esc(item.name_en)}</span>
+              <span>${esc(KingMenu.guestSummary(item))}</span>
               <span>${esc(item.description)}</span>
               <strong>메뉴 편집</strong>
             </button>`).join("")}</div>
@@ -49,24 +49,22 @@ const KingFlavors = (() => {
 
     const numberOf = item => editor.numbers.get(item.id)?.number;
     const nameOf = item => item.name_ko || item.name_en || "이름 없음";
-    const normalize = value => String(value ?? "").normalize("NFKC").toLowerCase().replace(/\s+/g, "");
 
     function renderChoices() {
       const category = members[0]?.category || original?.members[0].category;
-      const query = normalize(search.value).replace(/^#/, "");
+      const query = KingMenu.searchKey(search.value).replace(/^#/, "");
       candidates = editor.items.filter(item => {
         if (item.commonGroupConflict || members.includes(item) || (category && item.category !== category)) return false;
         if (item.flavor_group && item.flavor_group.id !== original?.id) return false;
         return !query || String(numberOf(item) ?? "").startsWith(query)
-          || [item.name_ko, item.name_en, item.romanized_name, item.label, item.category]
-            .some(value => normalize(value).includes(query));
+          || KingMenu.matchesItem(item, query) || (item.commonPeer && KingMenu.matchesItem(item.commonPeer, query));
       });
       el("flavorScope").textContent = category ? `${category} · ${candidates.length}개` : "첫 메뉴를 고르면 같은 카테고리만 표시됩니다.";
       choices.innerHTML = candidates.map(item => `
         <button type="button" class="flavor-choice" data-add-flavor="${esc(item.id)}">
           <span>
             <b>${numberBadge(numberOf(item))}${esc(nameOf(item))}</b>
-            <small>${esc([item.name_ko && item.name_en, item.category, item.label, formatPrice(item.price),
+            <small>${esc([KingMenu.guestSummary(item), item.category, item.label, formatPrice(item.price),
               item.is_available ? "" : "숨김"].filter(Boolean).join(" · "))}</small>
           </span>
           <strong>+ 추가</strong>
@@ -123,6 +121,9 @@ const KingFlavors = (() => {
       el("flavorTitle").textContent = scope + (group ? ` · ${group.nameKo} 묶음 편집` : " · 새 묶음 만들기");
       el("flavorKo").value = group?.nameKo || "";
       el("flavorEn").value = group?.nameEn || "";
+      el("flavorRomanizedName").value = group?.romanizedName || "";
+      el("flavorTranslationEn").value = group?.translationEn || "";
+      updatePreview();
       el("flavorDescription").value = group?.description || "";
       el("ungroupFlavors").hidden = !group;
       renderMembers();
@@ -134,17 +135,31 @@ const KingFlavors = (() => {
       }
     }
 
+    function readNames() {
+      return {
+        nameKo: el("flavorKo").value.trim(), nameEn: el("flavorEn").value.trim(),
+        romanizedName: el("flavorRomanizedName").value.trim(), translationEn: el("flavorTranslationEn").value.trim()
+      };
+    }
+
+    function updatePreview() {
+      const names = readNames();
+      const peer = original?.members[0].commonPeer?.flavor_group;
+      const differs = peer && KingMenu.guestSummary(peer) !== KingMenu.guestSummary(original);
+      el("flavorNamePreview").innerHTML = menuNamePreview(names) + (differs
+        ? `<small>다운타운 기준으로 표시 중 · 업타운 ${esc(KingMenu.guestSummary(peer) || "영문명 없음")}</small>` : "");
+    }
+
     async function save(remove) {
       const { branch } = editor;
       const status = el("flavorStatus");
-      const nameKo = el("flavorKo").value.trim();
-      if (!remove && (!nameKo || !members.length)) {
+      const names = readNames();
+      if (!remove && (!names.nameKo || !members.length)) {
         status.textContent = "묶음 이름과 메뉴를 하나 이상 입력하세요.";
         return;
       }
       const draft = {
-        id: original?.id || crypto.randomUUID(), nameKo,
-        nameEn: el("flavorEn").value.trim(), description: el("flavorDescription").value.trim(),
+        id: original?.id || crypto.randomUUID(), ...names, description: el("flavorDescription").value.trim(),
         members: remove ? [] : members, cover: selectedCover, sort: el("flavorSort").value
       };
       const order = !remove && KingMenu.groupOrder(original?.members || members);
@@ -173,6 +188,9 @@ const KingFlavors = (() => {
       else openMenuEditor(group.members[button.dataset.flavorIndex], panel.branch);
     });
     el("newFlavorGroup").addEventListener("click", () => open(panel, null));
+    for (const id of ["flavorKo", "flavorEn", "flavorRomanizedName", "flavorTranslationEn"]) {
+      el(id).addEventListener("input", updatePreview);
+    }
     el("flavorSort").addEventListener("change", renderMembers);
     el("flavorForm").addEventListener("change", event => {
       if (event.target.name !== "flavorCover") return;

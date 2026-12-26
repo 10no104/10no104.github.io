@@ -3,7 +3,7 @@ const KingMenu = (() => {
   const branches = ["downtown", "uptown"];
   const fields = {
     price: "가격", description: "설명", category: "카테고리", label: "세부 분류",
-    name_ko: "한국어 이름", name_en: "영어 이름", romanized_name: "로마자",
+    name_ko: "한국어 이름", name_en: "기본 영문명", romanized_name: "손님용 영문명", translation_en: "영어 번역",
     tags: "태그", ingredient: "재료", is_available: "노출", flavor_group: "메뉴 묶음"
   };
 
@@ -90,20 +90,46 @@ const KingMenu = (() => {
     return String(value ?? "").normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
   }
 
+  // Guest labels never replace the original name used for tickets and pairing.
+  function guestNames(item) {
+    const display = (item.romanized_name ?? item.romanizedName ?? "").trim()
+      || (item.name_en ?? item.nameEn ?? "").trim();
+    const translation = (item.translation_en ?? item.translationEn ?? "").trim();
+    const normalize = text => (text || "").normalize("NFKD").toLowerCase().replace(/\p{M}/gu, "")
+      .replace(/&/g, " and ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const title = normalize(display || item.name_ko || item.nameKo);
+    const meaning = normalize(translation);
+    const body = normalize(item.description);
+    return {
+      display, translation: meaning && meaning !== title ? translation : "",
+      description: body && body !== title && body !== meaning ? item.description : ""
+    };
+  }
+
+  function guestSummary(item) {
+    const { display, translation } = guestNames(item);
+    return [display, translation].filter(Boolean).join(" · ");
+  }
+
+  function searchKey(text) {
+    return key(text).normalize("NFD").replace(/[\u0300-\u036f\s-]+/g, "").normalize("NFC");
+  }
+
+  function matchesItem(item, needle) {
+    const group = item.flavor_group;
+    return [item.category, item.label, item.name_ko, item.name_en, item.romanized_name, item.translation_en,
+      item.description, item.tags, item.ingredient, group?.nameKo, group?.nameEn,
+      group?.romanizedName, group?.translationEn, group?.description]
+      .some(value => searchKey(value).includes(needle));
+  }
+
   // Search the complete branch cards so a matching flavor keeps its siblings and number.
   function filterRows(rows, query, numbers) {
-    const compact = value => key(value).replaceAll(" ", "");
-    const needle = compact(query);
+    const needle = searchKey(query);
     if (!needle) return rows;
-    const matches = value => compact(value).includes(needle);
-    return rows.filter(({ item, group, members }) => {
-      const family = group || item.flavor_group;
-      if (family && [family.nameKo, family.nameEn, family.description].some(matches)) return true;
-      return members.some(member =>
-        String(numbers?.get(member.id)?.number ?? "").startsWith(needle)
-        || [member.category, member.label, member.name_ko, member.name_en, member.romanized_name,
-          member.description, member.tags, member.ingredient].some(matches));
-    });
+    return rows.filter(({ members }) => members.some(member =>
+      String(numbers?.get(member.id)?.number ?? "").startsWith(needle)
+      || matchesItem(member, needle) || (member.commonPeer && matchesItem(member.commonPeer, needle))));
   }
 
   function membershipChange(item, group, flavors) {
@@ -187,6 +213,7 @@ const KingMenu = (() => {
           branches: branch, group, children,
           category: group.members[0].category, label: group.members[0].label,
           name_ko: group.nameKo, name_en: group.nameEn, description: group.description,
+          romanized_name: group.romanizedName, translation_en: group.translationEn,
           tags: tags[0].filter(tag => tags.every(list => list.includes(tag))).join(","),
           ingredient: group.members.every(item => (item.ingredient || "") === ingredient) ? ingredient : "",
           price: prices.length ? Math.min(...prices) : null,
@@ -243,7 +270,7 @@ const KingMenu = (() => {
     if (!a || !b) return [];
     return Object.keys(fields).filter(field => {
       if (field === "flavor_group") {
-        return ["nameKo", "nameEn", "description", "position", "sort", "cover"].some(key =>
+        return ["nameKo", "nameEn", "romanizedName", "translationEn", "description", "position", "sort", "cover"].some(key =>
           (a.flavor_group?.[key] ?? "") !== (b.flavor_group?.[key] ?? ""));
       }
       if (field === "ingredient" || field === "tags") {
@@ -263,7 +290,7 @@ const KingMenu = (() => {
     return { id: item.id, updated_at: item.updated_at, fields };
   }
 
-  return { branches, fields, includes, compare, comparisonCards, differences, change,
+  return { branches, fields, includes, compare, comparisonCards, differences, change, guestNames, guestSummary, searchKey, matchesItem,
     compareOrder, groupOrder, orderRows, orderChanges, numberRows, menuNumbers, filterRows, membershipChange };
 })();
 

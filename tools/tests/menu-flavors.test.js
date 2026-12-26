@@ -29,6 +29,32 @@ test("group edits change membership and order without copying photos", () => {
   assert.equal(MenuFlavors.edits(existing, { ...existing, members: [] }).length, 2);
 });
 
+test("King saves, reloads and clears guest names on every flavor without changing the group identity", () => {
+  const [original] = MenuFlavors.groups([plain, spicy]);
+  const draft = { ...original, cover: plain, romanizedName: "  Dak Wing ", translationEn: " Korean Wings " };
+  const edits = MenuFlavors.edits(original, draft);
+  assert.equal(edits.length, 2);
+  const saved = edits.map(({ item, value }) => {
+    assert.equal(value.id, group.id);
+    assert.equal(value.nameEn, group.nameEn);
+    assert.equal(value.romanizedName, "Dak Wing");
+    assert.equal(value.translationEn, "Korean Wings");
+    assert.equal(value.position, item.flavor_group.position);
+    return { ...item, flavor_group: value };
+  });
+  const [reloaded] = MenuFlavors.groups(saved);
+  assert.equal(reloaded.romanizedName, "Dak Wing");
+  assert.equal(reloaded.translationEn, "Korean Wings");
+  assert.equal(reloaded.cover.id, plain.id);
+  assert.deepEqual(MenuFlavors.edits(reloaded, reloaded), []);
+  const clear = MenuFlavors.edits(reloaded, { ...reloaded, romanizedName: "", translationEn: "  " });
+  assert.equal(clear.length, 2);
+  for (const { item, value } of clear) {
+    assert.ok(!("romanizedName" in value) && !("translationEn" in value));
+    assert.equal(value.cover, item.flavor_group.cover);
+  }
+});
+
 test("a split flavor with a different photo is still paired across locations", () => {
   const rows = KingMenu.compare([{ ...spicy, branches: "uptown" }, { ...spicy, id: 3, branches: "downtown", image_url: "other.jpg" }]);
   assert.equal(rows.length, 1);
@@ -213,6 +239,103 @@ test("a single translated name appears once, including when a variant has only o
     assert.equal(get("menuDetailNameKo").hidden, true);
   }
   assert.equal(c.menuDisplayNames({ nameEn: "Coke", nameKo: " Coke " }).secondary, "");
+});
+
+function namedWings() {
+  const family = { ...group, romanizedName: "Dak Wing", translationEn: "Korean Wings" };
+  return [
+    { ...plain, flavor_group: MenuFlavors.membership(family, 1) },
+    { ...spicy, flavor_group: MenuFlavors.membership(family, 2), romanized_name: "Maeun Wing",
+      translation_en: "Hot & Crispy Wings", description: "Hot and crispy wings." }
+  ];
+}
+
+test("both branches render family, individual and searched names without duplicate subtitles or stale details", async () => {
+  for (const branch of ["downtown", "uptown"]) {
+    for (const mode of ["browse", "service"]) {
+      const c = createOrderContext(mode, branch);
+      const get = id => c.document.getElementById(id);
+      const [original, hot] = namedWings();
+      const single = { id: 3, category: "Mains", name_ko: "로제 파스타", name_en: "Pasta",
+        romanized_name: "Rosé & Garlic", translation_en: "Rose and garlic!", description: "Cream sauce", price: 18 };
+      const rows = c.normalizeMenuRows([original, { ...hot, sold_out: true }, single]);
+      c.setupServerCall = () => {};
+      c.MenuLoader = { start({ render }) { render(rows); } };
+      let change, total;
+      c.window.MenuSearch = {
+        filter: require("../../js/menu-search").filter,
+        attach({ onChange }) { change = onChange; },
+        updateCount(value) { total = value; }
+      };
+      await c.bootstrap();
+      const list = get("menuList");
+      assert.equal(total, 2);
+      assert.match(list.innerHTML, /View 2 variations of Dak Wing/);
+      assert.match(list.innerHTML, />Dak Wing<\/p>[\s\S]*>치킨윙<\/p>[\s\S]*>Korean Wings<\/span>/);
+      assert.match(list.innerHTML, />Rosé &amp; Garlic<\/p>[\s\S]*>Cream sauce<\/p>/);
+      assert.doesNotMatch(list.innerHTML, /Rose and garlic!|sold-out-stamp|>Maeun Wing<\/p>/);
+
+      const [family, standalone] = vm.runInContext("menuCards", c);
+      const gallery = get("menuDetailGallery");
+      gallery.children = [];
+      c.renderMenuDetailGallery(family);
+      assert.match(gallery.innerHTML, />Maeun Wing<\/strong>[\s\S]*>매운 윙<\/small>[\s\S]*>Hot &amp; Crispy Wings<\/span>/);
+      assert.doesNotMatch(gallery.innerHTML, /Hot and crispy wings\.|Korean Wings/);
+      assert.equal(gallery.innerHTML.match(/class="sold-out-stamp"/g).length, 2); // Original and loop copy.
+      const [plainSlide, hotSlide] = c.getMenuGallery(family);
+      c.renderMenuDetailVariant(family, hotSlide.optionId);
+      assert.equal(get("menuDetailName").textContent, "Maeun Wing");
+      assert.equal(get("menuDetailMeaning").textContent, "Hot & Crispy Wings");
+      assert.equal(get("menuDetailDescription").hidden, true);
+      assert.match(get("menuDetailTags").innerHTML, /Sold out/);
+      c.renderMenuDetailVariant(family, plainSlide.optionId);
+      assert.equal(get("menuDetailName").textContent, "Original");
+      assert.equal(get("menuDetailMeaning").textContent, "");
+      assert.doesNotMatch(get("menuDetailTags").innerHTML, /Sold out/);
+      c.renderMenuDetailVariant(standalone);
+      assert.equal(get("menuDetailName").textContent, "Rosé & Garlic");
+      assert.equal(get("menuDetailMeaning").textContent, "");
+      assert.equal(get("menuDetailDescription").textContent, "Cream sauce");
+      assert.equal(get("menuDetailDescription").hidden, false);
+
+      vm.runInContext('selectedCategory = "Mains"; selectedSubcategory = "Fried Chicken"', c);
+      c.window.MenuSearch.query = "crispy";
+      change();
+      assert.equal(total, 1);
+      assert.match(list.innerHTML, /View Maeun Wing · Sold out/);
+      assert.match(list.innerHTML, /data-menu-id="menu-2"/);
+      assert.doesNotMatch(list.innerHTML, /Dak Wing|Hot and crispy wings\./);
+      c.window.MenuSearch.query = "";
+      change();
+      assert.match(list.innerHTML, /View 2 variations of Dak Wing/);
+      assert.doesNotMatch(list.innerHTML, /Rosé &amp; Garlic/);
+    }
+  }
+});
+
+test("a guest-facing flavor name follows the checked option into the cart but not the submitted order", () => {
+  const c = createOrderContext();
+  c.rows = c.normalizeMenuRows(namedWings());
+  vm.runInContext("menuRows = rows; menuCards = prepareMenuFlavorFamilies(rows); currentQrSession = {};" +
+    "selectedMenuDetailId = getMenuId(menuCards[0]);", c);
+  const card = vm.runInContext("menuCards[0]", c);
+  assert.equal(c.getMenuId(card), "menu-1");
+  assert.equal(card.price, plain.price);
+  const hot = c.getMenuGallery(card).find(option => option.variantNameEn === spicy.name_en);
+  c.document.querySelectorAll = () => [{ dataset: { customGroup: hot.groupId, customOption: hot.optionId } }];
+  assert.ok(c.addToCart(c.getMenuId(card), c.getSelectedMenuCustomizations()));
+  const cart = c.document.getElementById("orderListMobile");
+  assert.match(cart.innerHTML, /<strong lang="en">Maeun Wing<\/strong>/);
+  const [item] = c.buildOrderPayload({}).items;
+  assert.equal(item.menuId, "menu-2");
+  assert.equal(item.nameKo, spicy.name_ko);
+  assert.equal(item.nameEn, spicy.name_en);
+  assert.equal(item.unitPrice, spicy.price);
+  assert.equal(item.customizations.length, 0);
+  assert.doesNotMatch(JSON.stringify(item), /Maeun Wing|Hot & Crispy Wings|Dak Wing/);
+  c.rows.find(row => row.id === spicy.id).soldOut = true;
+  c.renderOrderSummary();
+  assert.match(cart.innerHTML, /sold-out-stamp/);
 });
 
 test("Popular includes the full family while Spicy filters flavors and the cart keeps its selected rows", () => {

@@ -18,7 +18,7 @@
     { key: "uptown", label: "업타운", dashboard: ReservationAPI.dashboard("uptown") }
   ];
 
-  const MENU_SELECT = "id,branches,sort_order,all_sort_order,category,label,name_ko,romanized_name,name_en,description,price,image_url,tags,ingredient,is_available,updated_at,flavor_group";
+  const MENU_SELECT = "id,branches,sort_order,all_sort_order,category,label,name_ko,romanized_name,translation_en,name_en,description,price,image_url,tags,ingredient,is_available,updated_at,flavor_group";
 
   const DEFAULT_CATEGORY_ORDER = [
     "Drinks", "Mains", "Fried Chicken", "Tteokbokki", "Soups",
@@ -32,6 +32,7 @@
     "label",
     "name_ko",
     "romanized_name",
+    "translation_en",
     "name_en",
     "price",
     "image_url",
@@ -1252,26 +1253,13 @@
   }
 
   function getVisibleMenuItems() {
-    const query = state.menuSearch.trim().toLowerCase();
+    const query = KingMenu.searchKey(state.menuSearch);
     return branchItems()
       .filter((item) => {
         if (state.menuCategory !== "all" && item.category !== state.menuCategory) return false;
         if (!query) return true;
-        return [
-          ...KingMenu.branches.map(branch => state.menuNumbers[branch]?.get(item.id)?.number),
-          item.category,
-          item.label,
-          item.name_ko,
-          item.romanized_name,
-          item.flavor_group?.nameKo,
-          item.flavor_group?.nameEn,
-          item.flavor_group?.description,
-          item.name_en,
-          item.description,
-          item.tags,
-          item.ingredient,
-          item.branches
-        ].filter(Boolean).some((value) => String(value).toLowerCase().includes(query));
+        return KingMenu.matchesItem(item, query) || KingMenu.searchKey(item.branches).includes(query)
+          || KingMenu.branches.some(branch => String(state.menuNumbers[branch]?.get(item.id)?.number ?? "").includes(query));
       })
       .sort(KingMenu.compareOrder(state.menuCategory === "all" ? "all_sort_order" : "sort_order"));
   }
@@ -1628,6 +1616,16 @@
     return value ? `<span class="menu-number">${escapeHtml(value)}</span> ` : "";
   }
 
+  function menuNamePreview(item, number) {
+    const { display, translation, description } = KingMenu.guestNames(item);
+    const ko = (item.name_ko ?? item.nameKo ?? "").trim();
+    return `<div class="menu-preview-heading">
+      <p class="menu-preview-name-en" data-preview-name-en>${numberBadge(number)}${escapeHtml(display || ko || "이름 없음")}</p>
+      ${display && ko && display !== ko ? `<p class="menu-preview-name-ko" data-preview-name-ko>${escapeHtml(ko)}</p>` : ""}
+    </div>${translation ? `<p class="menu-preview-translation" lang="en">${escapeHtml(translation)}</p>` : ""}
+    ${description ? `<p class="menu-preview-desc" data-preview-description>${escapeHtml(description)}</p>` : ""}`;
+  }
+
   function menuPreview(item, branch, original = item) {
     const count = item.group?.members.length || 0;
     const entry = state.menuNumbers[branch]?.get(item.group?.members[0].id ?? original?.id);
@@ -1638,9 +1636,7 @@
         <img class="menu-preview-image" data-preview-image src="${escapeHtml(item.image_url || FALLBACK_IMAGE)}" alt="${escapeHtml(item.name_en || item.name_ko || "메뉴 사진")}" loading="lazy" />
         ${count ? "</div>" : ""}
         <div class="menu-preview-content">
-          <p class="menu-preview-name-ko" data-preview-name-ko>${numberBadge(number)}${escapeHtml(item.name_ko || item.name_en || "이름 없음")}</p>
-          <p class="menu-preview-name-en" data-preview-name-en>${escapeHtml(item.name_en)}</p>
-          <p class="menu-preview-desc" data-preview-description>${escapeHtml(item.description)}</p>
+          ${menuNamePreview(item, number)}
           <div class="menu-meta" data-preview-tags>${renderTagBadgesFromValues(item.tags, item.ingredient)}</div>
         </div>
         <div class="menu-preview-price" data-preview-price>${count && item.price != null ? "From " : ""}${escapeHtml(formatPrice(item.price))}</div>
@@ -1680,7 +1676,7 @@
   }
 
   function escFlavorSummary(group) {
-    return escapeHtml([group.nameEn, `${group.position}번째 메뉴`, group.description].filter(Boolean).join(" · "));
+    return escapeHtml([group.nameKo, KingMenu.guestSummary(group), `${group.position}번째 메뉴`, group.description].filter(Boolean).join(" · "));
   }
 
   function comparisonSide(row, branch, changes) {
@@ -1698,7 +1694,7 @@
       ${menuPreview(item, branch)}
       ${changes.includes("flavor_group") ? `<small>${item.flavor_group
         ? escFlavorSummary(item.flavor_group) : "단일 메뉴"}</small>` : ""}
-      ${changes.filter(key => ["tags", "ingredient", "romanized_name"].includes(key))
+      ${changes.filter(key => ["tags", "ingredient", "name_en", "romanized_name", "translation_en"].includes(key))
         .map(key => `<small>${KingMenu.fields[key]} · ${escapeHtml(item[key] || "없음")}</small>`).join("")}
       <button class="pill-btn" type="button" data-menu-edit="${item.id}" data-branch="${branch}">${label} 편집</button>
     </section>`;
@@ -1739,6 +1735,11 @@
     const matches = ({ row, paired, photo, changes }) => {
       if (state.menuUnique) return !paired && !row.ambiguous;
       if (filter === "photo") return photo;
+      if (filter === "names") {
+        if (changes.some(key => ["name_ko", "name_en", "romanized_name", "translation_en"].includes(key))) return true;
+        return changes.includes("flavor_group") && ["nameKo", "nameEn", "romanizedName", "translationEn"].some(key =>
+          (row.downtown.flavor_group?.[key] ?? "") !== (row.uptown.flavor_group?.[key] ?? ""));
+      }
       if (filter === "details") return changes.includes("price") || changes.includes("description");
       return true;
     };
@@ -1869,7 +1870,7 @@
     const name = group?.nameKo || item.name_ko || item.name_en || "이름 없음";
     const hidden = members.filter(member => !member.is_available).length;
     const info = [
-      item.category || "미분류", group ? group.nameEn : item.name_en,
+      item.category || "미분류", KingMenu.guestSummary(group || item),
       members.every(member => member.branches === "both") ? "공통" : "",
       hidden === members.length ? "숨김" : hidden ? `${hidden}개 숨김` : ""
     ].filter(Boolean).join(" · ");
@@ -2165,7 +2166,7 @@
   }
 
   const flavorPanel = KingFlavors.create({
-    escapeHtml, formatPrice, formatBranchLabel, numberBadge, openMenuEditor, saveBranchChanges,
+    escapeHtml, formatPrice, formatBranchLabel, numberBadge, openMenuEditor, saveBranchChanges, menuNamePreview,
     renderMenu, setMenuStatus, fallback: FALLBACK_IMAGE
   });
 
@@ -2219,6 +2220,7 @@
     byId("menuEditNameKo").value = values.name_ko ?? "";
     byId("menuEditNameEn").value = values.name_en ?? "";
     byId("menuEditRomanizedName").value = values.romanized_name ?? "";
+    byId("menuEditTranslationEn").value = values.translation_en ?? "";
     byId("menuEditPrice").value = values.price ?? "";
     const category = state.menuMode === "manage" ? state.menuOrderView : state.menuCategory;
     byId("menuEditCategory").value = values.category ?? (category !== "all" ? category : "");
@@ -2235,7 +2237,9 @@
     byId("menuEditorPeer").hidden = !peer || (common && peer.id === item.id);
     byId("menuCopyDetails").hidden = common;
     byId("menuPeerInfo").textContent = peer
-      ? `${common ? "다운타운 기준으로 표시 중 · 업타운" : formatBranchLabel(other)} · ${state.menuNumbers[other]?.get(peer.id)?.number || ""} ${peer.name_ko} · ${formatPrice(peer.price)} · ${peer.description || "설명 없음"}` : "";
+      ? [common ? "다운타운 기준으로 표시 중 · 업타운" : formatBranchLabel(other),
+        `${state.menuNumbers[other]?.get(peer.id)?.number || ""} ${peer.name_ko}`, KingMenu.guestSummary(peer),
+        formatPrice(peer.price), peer.description || "설명 없음"].filter(Boolean).join(" · ") : "";
     state.menuEditor.initial = readMenuEditorPayload();
     refreshEditorPreview();
     refs.menuEditorModal.classList.add("is-open");
@@ -2268,6 +2272,7 @@
       name_ko: byId("menuEditNameKo").value,
       name_en: byId("menuEditNameEn").value,
       romanized_name: byId("menuEditRomanizedName").value,
+      translation_en: byId("menuEditTranslationEn").value,
       price: byId("menuEditPrice").value,
       category: byId("menuEditCategory").value,
       label: byId("menuEditLabel").value,
@@ -2311,12 +2316,12 @@
       byId("menuEditorStatus").textContent = "묶음의 다른 메뉴와 카테고리를 맞추거나 단일 메뉴를 선택하세요.";
       return;
     }
-    if (branch === "both" && item) {
-      // Normalizing an untouched form value must never overwrite the other branch.
+    if (item) {
+      // Leaving a field untouched should neither split a shared row nor overwrite a local value.
       for (const key of Object.keys(payload)) {
         if (payload[key] === initial[key]) delete payload[key];
       }
-      if ((item.commonGroupConflict || (item.commonGroupPartial && group?.id === item.flavor_group?.id)) && payload.category) {
+      if (branch === "both" && (item.commonGroupConflict || (item.commonGroupPartial && group?.id === item.flavor_group?.id)) && payload.category) {
         byId("menuEditorStatus").textContent = "묶음 구성이 달라 카테고리는 각 지점에서 변경해 주세요.";
         return;
       }

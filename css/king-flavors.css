@@ -15,7 +15,17 @@
 }
 #flavorForm .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #flavorForm .field.full { grid-column: 1 / -1; }
-#flavorForm .field { gap: 5px; font-size: .88rem; }
+#flavorForm .field { gap: 5px; font-size: .88rem; min-width: 0; }
+#flavorNamePreview {
+  display: grid;
+  gap: 4px;
+  grid-column: 1 / -1;
+  background: white;
+  border: 1px solid var(--line);
+  padding: 12px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
 #flavorForm input:not([type="radio"]), #flavorDescription {
   font-size: 1rem;
   background: white;
@@ -102,6 +112,7 @@
 }
 @media (max-width: 520px) {
   #flavorForm { --space: 12px; }
+  #flavorForm .field-grid { grid-template-columns: minmax(0, 1fr); }
   #flavorDialog .modal-head { padding: 10px 12px; }
   #flavorForm .form-actions { gap: 6px; }
   #flavorForm .pill-btn, .flavor-family .pill-btn { font-size: .83rem; padding: 0 10px; }

@@ -1,15 +1,21 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const searchUptownMenu = require("../../test/uptown-menu/search.js");
-const names = require("../../test/uptown-menu/names.js");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const path = require("node:path");
+const read = file => fs.readFileSync(path.join(__dirname, "../..", file), "utf8");
+const window = {};
+for (const file of ["js/menu-aliases.js", "js/menu-search.js"]) {
+  vm.runInNewContext(read(file), { window });
+}
 
-const group = { id: "rice", nameKo: "떡볶이", nameEn: "Tteokbokki" };
-const stew = { id: 1, nameKo: "부대찌개", nameEn: "Army Soup" };
+const group = { id: "rice", nameKo: "떡볶이", nameEn: "Tteokbokki", translationEn: "Korean Rice Cakes" };
+const stew = { id: 1, nameKo: "부대찌개", nameEn: "Army Soup", romanizedName: "Budaejjigae", translationEn: "Korean Army Stew" };
 const classic = { id: 2, nameKo: "오리지날 떡볶이", nameEn: "Original", flavor_group: group };
-const rose = { id: 3, nameKo: "로제 떡볶이", nameEn: "Cream Sauce", flavor_group: group };
-const seafood = { id: 4, nameKo: "해물 마라 로제 떡볶이", nameEn: "Seafood", flavor_group: group };
+const rose = { id: 3, nameKo: "로제 떡볶이", nameEn: "Rosé Tteokbokki", translationEn: "Korean Rice Cakes in Creamy Rosé Sauce", flavor_group: group };
+const seafood = { id: 4, nameKo: "해물 마라 로제 떡볶이", nameEn: "Seafood Mala Rosé Tteokbokki", flavor_group: group };
 const menu = [stew, classic, rose, seafood];
-const search = query => searchUptownMenu(menu, query, names);
+const search = query => structuredClone(window.MenuSearch.filter(menu, query));
 
 test("blank searches restore the menu and unknown terms return no rows", () => {
   assert.deepEqual(search("   \t"), menu);
@@ -29,25 +35,21 @@ test("a family name keeps all choices grouped, including untranslated rows", () 
   }
 });
 
-test("use descriptive family translations and omit redundant English subtitles", () => {
-  assert.equal(names["순살 치킨"][1], "Boneless Fried Chicken");
-  assert.equal(names["떡볶이"][1], "Korean Rice Cakes");
-  assert.equal(names["한상"][1], "Korean Set Meals");
-  for (const key of ["치킨윙", "허니 갈릭 치킨윙", "파스타", "콘치즈"]) {
-    assert.equal(names[key][1], "", key);
+test("the Uptown comparison page uses live King data and the guest search scripts", () => {
+  const page = read("test/uptown-menu/index.html");
+  for (const file of ["menu-loader", "menu-search", "menu-aliases", "dining-order"]) {
+    assert.ok(page.includes("../../js/" + file + ".js?v=20261226-names1"));
   }
+  assert.doesNotMatch(page, /src="\.\/(names|search)\.js/);
 });
 
-test("retain Uptown spellings and search both Korean spellings of G-quva", () => {
-  const item = { nameKo: "지꾸바 치킨", nameEn: "G-quva Chicken" };
+test("retain Uptown spelling and find both Korean spellings of G-quva", () => {
+  const item = { nameKo: "지꾸바 치킨", nameEn: "G-quva Chicken", translationEn: "Spicy Grilled Chicken with Udon" };
   for (const query of ["지쿠바", "지꾸바", "Gquva", "grilled chicken"]) {
-    assert.deepEqual(searchUptownMenu([item], query, names), [item], query);
+    assert.equal(window.MenuSearch.filter([item], query)[0], item, query);
   }
-  for (const name of ["지꾸바 치킨", "치즈 불닭", "로제 떡볶이", "이화 정식"]) {
-    assert.equal(names[name][0], "", name);
-  }
-  assert.equal(names["순살 치킨"][0], "Sunsal Chicken");
-  assert.equal(names["치즈 뿌링클"][0], "Cheese Ppurinkle");
+  const cleared = { ...item, translationEn: "" };
+  assert.equal(window.MenuSearch.filter([cleared], "grilled chicken").length, 0);
 });
 
 test("specific flavors appear separately without changing the original group", () => {
