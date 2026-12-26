@@ -1,5 +1,5 @@
-// Printed cards and bookmarks still use /test/. The first Downtown cards
-// predate the store parameter. A branch menu always keeps its own location.
+// GitHub Pages serves 404.html for missing printed-card and bookmark URLs.
+// The first Downtown cards predate the store parameter.
 (() => {
   const menu = /^\/(test|uptown|downtown)\/menu(?:\/(?:index\.html)?)?$/.exec(location.pathname);
   const page = /^\/test\/(cashier|queen|table|qr|qr-poster)(?:\.html)?$/.exec(location.pathname);
@@ -12,8 +12,16 @@
     const stores = [...params.getAll("store"), ...params.getAll("branch")]
       .map(value => value.trim().toLowerCase());
     branch = stores[0] ?? "downtown";
-    // Leave the location chooser visible for invalid or conflicting links.
-    if (!["uptown", "downtown"].includes(branch) || stores.some(value => value !== branch)) return;
+    // Never pass a guest or QR identifier to an ambiguous location.
+    if (!["uptown", "downtown"].includes(branch) || stores.some(value => value !== branch)) {
+      document.addEventListener("DOMContentLoaded", () => {
+        document.querySelector("h1").textContent = "Location unclear";
+        for (const store of ["downtown", "uptown"]) {
+          document.getElementById(store).href = `/${store}/${page ? page[1] + ".html" : "menu/"}`;
+        }
+      }, { once: true });
+      return;
+    }
   } else if (!hasQr) {
     return;
   }
