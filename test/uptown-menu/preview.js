@@ -72,16 +72,10 @@
   function showNames(title, korean, description) {
     if (!title || !korean) return;
     const key = korean.textContent.trim();
+    // Use the same translation slot for new menu items and individual drinks.
+    const [override, translation = ""] = Object.hasOwn(uptownNames, key) ? uptownNames[key] : [];
     // The shared detail sheet is reused when the guest opens another dish.
     let line = title.closest(".dish-heading");
-    if (!Object.hasOwn(uptownNames, key)) {
-      if (line) {
-        line.nextElementSibling.remove();
-        line.replaceWith(title, korean);
-      }
-      return;
-    }
-    const [override, translation] = uptownNames[key];
     if (!line) {
       line = document.createElement(title.tagName === "STRONG" ? "span" : "div");
       line.className = "dish-heading";
