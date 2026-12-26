@@ -41,13 +41,15 @@
 /* Reserve one line at the local font size without adding placeholder text. */
 .dish-meaning:empty { min-height: 1.35em; }
 
-.dish-meaning + .menu-card-badges + .menu-desc,
-.dish-meaning + .menu-desc {
+.menu-page .menu-content .menu-desc {
   font-size: 1rem;
   line-height: 1.45;
-  color: #67584f;
+  color: #594b43;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
   margin-bottom: 10px;
 }
+.menu-page .menu-content .menu-desc:empty { display: none; }
 
 .menu-detail-slide-body { align-content: start; grid-template-columns: minmax(0, 1fr); }
 .menu-detail-slide-heading { gap: 4px; }
@@ -62,6 +64,14 @@
 html:has(.specials-dialog[open]) { overflow: hidden; }
 
 @media (max-width: 640px) {
+  /* Keep the description with its title, above the compact dietary badges. */
+  .menu-page .menu-content { display: flex; flex-direction: column; }
+  .menu-page .menu-card-badges { order: 1; }
+  .menu-page .menu-content .menu-desc:not([hidden]):not(:empty) {
+    display: block;
+    font-size: 0.875rem;
+    margin: 5px 0 0;
+  }
   .menu-content .dish-heading { gap: 3px 8px; }
   .menu-page .menu-content .menu-title-alt[lang="ko"] { font-size: 1rem; }
   .menu-content .dish-meaning { margin: 4px 0 0; font-size: 0.84rem; }
