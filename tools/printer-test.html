@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>블루투스 출력 테스트 | EHWA</title>
+  <link rel="stylesheet" href="printer-test.css">
+  <script src="printer-test.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><img src="../assets/logo-dark.webp" width="48" height="48" alt="EHWA"><span>EHWA &nbsp; / &nbsp; PRINT TEST</span></header>
+    <section aria-labelledby="title">
+      <p class="model">STAR MICRONICS &nbsp;·&nbsp; TSP650II</p>
+      <h1 id="title">블루투스 출력 테스트</h1>
+      <p class="intro">크롬에서 프린터로 영문 샘플 한 장을 보냅니다. 실제 주문이나 결제는 발생하지 않습니다.</p>
+      <div class="notice" role="status" aria-live="polite" aria-atomic="true">
+        <strong id="titleState">브라우저 확인 중</strong>
+        <p id="message">기기 설정에서 프린터를 먼저 페어링하세요.</p>
+      </div>
+      <div class="actions">
+        <button id="choose" disabled>프린터 선택</button>
+        <button id="send" hidden>테스트 1장 출력</button>
+        <button id="reset" class="secondary" hidden>선택 취소</button>
+      </div>
+      <p id="reminder">현재 POS나 우버에서 사용 중이면 출력 작업이 끝난 뒤 테스트하세요.</p>
+      <aside aria-label="인쇄 예시">
+        <div class="roll"></div>
+        <pre id="paper" lang="en">EHWA
+CHROME PRINT TEST
+-----------------------
+TEST ONLY / 01
+NOT AN ORDER
+-----------------------</pre>
+      </aside>
+      <details>
+        <summary>프린터가 안 보이거나 종이가 안 나오나요?</summary>
+        <ul>
+          <li>카톡이나 다른 앱 안에서 열린 경우, 주소를 복사해 최신 Chrome 앱의 새 탭에서 여세요.</li>
+          <li>프린터와 현재 기기를 블루투스로 페어링하고, 요청이 뜨면 크롬의 근처 기기 권한을 허용하세요.</li>
+          <li>이미 연결된 다른 기기나 테스트 앱에서 프린터를 사용 중인지 확인하세요. 영업 중에는 연결을 임의로 끊지 마세요.</li>
+          <li>윈도우에서 COM 번호만 보이면 Star 프린터에 할당된 발신 포트인지 확인하세요. 불확실하면 취소하세요.</li>
+          <li>전송 후 출력물이 안 보이면 종이와 오류등을 확인하고 FEED를 짧게 누르세요. RST를 누를 필요는 없습니다.</li>
+        </ul>
+        <small id="diagnostic"></small>
+      </details>
+      <noscript>출력 테스트를 하려면 자바스크립트가 필요합니다.</noscript>
+    </section>
+    <footer>Web Serial &nbsp;·&nbsp; Bluetooth &nbsp;·&nbsp; ASCII</footer>
+  </main>
+</body>
+</html>
