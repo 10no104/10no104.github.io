@@ -410,6 +410,17 @@ function normalizeMenuRows(items = []) {
     });
 }
 
+// Keep the stored names independent of the guest-facing display order.
+function menuDisplayNames({ nameEn, nameKo }) {
+  const en = (nameEn || "").trim();
+  const ko = (nameKo || "").trim();
+  return {
+    primary: en || ko || "Menu item",
+    lang: !en && ko ? "ko" : "en",
+    secondary: en && ko !== en ? ko : ""
+  };
+}
+
 function getFlavorFamilyOption(item, familyType, basePrice, index) {
   const names = `${item?.nameKo || ""} ${item?.nameEn || ""}`.toLowerCase();
   const itemPrice = parsePriceNumber(item?.price);
@@ -428,7 +439,8 @@ function getFlavorFamilyOption(item, familyType, basePrice, index) {
     variantPrice: itemPrice
   };
 
-  const label = [item.nameKo, item.nameEn].filter(Boolean).join(" · ");
+  const { primary, secondary } = menuDisplayNames(item);
+  const label = [primary, secondary].filter(Boolean).join(" · ");
   const defaultOption = {
     ...common, label, description: item.description || "",
     imageUrl: item.imageUrl || "../../img/edited/ehwa.png", imageAlt: label
@@ -500,7 +512,7 @@ function buildFlavorFamilyItem({ members: variants, id: familyType, nameKo, name
     customizations: [
       {
         id: "flavor",
-        label: "메뉴 선택 · Choose a menu",
+        label: "Choose a menu · 메뉴 선택",
         type: "single",
         min: 1,
         visual: true,
@@ -1042,7 +1054,7 @@ function addToCart(menuId, customizations = []) {
       menuId,
       cartKey,
       category: menuItem.category,
-      nameKo: selectedVariant?.variantNameKo || menuItem.nameKo,
+      nameKo: selectedVariant ? selectedVariant.variantNameKo : menuItem.nameKo,
       nameEn: selectedVariant ? selectedVariant.variantNameEn : menuItem.nameEn,
       quantity: 1,
       unitPrice: Number(resolvedUnitPrice.toFixed(2)),
@@ -2233,14 +2245,15 @@ function renderOrderSummary() {
       .map((item) => {
         const soldOut = soldOutIds.has(cartMenuId(item));
         const customizationSummary = formatCustomizationSummary(item.customizations || []);
+        const { primary, secondary, lang } = menuDisplayNames(item);
         return `
           <article class="order-item">
             <div class="order-item-main">
               <div class="order-item-top">
                 <div class="order-item-name">
-                  <strong>${escapeHtml(item.nameKo || item.nameEn)}</strong>
+                  <strong lang="${lang}">${escapeHtml(primary)}</strong>
                   ${soldOut ? '<span class="menu-tag sold-out">Sold out</span>' : ""}
-                  <span>${escapeHtml(item.nameEn || MenuCategories.display(item.category))}</span>
+                  ${secondary ? `<span lang="ko">${escapeHtml(secondary)}</span>` : ""}
                   ${customizationSummary ? `<small class="order-item-customizations">${escapeHtml(customizationSummary)}</small>` : ""}
                 </div>
                 <strong class="order-item-price">${escapeHtml(formatCurrency(item.unitPrice * item.quantity))}</strong>
@@ -2479,6 +2492,7 @@ function renderMenu() {
 
   menuListEl.innerHTML = menuCards
     .map((item) => {
+      const { primary, secondary, lang } = menuDisplayNames(item);
       const displayTags = [...item.tags.filter((tag) => tag.key !== "vegan"), ...getIngredientBadges(item)];
       if (item.soldOut) displayTags.unshift({ label: "Sold out", color: "sold-out" });
       const tagsHtml = displayTags
@@ -2500,8 +2514,8 @@ function renderMenu() {
         <article class="menu-card">
           ${renderMenuPreviewGallery(item)}
           <div class="menu-content">
-            <p class="menu-title name-ko">${escapeHtml(item.nameKo)}</p>
-            <p class="menu-title menu-title-alt name-en">${escapeHtml(item.nameEn)}</p>
+            <p class="menu-title name-${lang}" lang="${lang}">${escapeHtml(primary)}</p>
+            ${secondary ? `<p class="menu-title menu-title-alt name-ko" lang="ko">${escapeHtml(secondary)}</p>` : ""}
             ${compactTagsSection}
             <p class="menu-desc desc">${escapeHtml(item.description)}</p>
             ${tagsSection}
@@ -2565,7 +2579,7 @@ function getMenuDetailVariant(item, optionId = "") {
     soldOut,
     optionIndex,
     optionCount: flavorGroup?.options.length || 1,
-    nameKo: option?.variantNameKo || item.nameKo || item.nameEn || "Menu item",
+    nameKo: isFamilyVariant ? option.variantNameKo : (option?.variantNameKo || item.nameKo || ""),
     nameEn: isFamilyVariant ? option.variantNameEn : (option?.variantNameEn || item.nameEn || ""),
     description: option?.variantDescription || option?.description || (!isFamilyVariant && item.description) || "Ask your server if you need ingredient details.",
     ingredient,
@@ -2577,15 +2591,17 @@ function getMenuDetailVariant(item, optionId = "") {
 function renderMenuDetailVariant(item, optionId = "") {
   const variant = getMenuDetailVariant(item, optionId);
   const nameKo = document.getElementById("menuDetailNameKo");
-  const nameEn = document.getElementById("menuDetailNameEn");
+  const heading = document.getElementById("menuDetailName");
   const description = document.getElementById("menuDetailDescription");
   const tags = document.getElementById("menuDetailTags");
   const kicker = document.getElementById("menuDetailVariantKicker");
-  if (!nameKo || !nameEn || !description || !tags || !kicker) return variant;
+  if (!nameKo || !heading || !description || !tags || !kicker) return variant;
 
-  nameKo.textContent = variant.nameKo;
-  nameEn.textContent = variant.nameEn;
-  nameEn.hidden = !variant.nameEn;
+  const { primary, secondary, lang } = menuDisplayNames(variant);
+  heading.textContent = primary;
+  heading.lang = lang;
+  nameKo.textContent = secondary;
+  nameKo.hidden = !secondary;
   description.textContent = variant.description;
   kicker.textContent = variant.optionCount > 1
     ? `${variant.optionIndex + 1} of ${variant.optionCount} · swipe between menus`
@@ -2631,6 +2647,7 @@ function renderMenuDetailGallery(item) {
     const hasFlavorChoice = !loopCopy && Boolean(image.groupId && image.optionId);
     const slideTag = hasFlavorChoice ? "label" : "div";
     const variant = getMenuDetailVariant(item, image.optionId || "");
+    const { primary, secondary, lang } = menuDisplayNames(variant);
     const cardTags = variant.displayTags
       .map((tag) => `<span class="menu-tag ${escapeHtml(tag.color || "gray")}">${escapeHtml(tag.label)}</span>`)
       .join("");
@@ -2661,8 +2678,8 @@ function renderMenuDetailGallery(item) {
         <span class="menu-detail-slide-body">
           <span class="menu-detail-slide-top">
             <span class="menu-detail-slide-heading">
-              <strong>${escapeHtml(variant.nameKo)}</strong>
-              ${variant.nameEn ? `<small>${escapeHtml(variant.nameEn)}</small>` : ""}
+              <strong lang="${lang}">${escapeHtml(primary)}</strong>
+              ${secondary ? `<small lang="ko">${escapeHtml(secondary)}</small>` : ""}
             </span>
             <strong class="menu-detail-slide-price">${escapeHtml(formatCurrency(slidePrice))}</strong>
           </span>
@@ -2875,7 +2892,7 @@ function renderMenuDetailCustomizations(item) {
               const optionPrice = option.variantPrice != null
                 ? Number(option.variantPrice)
                 : Number((parsePriceNumber(item.price) + Number(option.priceDelta || 0)).toFixed(2));
-              const shortLabel = String(option.variantNameKo || option.label || "Flavor").split("·")[0].trim();
+              const shortLabel = String(option.variantNameEn || option.variantNameKo || option.label || "Flavor").split("·")[0].trim();
               return `
               <label class="menu-customization-option${inline ? " is-inline-scroll" : (isFlavorNav ? " is-flavor-nav" : (isVisual ? " is-visual" : ""))}">
                 <input
@@ -3032,7 +3049,7 @@ function setupMenuDetail() {
   const backdrop = document.getElementById("menuDetailBackdrop");
   if (!backdrop) return;
   backdrop.innerHTML = `
-    <section class="menu-detail-sheet" role="dialog" aria-modal="true" aria-labelledby="menuDetailNameKo">
+    <section class="menu-detail-sheet" role="dialog" aria-modal="true" aria-labelledby="menuDetailName">
       <button class="menu-detail-close" id="menuDetailClose" type="button" aria-label="Close menu details">×</button>
       <div class="menu-detail-visual">
         <div class="menu-detail-gallery" id="menuDetailGallery" aria-label="Related menu details" tabindex="0"></div>
@@ -3042,8 +3059,8 @@ function setupMenuDetail() {
       </div>
       <div class="menu-detail-copy" aria-live="polite">
         <p class="menu-detail-variant-kicker" id="menuDetailVariantKicker">Swipe to explore menus</p>
-        <h3 id="menuDetailNameKo">Menu item</h3>
-        <p class="menu-detail-name-en" id="menuDetailNameEn"></p>
+        <h3 id="menuDetailName">Menu item</h3>
+        <p class="menu-detail-name-ko" id="menuDetailNameKo" lang="ko" hidden></p>
         <p class="menu-detail-description" id="menuDetailDescription"></p>
         <div class="menu-detail-tags" id="menuDetailTags"></div>
       </div>

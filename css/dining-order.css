@@ -535,6 +535,8 @@
 
 .order-item-name {
   display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
   gap: 4px;
 }
 
@@ -1535,6 +1537,11 @@ body.menu-page.is-detail-view .to-top {
   }
 }
 
+.menu-page .menu-title,
+.menu-detail-copy h3 {
+  overflow-wrap: anywhere;
+}
+
 /* Compact phone cards keep key dietary and ingredient cues visible. */
 @media (max-width: 640px) {
   .menu-page .menu-grid {
@@ -1574,12 +1581,12 @@ body.menu-page.is-detail-view .to-top {
     align-self: end;
   }
 
-  .menu-page .menu-title.name-ko {
+  .menu-page .menu-title {
     font-size: 1.04rem;
     line-height: 1.2;
   }
 
-  .menu-page .menu-title-alt.name-en {
+  .menu-page .menu-title-alt {
     margin: 3px 0 0;
     color: #78675b;
     font-size: 0.76rem;
@@ -1842,6 +1849,8 @@ body.menu-page.is-detail-view .to-top {
 
 .menu-detail-slide-heading {
   display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
   gap: 1px;
 }
 
@@ -1997,14 +2006,14 @@ body.menu-page.is-detail-view .to-top {
   line-height: 1.15;
 }
 
-.menu-detail-name-en,
+.menu-detail-name-ko,
 .menu-detail-description {
   margin: 0;
   color: #78675b;
   line-height: 1.5;
 }
 
-.menu-detail-name-en {
+.menu-detail-name-ko {
   font-size: 0.78rem;
   font-weight: 800;
 }

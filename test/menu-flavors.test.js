@@ -178,6 +178,43 @@ test("only the QR route starts dining controls and only the public route uses it
   }
 });
 
+test("both guest menus lead with English on cards, detail sheets and individual flavors", async () => {
+  for (const mode of ["browse", "service"]) {
+    const c = createOrderContext(mode);
+    const get = id => c.document.getElementById(id);
+    c.setupServerCall = () => {};
+    c.MenuLoader = { start({ render }) { render(c.normalizeMenuRows([plain, spicy])); } };
+    await c.bootstrap();
+    assert.match(get("menuList").innerHTML, /lang="en">Wings<\/p>\s*<p [^>]*lang="ko">치킨윙<\/p>/);
+    assert.match(get("menuDetailBackdrop").innerHTML, /aria-labelledby="menuDetailName"/);
+    const [card] = c.prepareMenuFlavorFamilies(c.normalizeMenuRows([plain, spicy]));
+    get("menuDetailGallery").children = [];
+    c.renderMenuDetailGallery(card);
+    assert.match(get("menuDetailGallery").innerHTML, /<strong lang="en">Hot<\/strong>\s*<small lang="ko">매운 윙<\/small>/);
+    for (const option of c.getMenuGallery(card)) {
+      c.renderMenuDetailVariant(card, option.optionId);
+      assert.equal(get("menuDetailName").textContent, option.variantNameEn);
+      assert.equal(get("menuDetailNameKo").textContent, option.variantNameKo);
+      assert.equal(get("menuDetailNameKo").hidden, false);
+    }
+  }
+});
+
+test("a single translated name appears once, including when a variant has only one language", () => {
+  const c = createOrderContext();
+  const get = id => c.document.getElementById(id);
+  const [card] = c.prepareMenuFlavorFamilies(c.normalizeMenuRows([
+    { ...plain, name_en: "" }, { ...spicy, name_ko: "" }
+  ]));
+  for (const option of c.getMenuGallery(card)) {
+    c.renderMenuDetailVariant(card, option.optionId);
+    assert.equal(get("menuDetailName").textContent, option.variantNameEn || option.variantNameKo);
+    assert.equal(get("menuDetailName").lang, option.variantNameEn ? "en" : "ko");
+    assert.equal(get("menuDetailNameKo").hidden, true);
+  }
+  assert.equal(c.menuDisplayNames({ nameEn: "Coke", nameKo: " Coke " }).secondary, "");
+});
+
 test("Popular includes the full family while Spicy filters flavors and the cart keeps its selected rows", () => {
   const context = createOrderContext();
   context.rows = context.normalizeMenuRows([plain, spicy, { ...plain, id: 3, tags: "Popular, Spicy" }]);
@@ -387,12 +424,16 @@ test("QR gallery, cart and submitted order all use the selected flavor's real me
   const original = context.getMenuDetailVariant(card, images[1].optionId);
   assert.equal(original.price, 12);
   context.card = card;
-  vm.runInContext("menuCards = [card]; currentQrSession = {}; renderOrderSummary = () => {};", context);
+  vm.runInContext("menuCards = [card]; currentQrSession = {};", context);
   for (const variant of [hot, original]) {
     const option = variant.option;
     context.addToCart(context.getMenuId(card), [{ ...option, groupId: "flavor", optionId: option.id }]);
   }
   const { items } = context.buildOrderPayload({});
+  const cart = context.document.getElementById("orderListMobile").innerHTML;
+  assert.match(cart, /<strong lang="en">Hot<\/strong>\s*<span lang="ko">매운 윙<\/span>/);
+  assert.equal(items[0].nameKo, spicy.name_ko);
+  assert.equal(items[0].nameEn, spicy.name_en);
   assert.equal(items.length, 2);
   assert.equal(items[0].menuId, "menu-2");
   assert.equal(items[0].unitPrice, 15);
