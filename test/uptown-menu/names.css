@@ -12,7 +12,7 @@
   letter-spacing: -0.035em;
 }
 
-/* Include the original drink labels as well as the translated dishes. */
+/* Use the same Korean typography for food and drink labels. */
 .menu-page :is(.menu-title-alt, .menu-detail-name-ko, .menu-detail-slide-heading small)[lang="ko"] {
   font-weight: 750;
   color: #473128;
@@ -38,7 +38,8 @@
   overflow-wrap: anywhere;
 }
 
-.dish-meaning:empty { display: none; }
+/* Reserve one line at the local font size without adding placeholder text. */
+.dish-meaning:empty { min-height: 1.35em; }
 
 .dish-meaning + .menu-card-badges + .menu-desc,
 .dish-meaning + .menu-desc {
