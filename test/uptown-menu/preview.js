@@ -81,7 +81,7 @@
       }
       return;
     }
-    const [pronunciation, translation] = uptownNames[key];
+    const [override, translation] = uptownNames[key];
     if (!line) {
       line = document.createElement(title.tagName === "STRONG" ? "span" : "div");
       line.className = "dish-heading";
@@ -92,23 +92,26 @@
       meaning.className = "dish-meaning";
       line.after(meaning);
     }
-    title.lang = "ko-Latn";
-    title.textContent = pronunciation;
-    line.nextElementSibling.textContent = translation;
-    const card = title.closest(".menu-card");
-    const control = card?.querySelector(".menu-preview-gallery") || title.closest(".menu-detail-slide");
-    if (control) {
-      const label = control.getAttribute("aria-label");
-      if (!label.includes(pronunciation)) control.setAttribute("aria-label", pronunciation + " · " + label);
+    if (override) {
+      title.lang = "ko-Latn";
+      title.textContent = override;
+      const card = title.closest(".menu-card");
+      const control = card?.querySelector(".menu-preview-gallery") || title.closest(".menu-detail-slide");
+      const label = control?.getAttribute("aria-label");
+      if (label && !label.includes(override)) control.setAttribute("aria-label", override + " · " + label);
     }
+    const name = normalized(title.textContent);
+    line.nextElementSibling.textContent = name === normalized(translation) ? "" : translation;
     if (description) {
-      description.hidden = normalized(description.textContent) === normalized(translation);
+      const text = normalized(description.textContent);
+      description.hidden = text === name || text === normalized(translation);
     }
   }
 
   // The comparison link docks the same detail sheet alongside the list on wide screens.
   const params = new URLSearchParams(location.search);
   let example = params.get("dish");
+  if (example === "budae-jjigae") example = "budaejjigae"; // Keep the original preview link working.
   if (params.has("compare")) {
     document.body.classList.add("compare-names");
     const desktop = matchMedia("(min-width: 1024px)");

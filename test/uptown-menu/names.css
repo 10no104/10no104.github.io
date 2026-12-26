@@ -7,21 +7,25 @@
   min-width: 0;
 }
 
-.dish-heading > [lang="ko-Latn"] {
+.dish-heading > :is([lang="ko-Latn"], [lang="en"]) {
   overflow-wrap: anywhere;
   letter-spacing: -0.035em;
 }
 
-.menu-page .dish-heading > [lang="ko"] {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
-  color: #786257;
+/* Include the original drink labels as well as the translated dishes. */
+.menu-page :is(.menu-title-alt, .menu-detail-name-ko, .menu-detail-slide-heading small)[lang="ko"] {
+  font-weight: 750;
+  color: #473128;
   line-height: 1.35;
   word-break: keep-all;
   overflow-wrap: anywhere;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
 }
+
+.menu-page .dish-heading > [lang="ko"] { margin: 0; }
+.menu-page .menu-content .dish-heading > [lang="ko"] { font-size: 1.3rem; }
+.menu-page .menu-detail-name-ko[lang="ko"] { font-size: 1.125rem; }
+.menu-page .menu-detail-slide-heading small[lang="ko"] { font-size: 1.0625rem; }
 
 .dish-meaning {
   display: block;
@@ -33,6 +37,8 @@
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
+
+.dish-meaning:empty { display: none; }
 
 .dish-meaning + .menu-card-badges + .menu-desc,
 .dish-meaning + .menu-desc {
@@ -47,7 +53,6 @@
 .menu-detail-slide-heading .dish-heading { gap: 3px 8px; }
 .menu-detail-slide-heading .dish-heading strong { font-size: 1.16rem; }
 .menu-detail-copy .dish-heading h3 { font-size: 1.4rem; }
-.menu-detail-sheet .dish-heading > [lang="ko"] { font-size: 0.82rem; }
 .menu-detail-sheet .dish-meaning { margin: 0; font-size: 0.98rem; }
 .menu-detail-slide-heading .dish-meaning { font-size: 0.9rem; }
 .menu-detail-sheet .menu-detail-description,
@@ -56,8 +61,8 @@
 html:has(.specials-dialog[open]) { overflow: hidden; }
 
 @media (max-width: 640px) {
-  .menu-content .dish-heading { gap: 2px 7px; }
-  .menu-page .menu-content .dish-heading > [lang="ko"] { font-size: 0.76rem; }
+  .menu-content .dish-heading { gap: 3px 8px; }
+  .menu-page .menu-content .menu-title-alt[lang="ko"] { font-size: 1rem; }
   .menu-content .dish-meaning { margin: 4px 0 0; font-size: 0.84rem; }
   .menu-detail-sheet .dish-heading { gap: 3px 8px; }
   .menu-detail-copy .dish-heading h3 { font-size: 1.25rem; }
