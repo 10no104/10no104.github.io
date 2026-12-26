@@ -2,3 +2,6 @@
 .chrome-capture-profile*/
 .edge-capture-profile*/
 supabase/.temp/
+
+# Unpublished menu photos and local exports
+/archive/local-photos/

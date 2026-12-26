@@ -5,8 +5,9 @@ from PIL import Image, ImageOps
 from rembg import remove
 
 
-INPUT_DIR = Path(r"C:\Users\smtdi\Documents\GitHub\10no104.github.io\img\original\done")
-OUTPUT_DIR = Path(r"C:\Users\smtdi\Documents\GitHub\10no104.github.io\img\edited\test")
+ARCHIVE_DIR = Path(__file__).resolve().parents[1]
+INPUT_DIR = ARCHIVE_DIR / "img" / "original" / "done"
+OUTPUT_DIR = ARCHIVE_DIR / "local-photos" / "img" / "edited" / "test"
 VALID_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 
 
