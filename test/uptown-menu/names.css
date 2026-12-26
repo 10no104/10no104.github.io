@@ -38,8 +38,11 @@
   overflow-wrap: anywhere;
 }
 
-/* Reserve one line at the local font size without adding placeholder text. */
-.dish-meaning:empty { min-height: 1.35em; }
+.dish-meaning:empty { display: none; }
+
+@media (min-width: 641px) {
+  .menu-content .dish-meaning:empty ~ .menu-desc:not([hidden]):not(:empty) { margin-top: 6px; }
+}
 
 .menu-page .menu-content .menu-desc {
   font-size: 1rem;

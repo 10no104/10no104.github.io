@@ -66,7 +66,9 @@
   });
 
   function normalized(text) {
-    return text.trim().toLowerCase().replace(/[.!]$/, "");
+    // Punctuation, accents and "&" versus "and" do not warrant a second line.
+    return text.normalize("NFKD").toLowerCase().replace(/\p{M}/gu, "")
+      .replace(/&/g, " and ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   }
 
   function showNames(title, korean, description) {
@@ -95,10 +97,11 @@
       if (label && !label.includes(override)) control.setAttribute("aria-label", override + " · " + label);
     }
     const name = normalized(title.textContent);
-    line.nextElementSibling.textContent = name === normalized(translation) ? "" : translation;
+    const meaning = normalized(translation);
+    line.nextElementSibling.textContent = meaning && meaning !== name ? translation : "";
     if (description) {
       const text = normalized(description.textContent);
-      description.hidden = text === name || text === normalized(translation);
+      description.hidden = !text || text === name || text === meaning;
     }
   }
 

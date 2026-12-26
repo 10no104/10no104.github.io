@@ -29,6 +29,15 @@ test("a family name keeps all choices grouped, including untranslated rows", () 
   }
 });
 
+test("use descriptive family translations and omit redundant English subtitles", () => {
+  assert.equal(names["순살 치킨"][1], "Boneless Fried Chicken");
+  assert.equal(names["떡볶이"][1], "Korean Rice Cakes");
+  assert.equal(names["한상"][1], "Korean Set Meals");
+  for (const key of ["치킨윙", "허니 갈릭 치킨윙", "파스타", "콘치즈"]) {
+    assert.equal(names[key][1], "", key);
+  }
+});
+
 test("retain Uptown spellings and search both Korean spellings of G-quva", () => {
   const item = { nameKo: "지꾸바 치킨", nameEn: "G-quva Chicken" };
   for (const query of ["지쿠바", "지꾸바", "Gquva", "grilled chicken"]) {
