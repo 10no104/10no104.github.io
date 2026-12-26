@@ -10,7 +10,7 @@ for (const file of ["js/menu-aliases.js", "js/menu-search.js"]) {
 }
 
 const group = { id: "rice", nameKo: "떡볶이", nameEn: "Tteokbokki", translationEn: "Korean Rice Cakes" };
-const stew = { id: 1, nameKo: "부대찌개", nameEn: "Army Soup", romanizedName: "Budaejjigae", translationEn: "Korean Army Stew" };
+const stew = { id: 1, nameKo: "부대찌개", nameEn: "Budaejjigae", translationEn: "Korean Army Stew" };
 const classic = { id: 2, nameKo: "오리지날 떡볶이", nameEn: "Original", flavor_group: group };
 const rose = { id: 3, nameKo: "로제 떡볶이", nameEn: "Rosé Tteokbokki", translationEn: "Korean Rice Cakes in Creamy Rosé Sauce", flavor_group: group };
 const seafood = { id: 4, nameKo: "해물 마라 로제 떡볶이", nameEn: "Seafood Mala Rosé Tteokbokki", flavor_group: group };
@@ -22,7 +22,7 @@ test("blank searches restore the menu and unknown terms return no rows", () => {
   assert.deepEqual(search("waffles"), []);
 });
 
-test("search Korean, original English, pronunciation and translated names", () => {
+test("search Korean and English names, earlier aliases and the optional translation", () => {
   for (const query of ["부대 찌개", "ARMYsoup", "BuDae-jjigae", "stew korean"]) {
     assert.deepEqual(search(query), [stew], query);
   }
@@ -37,8 +37,8 @@ test("a family name keeps all choices grouped, including untranslated rows", () 
 
 test("the Uptown comparison page uses live King data and the guest search scripts", () => {
   const page = read("test/uptown-menu/index.html");
-  for (const file of ["menu-loader", "menu-search", "menu-aliases", "dining-order"]) {
-    assert.ok(page.includes("../../js/" + file + ".js?v=20261226-names1"));
+  for (const file of ["menu-flavors", "menu-loader", "menu-search", "menu-aliases", "dining-order"]) {
+    assert.ok(page.includes("../../js/" + file + ".js?v=20261226-names2"));
   }
   assert.doesNotMatch(page, /src="\.\/(names|search)\.js/);
 });

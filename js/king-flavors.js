@@ -121,7 +121,6 @@ const KingFlavors = (() => {
       el("flavorTitle").textContent = scope + (group ? ` · ${group.nameKo} 묶음 편집` : " · 새 묶음 만들기");
       el("flavorKo").value = group?.nameKo || "";
       el("flavorEn").value = group?.nameEn || "";
-      el("flavorRomanizedName").value = group?.romanizedName || "";
       el("flavorTranslationEn").value = group?.translationEn || "";
       updatePreview();
       el("flavorDescription").value = group?.description || "";
@@ -138,7 +137,7 @@ const KingFlavors = (() => {
     function readNames() {
       return {
         nameKo: el("flavorKo").value.trim(), nameEn: el("flavorEn").value.trim(),
-        romanizedName: el("flavorRomanizedName").value.trim(), translationEn: el("flavorTranslationEn").value.trim()
+        translationEn: el("flavorTranslationEn").value.trim()
       };
     }
 
@@ -188,7 +187,7 @@ const KingFlavors = (() => {
       else openMenuEditor(group.members[button.dataset.flavorIndex], panel.branch);
     });
     el("newFlavorGroup").addEventListener("click", () => open(panel, null));
-    for (const id of ["flavorKo", "flavorEn", "flavorRomanizedName", "flavorTranslationEn"]) {
+    for (const id of ["flavorKo", "flavorEn", "flavorTranslationEn"]) {
       el(id).addEventListener("input", updatePreview);
     }
     el("flavorSort").addEventListener("change", renderMembers);

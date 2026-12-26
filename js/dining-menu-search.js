@@ -7,14 +7,20 @@ const DiningMenuSearch = (() => {
     .replace(/[^a-z0-9\u1100-\u11ff]+/g, " ").trim();
   const compact = value => normalize(value).replaceAll(" ", "");
 
+  function aliases(korean) {
+    const values = globalThis.window?.menuAliases?.[String(korean || "").trim()];
+    return Array.isArray(values) ? values : [];
+  }
+
   function fields(item) {
     if (!index.has(item)) {
       // A guest sees one card for several flavors. Index its labels on each
       // real row, never turn the group itself into a selectable order item.
       const group = item.flavor_group;
-      const originals = [item.name_ko, item.name_en, item.romanized_name, item.translation_en];
-      const family = [group?.nameKo, group?.nameEn, group?.romanizedName, group?.translationEn];
-      const names = [...new Set([...originals, ...family].map(normalize).filter(Boolean))];
+      const originals = [item.name_ko, item.name_en, item.translation_en];
+      const family = [group?.nameKo, group?.nameEn, group?.translationEn];
+      const searchable = [...originals, ...family, ...aliases(item.name_ko), ...aliases(group?.nameKo)];
+      const names = [...new Set(searchable.map(normalize).filter(Boolean))];
       const initials = [item.name_ko, group?.nameKo]
         .map(value => normalize(value).replace(/[^\u1100-\u1112]/g, "")).join(" ");
       const tags = [item.label, item.category, item.tags].map(normalize).filter(Boolean);
@@ -28,8 +34,8 @@ const DiningMenuSearch = (() => {
     return index.get(item);
   }
 
-  // Keep tickets and receipts in the staff language. Only the two pickers
-  // show guest aliases, with the matching group label when available.
+  // In Korean mode, show the same English title and translation as on the
+  // guest menu. Retired names stay in the search index, never on screen.
   function secondary(item, primary, query, language, bilingual = false) {
     const seen = new Set([compact(primary)]);
     const parts = [];
@@ -39,17 +45,14 @@ const DiningMenuSearch = (() => {
       seen.add(key);
       parts.push(prefix + value.trim());
     }
-    if (bilingual) {
-      add(item.name_ko);
-      add(item.name_en);
-    }
-    add(item.romanized_name);
+    if (bilingual) add(item.name_ko);
+    add(item.name_en);
     add(item.translation_en);
     const group = item.flavor_group;
     if (group) {
       const options = language === "ko"
-        ? [group.nameKo, group.romanizedName, group.nameEn, group.translationEn]
-        : [group.romanizedName, group.nameEn, group.nameKo, group.translationEn];
+        ? [group.nameKo, group.nameEn, group.translationEn]
+        : [group.nameEn, group.nameKo, group.translationEn];
       const term = compact(query);
       const match = term && (options.find(value => compact(value) === term)
         || options.find(value => compact(value).includes(term)));

@@ -17,11 +17,10 @@ test("both guest menus at both branches share one search field before the tabs",
   }
 });
 
-test("search covers Korean, existing English, displayed spelling, translations and aliases", () => {
-  const item = { nameKo: "지꾸바 치킨", nameEn: "G-quva Chicken",
-    romanizedName: "Jikkuba Chicken", translationEn: "Spicy Grilled Chicken" };
+test("search covers Korean and English names, translations and aliases", () => {
+  const item = { nameKo: "지꾸바 치킨", nameEn: "G-quva Chicken", translationEn: "Spicy Grilled Chicken" };
   const rows = [item, { nameEn: "Soup" }];
-  const window = { menuAliases: { "지꾸바 치킨": ["지쿠바", "Chicken with Udon"] } };
+  const window = { menuAliases: { "지꾸바 치킨": ["지쿠바", "Jikkuba Chicken", "Chicken with Udon"] } };
   vm.runInNewContext(source, { window });
   for (const word of ["지꾸바치킨", "지쿠바", "GQUVA", "Jikkuba", "grilled spicy", "udon"]) {
     assert.deepEqual(window.MenuSearch.filter(rows, word), [item], word);
@@ -32,8 +31,7 @@ test("search covers Korean, existing English, displayed spelling, translations a
 });
 
 test("a family match keeps the gallery and individual matches expose only matching flavors", () => {
-  const group = { id: "rice", nameKo: "떡볶이", nameEn: "Tteokbokki",
-    romanizedName: "Tteok-bokki", translationEn: "Korean Rice Cakes" };
+  const group = { id: "rice", nameKo: "떡볶이", nameEn: "Tteokbokki", translationEn: "Korean Rice Cakes" };
   const rows = ["Original", "Rosé", "Mala Rosé"].map((nameEn, i) => ({
     id: i + 1, nameEn, flavor_group: group, soldOut: i === 2
   }));

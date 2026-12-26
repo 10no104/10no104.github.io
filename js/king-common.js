@@ -63,7 +63,7 @@ const KingCommon = (() => {
       const local = joining ? localGroup("uptown") : copy.flavor_group;
       if (!source || !local || source === local || copy?.branches === "downtown") return fields;
       const group = { ...target };
-      const keys = ["nameKo", "nameEn", "romanizedName", "translationEn", "description", "sort"];
+      const keys = ["nameKo", "nameEn", "translationEn", "description", "sort"];
       if (!joining) keys.push("position", "cover");
       for (const key of keys) {
         if ((source[key] ?? "") !== (target[key] ?? "") || source[key] === local[key]) continue;

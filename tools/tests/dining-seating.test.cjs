@@ -160,18 +160,24 @@ test("a shortage is visible in the staff menu and cart without removing order co
 
 test("guest labels identify selectable flavors without renaming receipts or changing prices", () => {
   const ctx = queen();
-  const item = { id: 82, category: "Food", name_en: "Kitchen Chicken", name_ko: "치킨", price: 13.75,
-    romanized_name: "G-quva Chicken", translation_en: "Spicy <Chicken> & Udon",
+  const item = { id: 82, category: "Food", name_en: "G-quva Chicken", name_ko: "치킨", price: 13.75,
+    translation_en: "Spicy <Chicken> & Udon",
     flavor_group: { id: "grill", nameKo: "구이", nameEn: "Grilled Dishes" } };
   Object.assign(ctx.state, { staffManualCart: { 82: 2 }, staffMenuQuery: "G-quva", menuLanguage: "en" });
   const html = ctx.staffMenuRows([item]);
-  assert.match(html, /<strong>Kitchen Chicken <b>\$13\.75<\/b>/);
-  assert.match(html, /G-quva Chicken · Spicy &lt;Chicken&gt; &amp; Udon · Group · Grilled Dishes/);
+  assert.match(html, /<strong>G-quva Chicken <b>\$13\.75<\/b>/);
+  assert.match(html, /<small>Spicy &lt;Chicken&gt; &amp; Udon · Group · Grilled Dishes/);
   assert.match(html, /data-staff-menu-increment="82"/);
-  assert.match(ctx.staffCartPreviewRows([item]), /Kitchen Chicken<\/span>\s*<strong>\$27\.50/);
-  assert.equal(ctx.queenMenuName(item), "Kitchen Chicken");
+  assert.match(ctx.staffCartPreviewRows([item]), /G-quva Chicken<\/span>\s*<strong>\$27\.50/);
+  assert.equal(ctx.queenMenuName(item), "G-quva Chicken");
+  const oldLine = { menuId: "menu-82", nameEn: "Kitchen Chicken", nameKo: "치킨", quantity: 1 };
+  const newLine = { ...oldLine, nameEn: item.name_en };
+  ctx.state.staffMenuItems = [item];
+  const receipt = ctx.buildSimpleBillData([{ kind: "order", items: [oldLine, newLine] }]);
+  assert.deepEqual(Array.from(receipt.rows, row => row.name), ["Kitchen Chicken", "G-quva Chicken"]);
   ctx.state.menuLanguage = "ko";
   assert.match(ctx.staffMenuRows([item]), /<strong>치킨 .+\$13\.75/);
+  assert.match(ctx.staffMenuRows([item]), /<small>G-quva Chicken · Spicy &lt;Chicken&gt; &amp; Udon · 묶음 · 구이/);
   assert.equal(ctx.queenMenuName(item), "치킨");
 });
 
@@ -193,7 +199,7 @@ test("the device language changes labels without changing menu search, cart note
     Object.assign(ctx.state, { menuLanguage: language, staffMenuQuery: second });
     ctx.refreshStaffMenuSearchResults();
     assert.ok(results.innerHTML.includes("<strong>" + first + " "));
-    assert.ok(!results.innerHTML.includes(second), "search matches both languages but displays only the selected name");
+    assert.equal(results.innerHTML.includes(second), language === "ko", "Korean mode includes the guest's English name");
     assert.match(results.innerHTML, /value="No salt"/);
     assert.ok(ctx.staffCartPreviewRows([menu]).includes("2×</b><span>" + first));
     const history = ctx.getOrderHistorySessionItems(requests);
@@ -287,7 +293,7 @@ test("staff orders go to the matching ticket for manual confirmation only on suc
   Object.assign(state, {
     diningRequests: [], dismissedFullscreenRequestIds: new Set(),
     tableOrderHistoryPartyId: 1, tableOrderHistoryTableCode: "C1", staffManualCart: { 7: 1, 8: 2 },
-    staffMenuItems: [{ id: 7, romanized_name: "Bulgogi", translation_en: "Marinated Beef",
+    staffMenuItems: [{ id: 7, name_en: "Bulgogi", translation_en: "Marinated Beef",
       flavor_group: { id: "group" } }, { id: 8, name_en: "Rice" }],
     staffItemNotes: { 7: "  양파 빼기 ", 8: "  " }, staffManualNote: "Serve together"
   });

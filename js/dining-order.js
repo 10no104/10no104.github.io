@@ -334,7 +334,6 @@ function normalizeMenuCustomizations(raw = []) {
         variantSoldOut: option?.variantSoldOut === true,
         variantNameKo: String(option?.variantNameKo || option?.variant_name_ko || "").trim(),
         variantNameEn: String(option?.variantNameEn || option?.variant_name_en || "").trim(),
-        variantRomanizedName: String(option?.variantRomanizedName || "").trim(),
         variantTranslationEn: String(option?.variantTranslationEn || "").trim(),
         variantDescription: String(option?.variantDescription || option?.variant_description || "").trim(),
         variantIngredient: String(option?.variantIngredient || option?.variant_ingredient || "").trim(),
@@ -393,7 +392,6 @@ function normalizeMenuRows(items = []) {
       label: item.label || "",
       nameKo: item.name_ko || "",
       nameEn: item.name_en || "",
-      romanizedName: item.romanized_name || "",
       translationEn: item.translation_en || "",
       description: item.description || "",
       price: item.price ?? "",
@@ -414,9 +412,10 @@ function normalizeMenuRows(items = []) {
     });
 }
 
-// Keep the stored names independent of the guest-facing display order.
-function menuDisplayNames({ nameEn, nameKo, romanizedName, translationEn, description }) {
-  const en = romanizedName?.trim() || nameEn?.trim() || "";
+// The English name is shared by the menu and the order. The translation
+// is an optional subtitle and never replaces a name.
+function menuDisplayNames({ nameEn, nameKo, translationEn, description }) {
+  const en = nameEn?.trim() || "";
   const ko = (nameKo || "").trim();
   const primary = en || ko || "Menu item";
   const normalize = value => (value || "").normalize("NFKD").toLowerCase().replace(/\p{M}/gu, "")
@@ -444,7 +443,6 @@ function getFlavorFamilyOption(item, familyType, basePrice, index) {
     variantSoldOut: item.soldOut,
     variantNameKo: item?.nameKo || "",
     variantNameEn: item?.nameEn || "",
-    variantRomanizedName: item?.romanizedName || "",
     variantTranslationEn: item?.translationEn || "",
     variantDescription: item?.description || "",
     variantIngredient: item?.ingredient || "",
@@ -494,7 +492,7 @@ function getFlavorFamilyOption(item, familyType, basePrice, index) {
   };
 }
 
-function buildFlavorFamilyItem({ members: variants, id: familyType, nameKo, nameEn, romanizedName, translationEn, description, cover }, first) {
+function buildFlavorFamilyItem({ members: variants, id: familyType, nameKo, nameEn, translationEn, description, cover }, first) {
   const base = variants[0];
   const basePrice = Math.min(...variants.map((item) => parsePriceNumber(item.price)));
   const options = variants.map((item, index) => getFlavorFamilyOption(item, familyType, basePrice, index));
@@ -513,7 +511,7 @@ function buildFlavorFamilyItem({ members: variants, id: familyType, nameKo, name
   )));
   return {
     ...base,
-    nameKo, nameEn, romanizedName, translationEn, description,
+    nameKo, nameEn, translationEn, description,
     soldOut: variants.every(item => item.soldOut),
     allSortOrder: first.allSortOrder,
     categorySortOrder: Math.min(...variants.map(item => item.categorySortOrder)),
@@ -1071,7 +1069,6 @@ function addToCart(menuId, customizations = []) {
       category: menuItem.category,
       nameKo: selectedVariant ? selectedVariant.variantNameKo : menuItem.nameKo,
       nameEn: selectedVariant ? selectedVariant.variantNameEn : menuItem.nameEn,
-      romanizedName: selectedVariant ? selectedVariant.variantRomanizedName : menuItem.romanizedName,
       quantity: 1,
       unitPrice: Number(resolvedUnitPrice.toFixed(2)),
       imageUrl: selectedVariant?.imageUrl || menuItem.imageUrl,
@@ -2603,7 +2600,6 @@ function getMenuDetailVariant(item, optionId = "") {
     optionCount: flavorGroup?.options.length || 1,
     nameKo: isFamilyVariant ? option.variantNameKo : (option?.variantNameKo || item.nameKo || ""),
     nameEn: isFamilyVariant ? option.variantNameEn : (option?.variantNameEn || item.nameEn || ""),
-    romanizedName: isFamilyVariant ? option.variantRomanizedName : item.romanizedName,
     translationEn: isFamilyVariant ? option.variantTranslationEn : item.translationEn,
     description: option?.variantDescription || option?.description || (!isFamilyVariant && item.description) || "Ask your server if you need ingredient details.",
     ingredient,
@@ -3008,7 +3004,6 @@ function getSelectedMenuCustomizations() {
       variantMenuId: option.variantMenuId,
       variantNameKo: option.variantNameKo,
       variantNameEn: option.variantNameEn,
-      variantRomanizedName: option.variantRomanizedName,
       variantPrice: option.variantPrice,
       imageUrl: option.imageUrl
     }];

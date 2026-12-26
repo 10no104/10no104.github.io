@@ -9,22 +9,25 @@ const common = require("../../js/king-common");
 const read = file => fs.readFileSync(path.resolve(__dirname, "../..", file), "utf8");
 const html = read("king.html");
 const dish = { id: 1, updated_at: "v1", is_available: true, price: 18, branches: "downtown",
-  category: "Soups", name_ko: "부대찌개", name_en: "Army Soup", romanized_name: "Budae Jjigae",
+  category: "Soups", name_ko: "부대찌개", name_en: "Budae Jjigae",
   translation_en: "Korean Army Stew" };
 const peer = { ...dish, id: 2, updated_at: "v2", branches: "uptown", translation_en: "Army Pot" };
 
-test("King loads compatible name editors and previews the guest fallback without duplicate lines", () => {
+test("King loads a single English name and optional translation without duplicate lines", () => {
   for (const file of ["menu-flavors", "king-menu", "king-common", "king-flavors", "king-catalog", "king-admin"]) {
-    assert.ok(html.includes(`${file}.js?v=20261226-names1`), file);
+    assert.ok(html.includes(`${file}.js?v=20261226-names2`), file);
   }
   assert.equal(menu.guestSummary(dish), "Budae Jjigae · Korean Army Stew");
-  assert.equal(menu.guestSummary({ ...dish, romanized_name: " ", translation_en: null }), "Army Soup");
+  assert.equal(menu.guestSummary({ ...dish, name_en: " ", translation_en: null }), "");
+  assert.equal(menu.guestNames({ ...dish, name_en: null }).display, "");
+  assert.equal(menu.guestNames({ nameKo: "찌개", nameEn: "", translationEn: "Stew" }).display, "");
+  assert.equal(html.match(/손님용 영문명/g).length, 3);
   assert.deepEqual(menu.guestNames({ nameEn: "Rosé", translationEn: "rose.", description: "Rosé!" }),
     { display: "Rosé", translation: "", description: "" });
 });
 
 test("common catalog searches peer translations and compares the actual group names", () => {
-  const group = { id: "soup", nameKo: "찌개", nameEn: "Soups", romanizedName: "Jjigae",
+  const group = { id: "soup", nameKo: "찌개", nameEn: "Jjigae",
     translationEn: "House Stews" };
   const dishes = [dish, peer, { ...dish, id: 3, name_ko: "김치찌개", name_en: "Kimchi Stew" },
     { ...peer, id: 4, name_ko: "김치찌개", name_en: "Kimchi Stew" }].map(item => ({
@@ -42,10 +45,10 @@ test("common catalog searches peer translations and compares the actual group na
   const original = rows[0].group;
   const edits = (fields) => view.changes(flavors.edits(original, { ...original, ...fields })
     .map(({ item, value }) => menu.change(item, { flavor_group: value })));
-  const renamed = edits({ romanizedName: "New Jjigae" });
+  const renamed = edits({ nameEn: "New Jjigae" });
   assert.equal(renamed.length, 4);
   for (const edit of renamed) {
-    assert.equal(edit.fields.flavor_group.romanizedName, "New Jjigae");
+    assert.equal(edit.fields.flavor_group.nameEn, "New Jjigae");
     assert.equal(edit.fields.flavor_group.translationEn, edit.branches === "downtown" ? "House Stews" : "Hot Pots");
   }
   assert.ok(edits({ translationEn: "" }).every(edit => !("translationEn" in edit.fields.flavor_group)));
@@ -81,16 +84,24 @@ function editor() {
   return { el, calls, ...window };
 }
 
-test("the full editor clears just the chosen branch's translation and keeps the receipt name", async () => {
+test("the full editor clears only the chosen branch's translation and keeps its name", async () => {
   const ui = editor();
   ui.openMenuEditor(ui.state.menuItems[1], "uptown");
-  assert.equal(ui.el("menuEditNameEn").value, "Army Soup");
+  assert.equal(ui.el("menuEditNameEn").value, "Budae Jjigae");
   assert.equal(ui.el("menuEditTranslationEn").value, "Army Pot");
   assert.match(ui.el("menuEditorPreview").innerHTML, /Army Pot/);
   ui.el("menuEditTranslationEn").value = " ";
   await ui.saveMenuEditor({ preventDefault() {} });
   assert.deepEqual(ui.calls, [{ method: "king_save_branch_menu", p_branch: "uptown",
     p_changes: [{ id: 2, updated_at: "v2", fields: { translation_en: null } }] }]);
+});
+
+test("clearing the English name saves null without copying the translation into it", async () => {
+  const ui = editor();
+  ui.openMenuEditor(ui.state.menuItems[0], "downtown");
+  ui.el("menuEditNameEn").value = "  ";
+  await ui.saveMenuEditor({ preventDefault() {} });
+  assert.deepEqual(ui.calls[0].p_changes, [{ id: 1, updated_at: "v1", fields: { name_en: null } }]);
 });
 
 test("quick edits update only the intended name across split locations", async () => {
@@ -101,15 +112,15 @@ test("quick edits update only the intended name across split locations", async (
     closest: () => ({ dataset: { catalogItem: "1" } }) };
   ui.el("menuCatalog").click({ target: { closest: () => button } });
   assert.equal(ui.el("quickMenuTranslationEn").value, dish.translation_en);
-  ui.el("quickMenuRomanizedName").value = " Budae-jjigae ";
+  ui.el("quickMenuNameEn").value = " Budae-jjigae ";
   await ui.el("menuQuickForm").submit({ preventDefault() {} });
   assert.deepEqual(ui.calls[0].p_changes, [dish, peer].map(({ id, updated_at, branches }) =>
-    ({ id, updated_at, branches, fields: { romanized_name: "Budae-jjigae" } })));
+    ({ id, updated_at, branches, fields: { name_en: "Budae-jjigae" } })));
 });
 
 test("the bundle editor saves the group label and clears its translation without touching option names", async () => {
   const ui = editor();
-  const original = { id: "soup", nameKo: "찌개", nameEn: "Soups", romanizedName: "Jjigae",
+  const original = { id: "soup", nameKo: "찌개", nameEn: "Jjigae",
     translationEn: "Korean Stews", description: "Choose a stew" };
   const items = [dish, { ...dish, id: 3, name_ko: "김치찌개", name_en: "Kimchi Soup" }]
     .map((item, index) => ({ ...item, flavor_group: flavors.membership(original, index + 1) }));
@@ -117,14 +128,14 @@ test("the bundle editor saves the group label and clears its translation without
   ui.flavorPanel.openForMenu("downtown", items, new Map(), { groupId: "soup" });
   assert.equal(ui.el("flavorTranslationEn").value, "Korean Stews");
   ui.el("flavorTranslationEn").value = "";
-  ui.el("flavorRomanizedName").value = "House Jjigae";
-  ui.el("flavorRomanizedName").input();
+  ui.el("flavorEn").value = "House Jjigae";
+  ui.el("flavorEn").input();
   assert.match(ui.el("flavorNamePreview").innerHTML, /House Jjigae/);
   assert.doesNotMatch(ui.el("flavorNamePreview").innerHTML, /Korean Stews/);
   ui.el("flavorForm").submit({ preventDefault() {} });
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(ui.calls[0].p_changes, items.map(({ id, updated_at }, index) => ({
     id, updated_at, fields: { flavor_group: flavors.membership({ ...original,
-      romanizedName: "House Jjigae", translationEn: "" }, index + 1) }
+      nameEn: "House Jjigae", translationEn: "" }, index + 1) }
   })));
 });

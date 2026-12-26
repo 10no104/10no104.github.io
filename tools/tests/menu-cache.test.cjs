@@ -69,12 +69,13 @@ test("both locations share their own validated menu across browse and service pa
       const mode = route === "menu" ? "browse" : "service";
       assert.ok(html.includes(`data-menu-mode="${mode}"`));
       assert.doesNotMatch(html, /supabase-js/);
-      for (const js of ["menu-flavors", "menu-loader", "menu-search", "dining-order"]) {
-        assert.ok(html.includes(js + ".js?v=20261226-names1"));
+      for (const js of ["menu-flavors", "menu-loader", "menu-search", "menu-aliases", "dining-order"]) {
+        assert.ok(html.includes(js + ".js?v=20261226-names2"));
       }
       assert.ok(html.includes("menu-thumbnails.js?v=20261223-menu2"));
       assert.ok(html.includes("dining-order.css?v=20261225-en1"));
-      assert.ok(html.includes("menu-names.css?v=20261226-names1"));
+      assert.ok(html.includes("menu-names.css?v=20261226-names2"));
+      assert.ok(html.includes("menu-search.css?v=20261226-names2"));
       const { ctx, scripts, elements } = page(branch, mode, fetch, store);
       await ctx.bootstrap();
       assert.match(elements.menuList.innerHTML, /Soup/);
@@ -90,6 +91,19 @@ test("both locations share their own validated menu across browse and service pa
     assert.deepEqual(revisions, [null, "r1", "r1", "r2", "sold-out"]);
   }
   assert.equal(store.size, 2);
+});
+
+test("the single English name and optional translation replace any earlier cached layout", async () => {
+  const branch = "uptown";
+  const store = new Map([[`ehwa:public-menu:v1:${branch}`, JSON.stringify(menu(branch))]]);
+  const fresh = { ...dish, name_ko: "부대찌개", name_en: "Budaejjigae", translation_en: "Korean Army Stew" };
+  const { readMenu } = page(branch, "browse", async (_, init) => {
+    assert.equal(JSON.parse(init.body).p_known_revision, null);
+    return reply(menu(branch, [fresh]));
+  }, store);
+  const [item] = await readMenu();
+  assert.equal(item.nameEn, fresh.name_en);
+  assert.equal(item.translationEn, fresh.translation_en);
 });
 
 test("both Queen dashboards label the existing notes tab 기타", () => {
@@ -181,6 +195,9 @@ test("malformed data, rejected requests and mismatched revisions never publish c
     menu("uptown"), menu(branch, [dish, dish]), menu(branch, [null]),
     menu(branch, [{ ...dish, price: "oops" }]), menu(branch, null), menu(branch, [], ""),
     menu(branch, [{ ...dish, category: {} }]), menu(branch, [{ ...dish, flavor_group: [] }]),
+    menu(branch, [{ ...dish, translation_en: [] }]),
+    menu(branch, [{ ...dish, flavor_group: { id: "soup", nameEn: 42 } }]),
+    menu(branch, [{ ...dish, flavor_group: { id: "soup", translationEn: {} } }]),
     { branch, revision: "other", unchanged: true }, { branch: "uptown", revision: "r1", unchanged: true },
     { ...menu(branch), unchanged: true }
   ]) {
@@ -226,7 +243,9 @@ test("only a missing menu RPC invokes the former branch-filtered endpoint", asyn
     assert.equal(endpoint.pathname, "/rest/v1/menu_items");
     assert.equal(endpoint.searchParams.get("is_available"), "eq.true");
     assert.equal(endpoint.searchParams.get("or"), "(branches.eq.both,branches.eq.uptown)");
-    assert.doesNotMatch(endpoint.searchParams.get("select"), /branches|romanized_name/);
+    const fields = endpoint.searchParams.get("select").split(",");
+    assert.ok(!fields.includes("branches"));
+    assert.deepEqual(fields.filter(field => field.includes("name")), ["name_ko", "name_en"]);
     return reply([dish]);
   }, store);
   assert.equal((await readMenu())[0].price, 14);

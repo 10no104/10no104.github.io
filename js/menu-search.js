@@ -12,7 +12,7 @@ const MenuSearch = (() => {
   function fields(item) {
     const ko = (item.nameKo || "").trim();
     const aliases = globalThis.window?.menuAliases?.[ko];
-    const names = [ko, item.nameEn, item.romanizedName, item.translationEn];
+    const names = [ko, item.nameEn, item.translationEn];
     if (Array.isArray(aliases)) names.push(...aliases);
     return names.filter(Boolean).map(name => normalize(name).replaceAll(" ", ""));
   }

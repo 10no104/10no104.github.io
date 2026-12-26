@@ -80,13 +80,14 @@ test("a failed edit keeps the search and the last confirmed availability", async
 
 test("a stock change from a guest group search targets only the selected menu ID", async () => {
   const q = notes();
-  const family = { id: "sets", nameKo: "한상", romanizedName: "Hansang", translationEn: "Korean Set Meals" };
-  Object.assign(q.ctx.state.staffMenuItems[1], { flavor_group: family, romanized_name: "Sunsal Chicken",
+  const family = { id: "sets", nameKo: "한상", nameEn: "Hansang", translationEn: "Korean Set Meals" };
+  Object.assign(q.ctx.state.staffMenuItems[1], { flavor_group: family, name_en: "Sunsal Chicken",
     translation_en: "Boneless Fried Chicken" });
   q.ctx.state.staffMenuItems[2].flavor_group = family;
   q.type("Korean Set Meals");
   assert.deepEqual(q.ids(), [2, 3]);
-  assert.match(q.list.innerHTML, /Sunsal Chicken · Boneless Fried Chicken · Group · Korean Set Meals/);
+  assert.match(q.list.innerHTML, /<strong>Sunsal Chicken<\/strong>/);
+  assert.match(q.list.innerHTML, /치킨 · Boneless Fried Chicken · Group · Korean Set Meals/);
   let sent;
   q.ctx.callQueenDiningRpc = async (name, payload) => { sent = { name, ...payload }; return true; };
   await q.toggle(2);

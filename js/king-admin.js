@@ -18,7 +18,7 @@
     { key: "uptown", label: "업타운", dashboard: ReservationAPI.dashboard("uptown") }
   ];
 
-  const MENU_SELECT = "id,branches,sort_order,all_sort_order,category,label,name_ko,romanized_name,translation_en,name_en,description,price,image_url,tags,ingredient,is_available,updated_at,flavor_group";
+  const MENU_SELECT = "id,branches,sort_order,all_sort_order,category,label,name_ko,name_en,translation_en,description,price,image_url,tags,ingredient,is_available,updated_at,flavor_group";
 
   const DEFAULT_CATEGORY_ORDER = [
     "Drinks", "Mains", "Fried Chicken", "Tteokbokki", "Soups",
@@ -31,9 +31,8 @@
     "category",
     "label",
     "name_ko",
-    "romanized_name",
-    "translation_en",
     "name_en",
+    "translation_en",
     "price",
     "image_url",
     "description",
@@ -1694,7 +1693,7 @@
       ${menuPreview(item, branch)}
       ${changes.includes("flavor_group") ? `<small>${item.flavor_group
         ? escFlavorSummary(item.flavor_group) : "단일 메뉴"}</small>` : ""}
-      ${changes.filter(key => ["tags", "ingredient", "name_en", "romanized_name", "translation_en"].includes(key))
+      ${changes.filter(key => ["tags", "ingredient", "name_en", "translation_en"].includes(key))
         .map(key => `<small>${KingMenu.fields[key]} · ${escapeHtml(item[key] || "없음")}</small>`).join("")}
       <button class="pill-btn" type="button" data-menu-edit="${item.id}" data-branch="${branch}">${label} 편집</button>
     </section>`;
@@ -1736,8 +1735,8 @@
       if (state.menuUnique) return !paired && !row.ambiguous;
       if (filter === "photo") return photo;
       if (filter === "names") {
-        if (changes.some(key => ["name_ko", "name_en", "romanized_name", "translation_en"].includes(key))) return true;
-        return changes.includes("flavor_group") && ["nameKo", "nameEn", "romanizedName", "translationEn"].some(key =>
+        if (changes.some(key => ["name_ko", "name_en", "translation_en"].includes(key))) return true;
+        return changes.includes("flavor_group") && ["nameKo", "nameEn", "translationEn"].some(key =>
           (row.downtown.flavor_group?.[key] ?? "") !== (row.uptown.flavor_group?.[key] ?? ""));
       }
       if (filter === "details") return changes.includes("price") || changes.includes("description");
@@ -2219,7 +2218,6 @@
     const values = item || source || (first ? { category: first.category, label: first.label, price: first.price } : {});
     byId("menuEditNameKo").value = values.name_ko ?? "";
     byId("menuEditNameEn").value = values.name_en ?? "";
-    byId("menuEditRomanizedName").value = values.romanized_name ?? "";
     byId("menuEditTranslationEn").value = values.translation_en ?? "";
     byId("menuEditPrice").value = values.price ?? "";
     const category = state.menuMode === "manage" ? state.menuOrderView : state.menuCategory;
@@ -2271,7 +2269,6 @@
     return coerceMenuPayload({
       name_ko: byId("menuEditNameKo").value,
       name_en: byId("menuEditNameEn").value,
-      romanized_name: byId("menuEditRomanizedName").value,
       translation_en: byId("menuEditTranslationEn").value,
       price: byId("menuEditPrice").value,
       category: byId("menuEditCategory").value,

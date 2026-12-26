@@ -50,13 +50,13 @@ test("staff checks are shared, and an unchanged menu leaves the editor untouched
 test("a renamed menu revision refreshes the search index without replacing the cart", async () => {
   const { ctx, state } = queen();
   const item = { ...menu.items[0], name_en: "Chicken", translation_en: "Boneless Chicken",
-    flavor_group: { id: "c", romanizedName: "Sunsal" } };
+    flavor_group: { id: "c", nameEn: "Sunsal" } };
   ctx.result = { ...menu, items: [item] };
   await ctx.loadDiningStaffMenu();
   assert.equal(filter(state.staffMenuItems, "Sunsal Boneless").length, 1);
   state.staffManualCart = { 1: 2 };
   ctx.result = { ...menu, revision: "B", items: [{ ...item, translation_en: "Crispy Chicken",
-    flavor_group: { id: "c", romanizedName: "Dak" } }] };
+    flavor_group: { id: "c", nameEn: "Dak" } }] };
   await ctx.loadDiningStaffMenu({ force: true });
   assert.equal(filter(state.staffMenuItems, "Sunsal Boneless").length, 0);
   assert.equal(filter(state.staffMenuItems, "Dak Crispy")[0], ctx.staffCartItems()[0]);

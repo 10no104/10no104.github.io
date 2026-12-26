@@ -114,6 +114,37 @@ test("King edits reach guest and Queen revisions without changing the order iden
     [JSON.stringify([{menuId:"menu-2", quantity:2, nameEn:"Guest text", customizations:[]}])]);
   assert.equal(order.result[0].nameEn, "Soy");
   assert.equal(order.result[0].lineTotal, 44);
+
+  // The consolidation uses what King shows today. Titles edited since the
+  // initial rollout must not revert to the old import or fill cleared lines.
+  await db.exec("begin;" + migration("consolidate_guest_names") + "commit;");
+  await db.exec("set role authenticated");
+  for (const scope of ["public", "dining_staff"]) {
+    const result = await read(scope);
+    const current = result.items.find(r => r.id === split.id);
+    assert.equal(current.name_en, "New title");
+    assert.equal(current.translation_en, null);
+    assert.equal(current.sold_out, true);
+    assert.equal(current.flavor_group.nameEn, "Sunsal Chicken");
+    assert.equal(current.flavor_group.translationEn, "New family");
+    assert.equal("romanizedName" in current.flavor_group, false);
+    assert.equal("romanized_name" in current, false);
+    assert.equal(result.items.find(r => r.id === 4).name_en, "Honghaptang");
+  }
+  await assert.rejects(edit(2, "uptown", {romanized_name: "Outdated tab"}), /새로고침/);
+  await edit(2, "uptown", {name_en: "Ganjang Chicken", translation_en: "Soy Fried Chicken"});
+  const edited = (await read("dining_staff")).items.find(r => r.id === 2);
+  assert.equal(edited.name_en, "Ganjang Chicken");
+  assert.equal(edited.translation_en, "Soy Fried Chicken");
+  await db.exec("reset role");
+  const [newOrder] = await rows("select private.normalize_dining_order_items('uptown',$1::jsonb) as result",
+    [JSON.stringify([{menuId:"menu-2", quantity:2, customizations:[]}])]);
+  assert.equal(newOrder.result[0].nameEn, "Ganjang Chicken");
+  assert.equal(newOrder.result[0].lineTotal, order.result[0].lineTotal);
+  assert.equal(order.result[0].nameEn, "Soy");
+  for (const testFile of ["king-branch-menu-validation.sql", "king-common-menu-validation.sql", "king-qr-flavors-validation.sql"]) {
+    await db.exec(readFileSync(join(__dirname, "../tests/sql", testFile), "utf8"));
+  }
   assert.deepEqual(await rows("select branch,menu_id,business_date::text as day from menu.queen_sold_out order by day"),[
     {branch:"uptown",menu_id:split.id,day:"2026-12-22"},
     {branch:"downtown",menu_id:1,day:"2026-12-23"},

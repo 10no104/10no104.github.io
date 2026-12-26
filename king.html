@@ -3539,16 +3539,13 @@
         <label class="field">묶음 이름 (한국어)
           <input id="flavorKo" placeholder="예: 순살 치킨" required />
         </label>
-        <label class="field">기본 영문명
-          <input id="flavorEn" placeholder="Crispy Boneless Chicken" />
-        </label>
         <label class="field">손님용 영문명
-          <input id="flavorRomanizedName" placeholder="Sunsal Chicken" />
+          <input id="flavorEn" placeholder="Sunsal Chicken" />
         </label>
-        <label class="field">영어 번역
+        <label class="field full">영어 번역 (선택)
           <input id="flavorTranslationEn" placeholder="Boneless Fried Chicken" />
         </label>
-        <p class="menu-name-hint" id="flavorNameHint">손님용 영문명을 비우면 기본 영문명이 표시됩니다. 번역을 비우면 번역 줄은 사라집니다.</p>
+        <p class="menu-name-hint">번역을 비우면 번역 줄은 표시되지 않습니다.</p>
         <div class="menu-name-preview" id="flavorNamePreview"></div>
         <label class="field full">묶음 설명
           <textarea id="flavorDescription" rows="2" placeholder="묶음에 공통으로 표시할 설명"></textarea>
@@ -3599,11 +3596,11 @@
       <div id="quickMenuItem"></div>
       <div id="quickMenuDetails" class="field-grid">
         <div class="field full">
-          <label for="quickMenuRomanizedName">손님용 영문명</label>
-          <input id="quickMenuRomanizedName" type="text" />
+          <label for="quickMenuNameEn">손님용 영문명</label>
+          <input id="quickMenuNameEn" type="text" />
         </div>
         <div class="field full">
-          <label for="quickMenuTranslationEn">영어 번역</label>
+          <label for="quickMenuTranslationEn">영어 번역 (선택)</label>
           <input id="quickMenuTranslationEn" type="text" placeholder="비우면 번역 줄 숨김" />
         </div>
         <div class="field full">
@@ -3654,18 +3651,14 @@
             <input id="menuEditNameKo" name="name_ko" type="text" required />
           </div>
           <div class="field">
-            <label for="menuEditNameEn">기본 영문명 (주문·영수증)</label>
-            <input id="menuEditNameEn" name="name_en" type="text" />
+            <label for="menuEditNameEn">손님용 영문명</label>
+            <input id="menuEditNameEn" name="name_en" type="text" placeholder="예: Cheese Buldak" />
           </div>
-          <div class="field">
-            <label for="menuEditRomanizedName">손님용 영문명</label>
-            <input id="menuEditRomanizedName" name="romanized_name" type="text" placeholder="예: Cheese Buldak" />
-          </div>
-          <div class="field">
-            <label for="menuEditTranslationEn">영어 번역</label>
+          <div class="field full">
+            <label for="menuEditTranslationEn">영어 번역 (선택)</label>
             <input id="menuEditTranslationEn" name="translation_en" type="text" placeholder="예: Spicy Chicken with Cheese" />
           </div>
-          <p class="menu-name-hint">손님용 영문명을 비우면 기본 영문명이 표시됩니다. 번역을 비우면 번역 줄은 사라집니다.</p>
+          <p class="menu-name-hint">번역을 비우면 번역 줄은 표시되지 않습니다.</p>
           <div class="field">
             <label for="menuEditPrice">가격</label>
             <input id="menuEditPrice" name="price" type="number" min="0" step="0.01" inputmode="decimal" />
@@ -3818,11 +3811,11 @@
   <script src="js/reservation-api.js?v=20261218-6"></script>
   <script src="js/reservation-ui.js?v=20261219-1"></script>
   <script src="js/menu-categories.js?v=1"></script>
-  <script src="js/menu-flavors.js?v=20261226-names1"></script>
-  <script src="js/king-menu.js?v=20261226-names1"></script>
-  <script src="js/king-common.js?v=20261226-names1"></script>
-  <script src="js/king-flavors.js?v=20261226-names1"></script>
-  <script src="js/king-catalog.js?v=20261226-names1"></script>
-  <script src="js/king-admin.js?v=20261226-names1"></script>
+  <script src="js/menu-flavors.js?v=20261226-names2"></script>
+  <script src="js/king-menu.js?v=20261226-names2"></script>
+  <script src="js/king-common.js?v=20261226-names2"></script>
+  <script src="js/king-flavors.js?v=20261226-names2"></script>
+  <script src="js/king-catalog.js?v=20261226-names2"></script>
+  <script src="js/king-admin.js?v=20261226-names2"></script>
 </body>
 </html>

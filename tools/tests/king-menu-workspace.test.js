@@ -8,7 +8,7 @@ const plain = { id: 81, branches: "both", category: "Fried Chicken", name_ko: "�
   is_available: true, sort_order: 40, all_sort_order: 60, updated_at: "before",
   flavor_group: { ...flavors.membership(family, 1), cover: true } };
 const hidden = { ...plain, id: 82, branches: "downtown", name_ko: "매운맛", name_en: "Hot Wings",
-  romanized_name: "Maeun Mat", label: "Specials", description: "Red pepper", tags: "Spicy", ingredient: "Garlic",
+  translation_en: "Spicy Wings", label: "Specials", description: "Red pepper", tags: "Spicy", ingredient: "Garlic",
   is_available: false, sort_order: 5, all_sort_order: 10, flavor_group: flavors.membership(family, 4) };
 const single = { ...plain, id: 83, name_ko: "간장", sort_order: 80, all_sort_order: 20, flavor_group: null };
 const other = { ...hidden, id: 84, branches: "uptown", name_ko: "허니", flavor_group: flavors.membership(family, 8) };
@@ -19,7 +19,7 @@ const [standalone, grouped] = rows;
 
 test("a match in group metadata or a hidden flavor keeps the full card within the branch", () => {
   for (const query of ["치킨윙", "chicken WINGS", "choose a sauce", "매 운 맛", "hotwings",
-    "maeUN  mat", "specials", "red\tpepper", "SPICY", "garlic"]) {
+    "SPICY  wings", "specials", "red\tpepper", "SPICY", "garlic"]) {
     assert.deepEqual(menu.filterRows(rows, query, numbers), [grouped], query);
   }
   assert.deepEqual(grouped.members, [plain, hidden]);

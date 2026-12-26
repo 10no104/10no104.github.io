@@ -1001,7 +1001,7 @@ function isOpenRequest(request) {
   return !["completed", "served", "canceled"].includes(request.status);
 }
 
-// Use the same operational name on the menu, tickets and bill.
+// Order lines carry their own name snapshots. Never look them up in today's menu.
 function queenMenuName(item, fallback = "Menu item") {
   const ko = (item?.nameKo || item?.name_ko || "").trim();
   const en = (item?.nameEn || item?.name_en || "").trim();
@@ -2847,13 +2847,13 @@ function staffMenuRows(items) {
     const quantity = Number(state.staffManualCart[item.id] || 0);
     const note = state.staffItemNotes[item.id] || "";
     const name = queenMenuName(item, `Menu ${item.id}`);
-    const aliases = DiningMenuSearch.secondary(item, name, state.staffMenuQuery, state.menuLanguage);
+    const secondary = DiningMenuSearch.secondary(item, name, state.staffMenuQuery, state.menuLanguage);
     return `
       <div class="staff-order-result" data-menu-type="${orderItemType(item)}" data-staff-menu-row="${item.id}">
         <div class="staff-order-result-copy">
           <strong>${escapeHtml(name)} <b>${formatRequestMoney(item.price)}</b></strong>
           ${item.sold_out ? '<span class="sold-out-label">품절 · Sold out</span>' : ""}
-          ${aliases ? `<small>${escapeHtml(aliases)}</small>` : ""}
+          ${secondary ? `<small>${escapeHtml(secondary)}</small>` : ""}
         </div>
         <div class="staff-order-stepper">
           <button type="button" data-staff-menu-decrement="${item.id}" aria-label="Remove one ${escapeHtml(name)}"

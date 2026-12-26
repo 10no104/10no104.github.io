@@ -3,7 +3,7 @@ const KingMenu = (() => {
   const branches = ["downtown", "uptown"];
   const fields = {
     price: "가격", description: "설명", category: "카테고리", label: "세부 분류",
-    name_ko: "한국어 이름", name_en: "기본 영문명", romanized_name: "손님용 영문명", translation_en: "영어 번역",
+    name_ko: "한국어 이름", name_en: "손님용 영문명", translation_en: "영어 번역",
     tags: "태그", ingredient: "재료", is_available: "노출", flavor_group: "메뉴 묶음"
   };
 
@@ -90,10 +90,9 @@ const KingMenu = (() => {
     return String(value ?? "").normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
   }
 
-  // Guest labels never replace the original name used for tickets and pairing.
+  // Individual dishes and group headers each have one English name.
   function guestNames(item) {
-    const display = (item.romanized_name ?? item.romanizedName ?? "").trim()
-      || (item.name_en ?? item.nameEn ?? "").trim();
+    const display = (item.name_en ?? item.nameEn ?? "").trim();
     const translation = (item.translation_en ?? item.translationEn ?? "").trim();
     const normalize = text => (text || "").normalize("NFKD").toLowerCase().replace(/\p{M}/gu, "")
       .replace(/&/g, " and ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -117,9 +116,9 @@ const KingMenu = (() => {
 
   function matchesItem(item, needle) {
     const group = item.flavor_group;
-    return [item.category, item.label, item.name_ko, item.name_en, item.romanized_name, item.translation_en,
+    return [item.category, item.label, item.name_ko, item.name_en, item.translation_en,
       item.description, item.tags, item.ingredient, group?.nameKo, group?.nameEn,
-      group?.romanizedName, group?.translationEn, group?.description]
+      group?.translationEn, group?.description]
       .some(value => searchKey(value).includes(needle));
   }
 
@@ -212,8 +211,7 @@ const KingMenu = (() => {
         return {
           branches: branch, group, children,
           category: group.members[0].category, label: group.members[0].label,
-          name_ko: group.nameKo, name_en: group.nameEn, description: group.description,
-          romanized_name: group.romanizedName, translation_en: group.translationEn,
+          name_ko: group.nameKo, name_en: group.nameEn, translation_en: group.translationEn, description: group.description,
           tags: tags[0].filter(tag => tags.every(list => list.includes(tag))).join(","),
           ingredient: group.members.every(item => (item.ingredient || "") === ingredient) ? ingredient : "",
           price: prices.length ? Math.min(...prices) : null,
@@ -270,7 +268,7 @@ const KingMenu = (() => {
     if (!a || !b) return [];
     return Object.keys(fields).filter(field => {
       if (field === "flavor_group") {
-        return ["nameKo", "nameEn", "romanizedName", "translationEn", "description", "position", "sort", "cover"].some(key =>
+        return ["nameKo", "nameEn", "translationEn", "description", "position", "sort", "cover"].some(key =>
           (a.flavor_group?.[key] ?? "") !== (b.flavor_group?.[key] ?? ""));
       }
       if (field === "ingredient" || field === "tags") {

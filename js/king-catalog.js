@@ -80,12 +80,11 @@ const KingCatalog = (() => {
       el("quickMenuItem").innerHTML = `<small>${formatBranchLabel(branch)} · ${esc(item.category)}</small>
         <strong>${identity(item)}</strong>`;
       el("quickMenuDetails").hidden = membership;
-      const display = el("quickMenuRomanizedName");
+      const display = el("quickMenuNameEn");
       const translation = el("quickMenuTranslationEn");
       const description = el("quickMenuDescription");
       const price = el("quickMenuPrice");
-      display.value = item.romanized_name ?? "";
-      display.placeholder = `기본값 · ${item.name_en || item.name_ko}`;
+      display.value = item.name_en ?? "";
       translation.value = item.translation_en ?? "";
       description.value = item.description ?? "";
       price.value = item.price ?? "";
@@ -108,7 +107,7 @@ const KingCatalog = (() => {
       if (branch === "both") {
         const peer = item.commonPeer;
         const differs = peer.price !== item.price || peer.description !== item.description
-          || peer.romanized_name !== item.romanized_name || peer.translation_en !== item.translation_en;
+          || peer.name_en !== item.name_en || peer.translation_en !== item.translation_en;
         const other = differs ? `\n다운타운 기준으로 표시 중 · 업타운 ${[KingMenu.guestSummary(peer),
           formatPrice(peer.price), peer.description || "설명 없음"].filter(Boolean).join(" · ")}` : "";
         el("quickMenuHint").textContent = membership
@@ -151,12 +150,12 @@ const KingCatalog = (() => {
       const status = el("quickMenuStatus");
       try {
         const group = item.flavor_group ? null : groups.find(entry => entry.id === el("quickMenuGroup").value);
-        const display = el("quickMenuRomanizedName").value;
+        const display = el("quickMenuNameEn").value;
         const translation = el("quickMenuTranslationEn").value;
         const description = el("quickMenuDescription").value;
         const price = el("quickMenuPrice");
         const fields = {};
-        if (display !== draft.display) fields.romanized_name = display.trim() || null;
+        if (display !== draft.display) fields.name_en = display.trim() || null;
         if (translation !== draft.translation) fields.translation_en = translation.trim() || null;
         if (description !== draft.description) fields.description = description.trim() || null;
         if (price.value !== draft.price) fields.price = price.value === "" ? null : price.valueAsNumber;

@@ -7,8 +7,9 @@ window.MenuLoader = (() => {
       && Array.isArray(result.items) && result.items.every(item => {
         if (!Number.isSafeInteger(item?.id) || item.id <= 0 || ids.has(item.id)) return false;
         ids.add(item.id);
-        return [item.category, item.label, item.name_ko, item.name_en, item.romanized_name, item.translation_en,
-          item.flavor_group?.romanizedName, item.flavor_group?.translationEn, item.description, item.image_url]
+        return [item.category, item.label, item.name_ko, item.name_en, item.translation_en,
+          item.flavor_group?.nameKo, item.flavor_group?.nameEn, item.flavor_group?.translationEn,
+          item.description, item.image_url]
           .every(value => value == null || typeof value === "string")
           && (item.name_ko?.trim() || item.name_en?.trim())
           && (item.price === null || (Number.isFinite(item.price) && item.price >= 0))
@@ -19,7 +20,7 @@ window.MenuLoader = (() => {
   // A saved menu is only a candidate. Never display it before the server
   // confirms the exact branch and revision, even after a timeout.
   async function readPublic({ url, anonKey }, branch, signal) {
-    const key = `ehwa:public-menu:v1:${branch}`;
+    const key = `ehwa:public-menu:v2:${branch}`;
     let cached;
     try {
       const saved = JSON.parse(window.localStorage.getItem(key));
