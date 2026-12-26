@@ -7,8 +7,8 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
   <title>블루투스 출력 테스트 | EHWA</title>
-  <link rel="stylesheet" href="printer-test.css">
-  <script src="printer-test.js" defer></script>
+  <link rel="stylesheet" href="printer-test.css?v=cut2">
+  <script src="printer-test.js?v=cut2" defer></script>
 </head>
 <body>
   <main>
@@ -23,8 +23,17 @@
       </div>
       <div class="actions">
         <button id="choose" disabled>프린터 선택</button>
-        <button id="send" hidden>테스트 1장 출력</button>
-        <button id="reset" class="secondary" hidden>선택 취소</button>
+        <div id="cutOptions" hidden>
+          <label for="cutMode">출력 방식</label>
+          <select id="cutMode">
+            <option value="star">Star Line · 자동 커팅</option>
+            <option value="escpos">ESC/POS · 자동 커팅</option>
+            <option value="none">출력만 · 커팅 없음</option>
+          </select>
+          <p id="cutHelp">TSP650II는 종이 가운데 한 점이 붙어 있어도 정상입니다.</p>
+        </div>
+        <button id="send" hidden>1장 출력 + 자동 커팅</button>
+        <button id="reset" class="secondary" hidden>프린터 선택 해제</button>
       </div>
       <p id="reminder">현재 POS나 우버에서 사용 중이면 출력 작업이 끝난 뒤 테스트하세요.</p>
       <aside aria-label="인쇄 예시">
@@ -37,8 +46,10 @@ NOT AN ORDER
 -----------------------</pre>
       </aside>
       <details>
-        <summary>프린터가 안 보이거나 종이가 안 나오나요?</summary>
+        <summary>프린터 선택과 출력 도움말</summary>
         <ul>
+          <li>출력 후 연결은 닫고 선택은 유지합니다. 새로 열면 지난번에 블루투스로 전송했고 Chrome에서 허용한 포트가 한 개일 때만 선택을 복원합니다. 다른 프린터를 쓰려면 선택을 해제하세요.</li>
+          <li>자동 커팅은 먼저 Star Line으로 시도하세요. 프린터가 ESC/POS로 설정돼 있다면 해당 방식을 선택하세요. 이 선택은 프린터 설정을 바꾸지 않습니다.</li>
           <li>카톡이나 다른 앱 안에서 열린 경우, 주소를 복사해 최신 Chrome 앱의 새 탭에서 여세요.</li>
           <li>프린터와 현재 기기를 블루투스로 페어링하고, 요청이 뜨면 크롬의 근처 기기 권한을 허용하세요.</li>
           <li>이미 연결된 다른 기기나 테스트 앱에서 프린터를 사용 중인지 확인하세요. 영업 중에는 연결을 임의로 끊지 마세요.</li>
