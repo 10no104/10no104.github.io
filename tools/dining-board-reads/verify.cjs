@@ -21,7 +21,7 @@ function section(source, from, to) {
 }
 
 async function setup(db) {
-  const base = sql('../../test/dining-complete-setup.sql');
+  const base = sql('../sql/setup/dining-complete-setup.sql');
   // Use actual table constraints, timestamp triggers and Toronto day boundary.
   // Only the staff identities and permission check come from a test fixture.
   await db.exec([

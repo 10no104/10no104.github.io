@@ -25,7 +25,7 @@ function section(source, from, to) {
 // Exercise the real QR release, service, total and append-only triggers. Omit
 // unrelated Supabase integrations and reuse the payment suite's auth stubs.
 async function setup(db) {
-  const base = sql('../../test/dining-complete-setup.sql');
+  const base = sql('../sql/setup/dining-complete-setup.sql');
   const ledger = migration('dining_business_day_payments');
   await db.exec([
     section(sql('../queen-payment-history/fixture.sql'), 'CREATE ROLE anon', 'CREATE TABLE public.dining_parties'),

@@ -72,7 +72,7 @@ test("both locations share their own validated menu across browse and service pa
       for (const js of ["menu-loader", "menu-thumbnails"]) {
         assert.ok(html.includes(js + ".js?v=20261223-menu2"));
       }
-      for (const type of ["js", "css"]) assert.ok(html.includes("dining-order." + type + "?v=20261225-2"));
+      for (const type of ["js", "css"]) assert.ok(html.includes("dining-order." + type + "?v=20261225-en1"));
       const { ctx, scripts, elements } = page(branch, mode, fetch, store);
       await ctx.bootstrap();
       assert.match(elements.menuList.innerHTML, /Soup/);
