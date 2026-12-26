@@ -1,0 +1,64 @@
+<!doctype html>
+<html data-branch="uptown" data-menu-mode="browse" lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <script src="../../js/error-monitor.js?v=20261218-8"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex">
+  <title>Menu preview | EHWA · Uptown</title>
+  <script src="../../js/dining-legacy-links.js?v=20261226-1"></script>
+  <link rel="stylesheet" href="../../css/global.css?v=20260419-1" />
+  <link rel="stylesheet" href="../../css/layout.css?v=20260419-1" />
+  <link rel="stylesheet" href="../../css/components.css?v=20260419-1" />
+  <link rel="stylesheet" href="../../css/menu-page.css?v=20261225-en1" />
+  <script defer src="../../js/menu-navigation.js?v=20261217-9"></script>
+  <link rel="stylesheet" href="../../css/uptown-specials.css?v=20261218-1" />
+  <link rel="stylesheet" href="../../css/dining-order.css?v=20261225-en1" />
+  <link rel="stylesheet" href="./names.css" />
+</head>
+<body class="menu-page">
+  <div class="menu-sticky-shell">
+    <div class="menu-sticky-inner">
+      <div class="menu-homebar">
+        <a class="menu-home-link" href="../../index.html" aria-label="EHWA home">
+          <img class="menu-home-logo" src="../../assets/logo-dark.webp" alt="EHWA home" />
+        </a>
+        <span id="menuStore"></span>
+        <button class="specials-trigger" type="button" aria-haspopup="dialog">Specials</button>
+      </div>
+      <section class="tabs" aria-label="Categories" id="tabs"></section>
+      <section class="subtabs-wrap hidden" id="subtabsWrap">
+        <p class="subtabs-context" id="subtabsContext"></p>
+        <section class="subtabs" aria-label="Subcategories" id="subtabs"></section>
+      </section>
+    </div>
+  </div>
+  <div class="menu-section">
+    <div class="section-shell menu-stage">
+      <main class="wrap" aria-label="Menu">
+        <div class="menu-notice" id="menuNotice" role="status" hidden>
+          <span></span> <button type="button" hidden>Try again</button>
+        </div>
+        <section class="menu-list menu-grid" id="menuList"></section>
+      </main>
+    </div>
+  </div>
+
+  <button class="to-top" id="toTopBtn" type="button" aria-label="Back to top">↑ Top</button>
+  <div class="menu-detail-backdrop" id="menuDetailBackdrop" hidden></div>
+  <dialog class="specials-dialog" aria-label="EHWA Uptown specials">
+    <form method="dialog"><button class="specials-close" aria-label="Close specials">×</button></form>
+    <img src="../../assets/promotions/uptown-year-end-2026.webp" loading="lazy"
+         alt="Uptown happy hour set and year-end specials" />
+  </dialog>
+
+  <script src="../../js/dining-branch.js?v=20261217-8"></script>
+  <script src="../../js/menu-categories.js?v=3"></script>
+  <script src="../../js/menu-flavors.js?v=2"></script>
+  <script src="../../js/menu-loader.js?v=20261223-menu2"></script>
+  <script src="../../js/menu-thumbnails.js?v=20261223-menu2"></script>
+  <script src="../../js/dining-order.js?v=20261225-en1"></script>
+  <script src="./names.js"></script>
+  <script src="./preview.js"></script>
+</body>
+</html>

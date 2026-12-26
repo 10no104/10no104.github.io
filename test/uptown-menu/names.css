@@ -1,0 +1,103 @@
+/* Keep the food name and its Korean spelling together when space allows. */
+.dish-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  min-width: 0;
+}
+
+.dish-heading > [lang="ko-Latn"] {
+  overflow-wrap: anywhere;
+  letter-spacing: -0.035em;
+}
+
+.menu-page .dish-heading > [lang="ko"] {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #786257;
+  line-height: 1.35;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  letter-spacing: -0.02em;
+}
+
+.dish-meaning {
+  display: block;
+  margin: 5px 0 10px;
+  color: #812c3c;
+  font-size: 1.16rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.dish-meaning + .menu-card-badges + .menu-desc,
+.dish-meaning + .menu-desc {
+  font-size: 1rem;
+  line-height: 1.45;
+  color: #67584f;
+  margin-bottom: 10px;
+}
+
+.menu-detail-slide-body { align-content: start; grid-template-columns: minmax(0, 1fr); }
+.menu-detail-slide-heading { gap: 4px; }
+.menu-detail-slide-heading .dish-heading { gap: 3px 8px; }
+.menu-detail-slide-heading .dish-heading strong { font-size: 1.16rem; }
+.menu-detail-copy .dish-heading h3 { font-size: 1.4rem; }
+.menu-detail-sheet .dish-heading > [lang="ko"] { font-size: 0.82rem; }
+.menu-detail-sheet .dish-meaning { margin: 0; font-size: 0.98rem; }
+.menu-detail-slide-heading .dish-meaning { font-size: 0.9rem; }
+.menu-detail-sheet .menu-detail-description,
+.menu-detail-sheet .menu-detail-slide-description { font-size: 0.84rem; font-weight: 500; }
+.menu-detail-sheet :is(.menu-detail-description, .menu-detail-slide-description)[hidden] { display: none; }
+html:has(.specials-dialog[open]) { overflow: hidden; }
+
+@media (max-width: 640px) {
+  .menu-content .dish-heading { gap: 2px 7px; }
+  .menu-page .menu-content .dish-heading > [lang="ko"] { font-size: 0.76rem; }
+  .menu-content .dish-meaning { margin: 4px 0 0; font-size: 0.84rem; }
+  .menu-detail-sheet .dish-heading { gap: 3px 8px; }
+  .menu-detail-copy .dish-heading h3 { font-size: 1.25rem; }
+  .menu-detail-slide-heading .dish-heading strong { font-size: 1.08rem; }
+  .menu-detail-slide-top { gap: 8px; }
+}
+
+/* Optional side-by-side review. The normal preview keeps Uptown's bottom sheet. */
+@media (min-width: 1024px) {
+  body.compare-names:has(.menu-detail-backdrop.is-open) {
+    --panel: clamp(380px, min(42vw, 100dvh - 248px), 520px);
+    margin-right: var(--panel);
+    overflow: auto !important;
+  }
+  .compare-names .menu-sticky-inner { max-width: calc(100% - 40px); }
+  .compare-names .menu-compact { right: var(--panel, 0); }
+  .compare-names:has(.menu-detail-backdrop.is-open) .to-top { display: none; }
+  .compare-names .menu-card {
+    grid-template-columns: clamp(140px, 14vw, 200px) minmax(0, 1fr);
+    padding: 18px;
+    gap: 12px 18px;
+  }
+  .compare-names .menu-title { font-size: 1.65rem; }
+  .compare-names .menu-price { font-size: 1.45rem; }
+  .compare-names:has(.menu-detail-backdrop.is-open) .is-compared {
+    outline: 2px solid #8b3140;
+    outline-offset: 2px;
+  }
+  .compare-names .menu-detail-backdrop.is-open {
+    left: auto;
+    width: var(--panel);
+    align-items: center;
+    padding: 12px 20px 12px 0;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .compare-names .menu-detail-sheet {
+    border-radius: 28px;
+    border-bottom: 1px solid rgba(125, 98, 63, 0.18);
+    box-shadow: 0 12px 36px rgba(54, 34, 20, 0.15);
+  }
+}
