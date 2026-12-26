@@ -12,6 +12,59 @@
     if (event.target === special) special.close();
   });
 
+  const search = document.getElementById("menuSearch");
+  const clear = search.form.querySelector("button");
+  const count = search.form.querySelector("output");
+  const shortcut = document.createElement("button");
+  const shortcutText = document.createElement("span");
+  shortcut.type = "button";
+  shortcut.className = "menu-search-shortcut";
+  shortcut.setAttribute("aria-label", "Search menu");
+  shortcut.append(search.form.querySelector("svg").cloneNode(true), shortcutText);
+  document.addEventListener("DOMContentLoaded", () => {
+    // The shared navigation creates its compact bar in a deferred script.
+    document.querySelector(".menu-compact .tabs")?.after(shortcut);
+  });
+  shortcut.addEventListener("click", () => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+    search.focus({ preventScroll: true });
+  });
+
+  // Only this preview overrides the shared renderer's category selection.
+  // Searching all rows leaves the previous category and subcategory intact.
+  const filterByCategory = window.filterMenus;
+  window.filterMenus = items => search.value.trim()
+    ? searchUptownMenu(items, search.value, uptownNames)
+    : filterByCategory(items);
+
+  function updateSearch() {
+    const query = search.value.trim();
+    document.body.classList.toggle("is-searching", Boolean(query));
+    shortcutText.textContent = query;
+    clear.hidden = !search.value;
+    if (selectedMenuDetailId) closeMenuDetail();
+    if (menuRows.length) renderMenu();
+  }
+
+  function clearSearch() {
+    search.value = "";
+    updateSearch();
+    search.focus();
+  }
+
+  search.addEventListener("input", updateSearch);
+  search.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !event.isComposing && search.value) {
+      event.preventDefault();
+      clearSearch();
+    }
+  });
+  clear.addEventListener("click", clearSearch);
+  search.form.addEventListener("submit", event => {
+    event.preventDefault();
+    search.blur();
+  });
+
   function normalized(text) {
     return text.trim().toLowerCase().replace(/[.!]$/, "");
   }
@@ -72,6 +125,10 @@
   }
 
   function styleList() {
+    const searching = search.value.trim() && menuRows.length;
+    count.value = searching ? `${menuCards.length} result${menuCards.length === 1 ? "" : "s"}` : "";
+    const empty = list.querySelector(".empty");
+    if (searching && empty && !menuStatus) empty.textContent = "No matches. Try another menu name.";
     for (const content of list.querySelectorAll(".menu-content")) {
       const title = content.querySelector(".menu-title");
       showNames(title, content.querySelector(".menu-title-alt"), content.querySelector(".menu-desc"));

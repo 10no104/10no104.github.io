@@ -1,0 +1,86 @@
+.menu-search,
+.menu-search-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 46px;
+  border-radius: 24px;
+  border: 1px solid #ccb9ac;
+  background: #fffdfa;
+  color: #762436;
+  font: inherit;
+  padding: 0 14px;
+}
+
+.menu-search {
+  margin: 0 auto;
+  flex: 1;
+  max-width: 500px;
+}
+
+.menu-search:focus-within,
+.menu-search-shortcut:focus-visible {
+  border-color: #762436;
+  box-shadow: 0 0 0 3px #7624361c;
+}
+
+.menu-search input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  outline: none;
+  font: inherit;
+  font-size: 16px;
+  padding: 0;
+  color: #301e16;
+  appearance: none;
+}
+
+.menu-search input::placeholder { color: #75635a; }
+.menu-search input::-webkit-search-cancel-button { appearance: none; }
+.menu-search output:empty { display: none; }
+.menu-search output { font-size: 0.8rem; font-weight: 650; }
+.menu-search button {
+  border: 0;
+  cursor: pointer;
+  background: transparent;
+  color: inherit;
+  width: 44px;
+  height: 44px;
+  margin: 0 -12px 0 -8px;
+  font: 25px/1 system-ui, sans-serif;
+}
+
+.menu-homebar { gap: 12px 14px; }
+.menu-homebar #menuStore { margin-left: 0; }
+.menu-homebar .specials-trigger { margin-left: 0; }
+.menu-compact { grid-template-columns: auto minmax(0, 1fr) auto; }
+.menu-search-shortcut { cursor: pointer; padding: 0 12px; }
+.menu-search-shortcut svg { flex: none; }
+.menu-search-shortcut span:empty { display: none; }
+.menu-search-shortcut span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.is-searching :is(.menu-sticky-shell, .menu-compact) :is(.tabs, .subtabs-wrap, .subtabs) {
+  display: none;
+}
+.is-searching .menu-search-shortcut { grid-column: 2 / -1; }
+.is-searching .empty { font-size: 1rem; padding: 24px 12px; }
+
+@media (max-width: 640px) {
+  .menu-homebar { flex-wrap: wrap; }
+  .menu-homebar .specials-trigger { margin-left: auto; }
+  .menu-search { order: 1; flex-basis: 100%; }
+}
+
+@media (max-width: 359px) {
+  .menu-homebar { column-gap: 8px; }
+  .menu-homebar .menu-home-link { width: 54px; height: 54px; }
+  .menu-homebar .specials-trigger { padding-inline: 12px; }
+}
