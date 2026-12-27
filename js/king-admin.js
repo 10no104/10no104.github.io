@@ -121,6 +121,7 @@
   };
 
   const supabaseClient = window.supabase?.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey);
+  const branchStatus = KingStatus.create(supabaseClient, reservationBranches, ASSET_PREFIX);
   let refSupabaseClient = null;
   let refSessionExpiryTimer = null;
 
@@ -145,7 +146,7 @@
     if (tabName === "reservations") return true;
     if (tabName === "calendar") return hasAdminAccess() || hasRefCalendarAccess();
     if (tabName === "schedule") return hasAdminAccess() || hasRefScheduleAccess();
-    if (tabName === "menu" || tabName === "staff") return hasAdminAccess();
+    if (tabName === "status" || tabName === "menu" || tabName === "staff") return hasAdminAccess();
     return false;
   }
 
@@ -268,6 +269,9 @@
       "metricReservations",
       "metricDowntown",
       "metricUptown",
+      "staffGroup",
+      "staffGroupToggle",
+      "staffGroupOptions",
       "kingModifyLink",
       "kingAccessButton",
       "kingAccessModal",
@@ -1355,18 +1359,23 @@
     }
   }
 
+  function setStaffGroupOpen(open) {
+    refs.staffGroupToggle.setAttribute("aria-expanded", String(open));
+    refs.staffGroupOptions.hidden = !open;
+  }
+
   function updateAccessNavigation() {
     const adminAccess = hasAdminAccess();
     const refAccess = hasActiveRefSession();
     updateReservationAccess();
-    let visibleTabCount = 0;
-
     document.querySelectorAll("[data-admin-tab]").forEach((button) => {
-      const allowed = canAccessTab(button.dataset.adminTab || "");
-      button.hidden = !allowed;
-      if (allowed) visibleTabCount += 1;
+      button.hidden = !canAccessTab(button.dataset.adminTab);
     });
-    document.querySelector(".admin-tabs")?.style.setProperty("--king-tab-count", String(Math.max(visibleTabCount, 1)));
+    refs.staffGroup.hidden = !refs.staffGroupOptions.querySelector("[data-admin-tab]:not([hidden])");
+    if (refs.staffGroup.hidden) setStaffGroupOpen(false);
+    const nav = document.querySelector(".admin-tabs");
+    const count = nav.querySelectorAll(":scope > :not([hidden])").length;
+    nav.style.setProperty("--king-tab-count", String(count));
 
     refs.kingModifyLink.hidden = !adminAccess;
     refs.kingAccessButton.textContent = adminAccess
@@ -4512,10 +4521,14 @@
       state.calendarFetchToken += 1;
     }
     state.activeTab = tabName;
+    setStaffGroupOpen(false);
     document.querySelectorAll("[data-admin-tab]").forEach((button) => {
       button.classList.toggle("is-active", button.dataset.adminTab === tabName);
       button.setAttribute("aria-pressed", button.dataset.adminTab === tabName ? "true" : "false");
     });
+    refs.staffGroupToggle.classList.toggle("is-active", !!refs.staffGroupOptions.querySelector(".is-active"));
+    byId("statusAdminPanel").classList.toggle("is-active", tabName === "status");
+    branchStatus.setActive(tabName === "status");
     byId("reservationsAdminPanel").classList.toggle("is-active", tabName === "reservations");
     byId("staffAdminPanel").classList.toggle("is-active", tabName === "staff");
     byId("calendarAdminPanel").classList.toggle("is-active", tabName === "calendar");
@@ -4532,8 +4545,17 @@
 
   function bindEvents() {
     document.querySelectorAll("[data-admin-tab]").forEach((button) => {
-      button.addEventListener("click", () => setActiveTab(button.dataset.adminTab || "reservations"));
+      button.addEventListener("click", () => {
+        setActiveTab(button.dataset.adminTab);
+        if (refs.staffGroup.contains(button)) refs.staffGroupToggle.focus({ preventScroll: true });
+      });
     });
+    refs.staffGroupToggle.addEventListener("click", () => setStaffGroupOpen(refs.staffGroupOptions.hidden));
+    const dismissStaffGroup = (event) => {
+      if (!refs.staffGroupOptions.hidden && !refs.staffGroup.contains(event.target)) setStaffGroupOpen(false);
+    };
+    document.addEventListener("click", dismissStaffGroup);
+    document.addEventListener("focusin", dismissStaffGroup);
 
     refs.kingAccessButton.addEventListener("click", () => openKingAccessModal());
     refs.kingAccessClose.addEventListener("click", closeKingAccessModal);
@@ -4945,6 +4967,10 @@
     });
 
     document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !refs.staffGroupOptions.hidden) {
+        setStaffGroupOpen(false);
+        refs.staffGroupToggle.focus({ preventScroll: true });
+      }
       if (event.key === "Escape" && refs.kingAccessModal.classList.contains("is-open")) {
         closeKingAccessModal();
       }

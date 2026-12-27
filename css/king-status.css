@@ -1,0 +1,196 @@
+#staffGroup { position: relative; }
+#staffGroupToggle { width: 100%; height: 100%; }
+#staffGroupToggle span::after,
+.status-branch summary::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  margin-left: 6px;
+  transform: rotate(-45deg);
+}
+
+#staffGroupToggle[aria-expanded="true"] span::after,
+.status-branch summary::after { transform: translateY(-2px) rotate(135deg); }
+.status-branch details[open] summary::after { transform: translateY(2px) rotate(-45deg); }
+#staffGroupOptions:not([hidden]) {
+  display: grid;
+  gap: 5px;
+  position: absolute;
+  bottom: calc(100% + 14px);
+  right: 0;
+  width: max(100%, 152px);
+  max-height: calc(100dvh - 105px);
+  overflow: auto;
+  padding: 7px;
+  background: var(--paper-strong);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: 0 10px 36px #30180630;
+}
+#staffGroupOptions .admin-tab {
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  padding-inline: 16px;
+  gap: 12px;
+  border-radius: 15px;
+  box-shadow: none;
+}
+#staffGroupOptions span { font-size: .9rem; }
+.admin-tabs :focus-visible { outline: 2px solid var(--wine); outline-offset: 2px; }
+
+.shell:has(#statusAdminPanel.is-active) > .hero { display: none; }
+#statusAdminPanel { font-variant-numeric: tabular-nums; }
+.status-overview {
+  padding: clamp(16px, 3vw, 28px);
+  gap: 18px;
+}
+.status-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.status-heading h2 { font-size: 1.42rem; line-height: 1.25; }
+.status-heading h3 { margin: 0; font-size: 1.17rem; letter-spacing: -.04em; }
+#branchStatusDate { color: #ebd5b4; font-size: .84rem; }
+#branchStatusRefresh, .status-queen {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  border-radius: 999px;
+  padding: 0 14px;
+  font-size: .88rem;
+  font-weight: 700;
+  color: var(--wine);
+  background: #fffaf3;
+  box-shadow: none;
+}
+#branchStatusRefresh {
+  border: 1px solid #fff4df4d;
+  background: #fff4df12;
+  color: inherit;
+}
+#branchStatusRefresh:disabled { opacity: .55; }
+.status-heading svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#branchStatusCards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+.status-branch {
+  padding: clamp(16px, 2vw, 24px);
+  display: grid;
+  gap: 18px;
+}
+.status-badge {
+  border-radius: 999px;
+  background: #eee8de;
+  color: #675844;
+  font-size: .78rem;
+  font-weight: 700;
+  padding: 4px 9px;
+}
+.status-badge[data-state="OPEN"] { background: #e0f1e8; color: #196149; }
+.status-badge[data-state="READY"] { background: #f8ebd1; color: #805218; }
+
+.status-stats, .status-payments, .status-branch ul, #statusAdminPanel dd { margin: 0; }
+.status-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.34fr;
+  align-items: end;
+  gap: 8px;
+}
+.status-stats dt, .status-payments dt {
+  color: var(--muted);
+  font-size: .85rem;
+  font-weight: 600;
+}
+.status-stats dd {
+  font-size: clamp(1.25rem, 2.6vw, 1.7rem);
+  font-weight: 800;
+  letter-spacing: -.04em;
+  line-height: 1.4;
+}
+.status-stats div:last-child { text-align: right; }
+.status-branch [data-stat="sales"] { color: var(--wine); }
+.status-overview dt { color: #ebddd0; }
+.status-overview dd { font-size: clamp(1.4rem, 3.4vw, 2.15rem); }
+.status-payments {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+}
+.status-payments div, .status-branch li, .status-branch summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.status-payments dd { font-size: .93rem; font-weight: 700; }
+.status-branch details { margin: -8px 0 -12px; border-top: 1px solid var(--line); }
+.status-branch summary {
+  cursor: pointer;
+  min-height: 44px;
+  font-weight: 700;
+  font-size: .87rem;
+}
+.status-branch summary::-webkit-details-marker { display: none; }
+.status-branch summary span { margin-left: auto; color: var(--wine); }
+.status-branch ul { list-style: none; padding: 0 0 8px; }
+.status-branch li {
+  justify-content: space-between;
+  border-top: 1px dashed var(--line);
+  padding: 8px 0;
+  font-size: .9rem;
+  overflow-wrap: anywhere;
+}
+.status-branch li b { white-space: nowrap; }
+.status-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 3px 12px;
+  flex-wrap: wrap;
+  padding: 12px 8px;
+  color: var(--muted);
+  font-size: .8rem;
+}
+#branchStatusError { color: var(--wine); font-weight: 700; }
+
+@media (max-width: 760px) {
+  #branchStatusCards { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .status-overview { margin-bottom: 12px; }
+  .status-stats { grid-template-columns: 1fr .85fr auto; }
+  .status-branch, .status-overview { gap: 12px; border-radius: 21px; }
+  .status-branch { padding-block: 12px; }
+  .status-branch details { margin: 0 0 -10px; }
+  .status-stats dt, .status-payments dt { font-size: .76rem; }
+  .status-payments { padding-top: 10px; }
+  .status-payments div { gap: 5px; }
+  .status-payments dd { font-size: .85rem; }
+  .status-heading { gap: 7px; }
+  .status-heading h3 { font-size: 1.07rem; }
+  .status-queen { padding: 0 11px; }
+}
+@media (max-width: 375px) {
+  .status-branch, .status-overview { padding-inline: 12px; }
+  .status-stats dd { font-size: 1.1rem; }
+  .status-overview dd { font-size: 1.24rem; }
+  .status-badge { font-size: .72rem; }
+  .status-payments dd { font-size: .81rem; }
+}

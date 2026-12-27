@@ -2937,8 +2937,10 @@
     }
 
     @media (max-width: 560px) {
+      .brand { flex-shrink: 0; }
+
       .topbar {
-        align-items: flex-start;
+        align-items: center;
       }
 
       .topbar-actions .pill-btn {
@@ -3023,6 +3025,7 @@
   <link rel="stylesheet" href="css/king-menu.css?v=20261226-names1" />
   <link rel="stylesheet" href="css/king-catalog.css?v=20261226-names1" />
   <link rel="stylesheet" href="css/king-flavors.css?v=20261226-names1" />
+  <link rel="stylesheet" href="css/king-status.css?v=20261226-1" />
 </head>
 <body>
   <div class="shell">
@@ -3065,6 +3068,12 @@
     </section>
 
     <nav class="admin-tabs" aria-label="관리 섹션">
+      <button class="admin-tab" data-admin-tab="status" type="button" aria-pressed="false" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 4v16h18M8 15v-4m5 4V5m5 10V8"></path>
+        </svg>
+        <span>현황</span>
+      </button>
       <button class="admin-tab is-active" data-admin-tab="reservations" type="button" aria-pressed="true">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M8 3v4"></path>
@@ -3075,7 +3084,7 @@
         </svg>
         <span>예약</span>
       </button>
-      <button class="admin-tab" data-admin-tab="menu" type="button" aria-pressed="false">
+      <button class="admin-tab" data-admin-tab="menu" type="button" hidden aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M5 5h14"></path>
           <path d="M5 12h14"></path>
@@ -3084,39 +3093,103 @@
         </svg>
         <span>메뉴변경</span>
       </button>
-      <button class="admin-tab" data-admin-tab="staff" type="button" aria-pressed="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 5h16"></path>
-          <path d="M4 12h10"></path>
-          <path d="M4 19h7"></path>
-          <path d="M17 15v6"></path>
-          <path d="M14 18h6"></path>
-        </svg>
-        <span>직원</span>
-      </button>
-      <button class="admin-tab" data-admin-tab="calendar" type="button" aria-pressed="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M8 3v4"></path>
-          <path d="M16 3v4"></path>
-          <path d="M4 8h16"></path>
-          <path d="M5 5h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"></path>
-          <path d="m9 14 2 2 4-4"></path>
-        </svg>
-        <span>달력</span>
-      </button>
-      <button class="admin-tab" data-admin-tab="schedule" type="button" aria-pressed="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 7h16"></path>
-          <path d="M7 4v4"></path>
-          <path d="M17 4v4"></path>
-          <path d="M7 12h3"></path>
-          <path d="M14 12h3"></path>
-          <path d="M7 17h3"></path>
-          <path d="M14 17h3"></path>
-        </svg>
-        <span>스케줄</span>
-      </button>
+      <div id="staffGroup" hidden>
+        <button class="admin-tab" id="staffGroupToggle" type="button" aria-expanded="false" aria-controls="staffGroupOptions">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M2 21v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v2M16 4a4 4 0 0 1 0 7m2 3a6 6 0 0 1 4 6v1"></path>
+          </svg>
+          <span>직원관리</span>
+        </button>
+        <div id="staffGroupOptions" role="group" aria-label="직원관리" hidden>
+          <button class="admin-tab" data-admin-tab="staff" type="button" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 5h16"></path>
+              <path d="M4 12h10"></path>
+              <path d="M4 19h7"></path>
+              <path d="M17 15v6"></path>
+              <path d="M14 18h6"></path>
+            </svg>
+            <span>직원</span>
+          </button>
+          <button class="admin-tab" data-admin-tab="calendar" type="button" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 3v4"></path>
+              <path d="M16 3v4"></path>
+              <path d="M4 8h16"></path>
+              <path d="M5 5h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"></path>
+              <path d="m9 14 2 2 4-4"></path>
+            </svg>
+            <span>달력</span>
+          </button>
+          <button class="admin-tab" data-admin-tab="schedule" type="button" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 7h16"></path>
+              <path d="M7 4v4"></path>
+              <path d="M17 4v4"></path>
+              <path d="M7 12h3"></path>
+              <path d="M14 12h3"></path>
+              <path d="M7 17h3"></path>
+              <path d="M14 17h3"></path>
+            </svg>
+            <span>스케줄</span>
+          </button>
+        </div>
+      </div>
     </nav>
+
+    <main class="admin-section" id="statusAdminPanel" aria-labelledby="branchStatusTitle">
+      <section class="hero status-overview">
+        <div class="status-heading">
+          <div>
+            <h2 id="branchStatusTitle">지점 현황</h2>
+            <span id="branchStatusDate"></span>
+          </div>
+          <button id="branchStatusRefresh" type="button" aria-label="지점 현황 새로고침">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 5v6h-6M20 11a8 8 0 1 0-1 6"></path>
+            </svg>
+            새로고침
+          </button>
+        </div>
+        <dl class="status-stats">
+          <div><dt>사용 중 테이블</dt><dd data-stat="tables">—</dd></div>
+          <div><dt>현재 인원</dt><dd data-stat="guests">—</dd></div>
+          <div><dt>전체 매출</dt><dd data-stat="sales">—</dd></div>
+        </dl>
+      </section>
+      <p id="branchStatusError" role="alert" hidden></p>
+      <div id="branchStatusCards"></div>
+      <footer class="status-foot">
+        <span>매출은 세금과 미결제 금액을 포함해요.</span>
+        <span id="branchStatusTime"></span>
+      </footer>
+      <template id="branchStatusTemplate">
+        <section class="panel status-branch">
+          <div class="status-heading">
+            <h3></h3>
+            <span class="status-badge">확인 중</span>
+            <a class="pill-btn status-queen" target="_blank" rel="noopener">
+              Queen
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"></path></svg>
+            </a>
+          </div>
+          <dl class="status-stats">
+            <div><dt>사용 중 테이블</dt><dd data-stat="tables">—</dd></div>
+            <div><dt>현재 인원</dt><dd data-stat="guests">—</dd></div>
+            <div><dt>영업일 매출</dt><dd data-stat="sales">—</dd></div>
+          </dl>
+          <dl class="status-payments">
+            <div><dt>결제 완료</dt><dd data-stat="paid">—</dd></div>
+            <div><dt>미결제</dt><dd data-stat="due">—</dd></div>
+          </dl>
+          <details hidden>
+            <summary>테이블별 인원 <span></span></summary>
+            <ul></ul>
+          </details>
+        </section>
+      </template>
+    </main>
 
     <main class="admin-section is-active" id="reservationsAdminPanel">
       <section class="panel">
@@ -3509,7 +3582,7 @@
 
         <form class="access-auth-section" id="kingAdminLoginForm">
           <h4>Supabase 관리자</h4>
-          <p>메뉴변경과 직원을 포함한 모든 King 기능을 사용할 수 있습니다.</p>
+          <p>지점 현황, 메뉴변경, 직원관리를 포함한 모든 King 기능을 사용할 수 있습니다.</p>
           <div class="field-grid">
             <div class="field">
               <label for="kingAdminEmail">이메일</label>
@@ -3816,6 +3889,7 @@
   <script src="js/king-common.js?v=20261226-names2"></script>
   <script src="js/king-flavors.js?v=20261226-names2"></script>
   <script src="js/king-catalog.js?v=20261226-names2"></script>
-  <script src="js/king-admin.js?v=20261226-names2"></script>
+  <script src="js/king-status.js?v=20261226-1"></script>
+  <script src="js/king-admin.js?v=20261226-status1"></script>
 </body>
 </html>
