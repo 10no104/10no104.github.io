@@ -25,13 +25,34 @@ function queen() {
     result: menu
   });
   vm.runInContext(source.match(/const STAFF_MENU_CHECK_MS = .*;/)[0], ctx);
-  for (const name of ["loadDiningStaffMenu", "staffCartItems", "unavailableStaffCartIds", "submitDiningStaffOrder"]) {
+  for (const name of ["loadDiningStaffMenu", "staffCartItems", "unavailableStaffCartIds", "submitDiningStaffOrder",
+                      "renderStaffManualOrderPanel", "escapeHtml"]) {
     const start = source.indexOf("function " + name + "(");
     assert.ok(start > 0);
     vm.runInContext(source.slice(source.lastIndexOf("\n", start) + 1, source.indexOf("\n}", start) + 2), ctx);
   }
   return { ctx, calls, state, tick(ms) { now += ms; } };
 }
+
+test("Drink follows All even with previous orders, without reordering the staff menu", () => {
+  const { ctx, state } = queen();
+  const panel = { dataset: {} };
+  Object.assign(ctx, {
+    document: { getElementById: () => panel },
+    refreshStaffMenuSearchResults() {}, setStaffCartView() {}
+  });
+  function tabs(categories, previous = []) {
+    state.staffMenuItems = categories.map(category => ({ category }));
+    ctx.previousStaffMenuItems = () => previous;
+    ctx.renderStaffManualOrderPanel();
+    assert.deepEqual(state.staffMenuItems.map(item => item.category), categories);
+    return Array.from(panel.innerHTML.matchAll(/data-staff-menu-category="([^"]+)"/g), match => match[1]);
+  }
+  const categories = ["Mains", "Soups", "Drink", "Desserts", "Drink"];
+  assert.deepEqual(tabs(categories), ["All", "Drink", "Mains", "Soups", "Desserts"]);
+  assert.deepEqual(tabs(categories, menu.items), ["All", "Drink", "Ordered here", "Mains", "Soups", "Desserts"]);
+  assert.deepEqual(tabs(["Mains"], menu.items), ["All", "Ordered here", "Mains"]);
+});
 
 test("staff checks are shared, and an unchanged menu leaves the editor untouched", async () => {
   const { ctx, calls, state, tick } = queen();
