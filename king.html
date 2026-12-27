@@ -873,25 +873,10 @@
 
     #reservationDayChips[hidden] { display: none; }
 
-    .reservation-reply-group {
-      grid-column: 1 / -1;
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      margin: 0;
-      color: var(--wine);
-      font-size: 1.05rem;
+    #reservationList .reservation-reply:is([data-contact="unsent"], [data-contact="waiting"]) {
+      inline-size: 6.5rem;
+      padding-inline: 8px;
     }
-
-    .reservation-reply-group span {
-      padding: 3px 10px;
-      border-radius: 999px;
-      font-size: .83rem;
-      background: rgba(123, 31, 47, .09);
-    }
-
-    .reservation-reply-group::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-    .reservation-reply-group:not(:first-child) { margin-top: 16px; }
 
     #reservationUnansweredBtn[aria-pressed="true"] {
       background: var(--wine);
@@ -3246,7 +3231,7 @@
           <div class="reservation-tools">
             <button class="pill-btn primary" id="reservationAlertsBtn" type="button" hidden></button>
             <button class="pill-btn" id="reservationUnansweredBtn" type="button" aria-pressed="false"
-              aria-controls="reservationList" title="전체 날짜의 문자 미발송과 답장 대기 예약 보기" hidden>답장 미확인 0건</button>
+              aria-controls="reservationList" title="오늘부터 14일간의 문자 미발송과 답장 대기 예약 보기" hidden>답장 미확인 0건</button>
             <button class="pill-btn" id="reservationCreateBtn" type="button">전화 예약 추가</button>
             <button class="pill-btn" id="reservationRefreshBtn" type="button">예약 새로고침</button>
             <button class="pill-btn" id="reservationTrashBtn" type="button" aria-pressed="false" aria-controls="reservationList">
@@ -3932,6 +3917,6 @@
   <script src="js/king-flavors.js?v=20261226-names2"></script>
   <script src="js/king-catalog.js?v=20261226-names2"></script>
   <script src="js/king-status.js?v=20261226-history1"></script>
-  <script src="js/king-admin.js?v=20261226-reply2"></script>
+  <script src="js/king-admin.js?v=20261226-reply3"></script>
 </body>
 </html>
