@@ -3,7 +3,7 @@ KingAccess.start({
   anonKey: "sb_publishable_3Ox2JIQXVLwusT-xzIMJ4g_YXTR5q8e"
 }, function (access) {
   "use strict";
-  const { config: SUPABASE_CONFIG, viewer, viewToken, supabaseClient, lock } = access;
+  const { config: SUPABASE_CONFIG, viewer, viewToken, supabaseClient, lock, signOutEditor, reload } = access;
 
   const TRASH_PAGE_SIZE = 30;
   const {
@@ -68,7 +68,7 @@ KingAccess.start({
     accessRequests: [],
     employees: [],
     employeeShowInactive: false,
-    menuSession: null,
+    menuSession: access.adminSession,
     refSession: null,
     menuItems: [],
     menuNumbers: {},
@@ -159,8 +159,8 @@ KingAccess.start({
     state.refSession = session;
     refSupabaseClient = createRefSupabaseClient(session.token);
     const expiresIn = new Date(session.expires_at).getTime() - Date.now();
-    if (expiresIn > 0 && expiresIn < 28800000) {
-      window.setTimeout(() => { if (!hasAdminAccess()) lock(); }, expiresIn);
+    if (expiresIn > 0 && expiresIn <= 2147483647) {
+      window.setTimeout(() => { if (!hasAdminAccess()) reload(); }, expiresIn);
     }
   }
 
@@ -1388,10 +1388,6 @@ KingAccess.start({
     if (!signedIn) return;
     refs.kingAdminPassword.value = "";
     closeKingAccessModal();
-  }
-
-  function signOutKingAccess() {
-    lock();
   }
 
   function updateMenuAuthView() {
@@ -4424,7 +4420,7 @@ KingAccess.start({
     });
     refs.kingRefLoginForm.addEventListener("submit", (event) => void signInKingRef(event));
     refs.kingAdminLoginForm.addEventListener("submit", (event) => void signInKingAdmin(event));
-    refs.kingAccessLogoutBtn.addEventListener("click", () => void signOutKingAccess());
+    refs.kingAccessLogoutBtn.addEventListener("click", signOutEditor);
 
     ReservationUI.onServiceDayChange((today, previous) => {
       if (state.reservationDate === previous) state.reservationDate = today;
@@ -4710,7 +4706,7 @@ KingAccess.start({
     document.addEventListener("click", event => {
       if (!event.target.closest(".menu-more summary")) more.open = false;
     });
-    refs.menuSignOutBtn.addEventListener("click", signOutKingAccess);
+    refs.menuSignOutBtn.addEventListener("click", signOutEditor);
     refs.menuRefreshBtn.addEventListener("click", () => void fetchMenuItems());
     refs.menuAddBtn.addEventListener("click", () => openMenuEditor());
     refs.menuSearchInput.addEventListener("input", (event) => {
@@ -4863,10 +4859,10 @@ KingAccess.start({
     updateMenuAuthView();
     updateAccessNavigation();
     setActiveTab("reservations");
-    if (window.location.hash === "#login") openKingAccessModal(true);
+    if (window.location.hash === "#login" && !hasAdminAccess()) openKingAccessModal(true);
     supabaseClient.auth.onAuthStateChange((event, session) => {
       if (event === "TOKEN_REFRESHED" && state.menuSession) state.menuSession = session;
-      if (event === "SIGNED_OUT" && state.menuSession) lock();
+      if (event === "SIGNED_OUT" && state.menuSession) reload();
     });
   }
 

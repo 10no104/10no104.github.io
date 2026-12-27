@@ -3039,7 +3039,7 @@
   <link rel="stylesheet" href="css/king-catalog.css?v=20261226-names1" />
   <link rel="stylesheet" href="css/king-flavors.css?v=20261226-names1" />
   <link rel="stylesheet" href="css/king-status.css?v=20261226-history1" />
-  <link rel="stylesheet" href="css/king-access.css?v=20261226-pin1" />
+  <link rel="stylesheet" href="css/king-access.css?v=20261226-stay1" />
 </head>
 <body>
   <main id="kingPinGate" aria-labelledby="kingPinTitle">
@@ -3055,7 +3055,9 @@
       <input id="kingPinInput" type="password" inputmode="numeric" autocomplete="off"
         maxlength="12" pattern="[0-9]+" enterkeyhint="go" aria-describedby="kingPinStatus" required />
       <button id="kingPinSubmit" type="submit" disabled>로그인</button>
+      <p class="king-pin-help">이 브라우저에 로그인이 유지됩니다. 공용 기기에서는 사용 후 ‘잠금’을 눌러 주세요.</p>
       <p id="kingPinStatus" role="status" aria-atomic="true"></p>
+      <button id="kingForgetBtn" class="pill-btn" type="button" hidden>이 브라우저의 로그인 정보 지우기</button>
     </form>
   </main>
   <div class="shell">
@@ -3072,7 +3074,7 @@
       <div class="topbar-actions">
         <a class="pill-btn" id="kingModifyLink" href="./modify.html" hidden>수정 페이지</a>
         <button class="pill-btn" id="kingAccessButton" type="button">편집 로그인</button>
-        <button class="pill-btn" id="kingLockBtn" type="button">잠금</button>
+        <button class="pill-btn" id="kingLockBtn" type="button" title="이 브라우저의 PIN과 편집 로그인 해제">잠금</button>
       </div>
     </header>
 
@@ -3936,7 +3938,7 @@
   <script src="js/king-flavors.js?v=20261226-names2"></script>
   <script src="js/king-catalog.js?v=20261226-names2"></script>
   <script src="js/king-status.js?v=20261226-history1"></script>
-  <script src="js/king-access.js?v=20261226-pin1"></script>
-  <script src="js/king-admin.js?v=20261226-pin1"></script>
+  <script src="js/king-access.js?v=20261226-stay1"></script>
+  <script src="js/king-admin.js?v=20261226-stay1"></script>
 </body>
 </html>
