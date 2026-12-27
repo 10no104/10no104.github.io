@@ -241,8 +241,10 @@ window.ReservationUI = (() => {
       button.innerHTML = contactLabel(button.dataset.contact, true);
     }
   }
-  window.setInterval(refreshContactDay, 60000);
-  document.addEventListener("visibilitychange", refreshContactDay);
+  if (!document.currentScript?.hasAttribute("data-manual-refresh")) {
+    window.setInterval(refreshContactDay, 60000);
+    document.addEventListener("visibilitychange", refreshContactDay);
+  }
 
   function renderReservationContact(item, text) {
     const digits = item.phone.replace(/\D/g, "");
@@ -645,7 +647,7 @@ window.ReservationUI = (() => {
     escapeHtml, formatInputDate, addDays, toSafeDate, formatDateLabel, parseGuestCount,
     messageLink, changeSummary, alertTitle, needsReservationConfirmation, renderReservationCard,
     writeReservation, openReservationEditor, renderReviewQueue, toggleContactStatus,
-    businessDate, serviceDate, serviceDays, onServiceDayChange: listener => dayListeners.add(listener),
+    businessDate, serviceDate, serviceDays, refreshContactDay, onServiceDayChange: listener => dayListeners.add(listener),
     calendarDate: (date, time) => shiftReservationDate(date, time, 1)
   };
 })();

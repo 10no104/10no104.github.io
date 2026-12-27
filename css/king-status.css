@@ -75,7 +75,46 @@
   background: #fff4df12;
   color: inherit;
 }
-#branchStatusRefresh:disabled { opacity: .55; }
+#branchStatusRefresh:disabled, .status-dates button:disabled { opacity: .42; cursor: default; }
+.status-dates {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 42px 62px;
+  width: min(100%, 354px);
+  gap: 6px;
+}
+.status-dates button, #branchStatusPicker {
+  min-width: 0;
+  height: 42px;
+  padding: 0 5px;
+  border: 1px solid #fff4df4d;
+  border-radius: 13px;
+  background: #fff4df12;
+  color: inherit;
+  font-weight: 700;
+  font-size: .95rem;
+  line-height: 1;
+}
+#branchStatusPicker {
+  width: 100%;
+  background: #fffaf3;
+  color: var(--ink);
+  color-scheme: light;
+  text-align: center;
+  cursor: pointer;
+}
+#branchStatusPrev, #branchStatusNext { font-size: 1.65rem; }
+.status-void-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid #fff4df36;
+  font-size: .88rem;
+  color: #ebddd0;
+}
+.status-void-total strong { color: #fff4df; font-size: 1rem; }
+.status-badge[data-state="HISTORY"] { background: #eee7f5; color: #5d4871; }
 .status-heading svg {
   width: 17px;
   height: 17px;
@@ -143,7 +182,21 @@
   align-items: center;
 }
 .status-payments dd { font-size: .93rem; font-weight: 700; }
-.status-branch details { margin: -8px 0 -12px; border-top: 1px solid var(--line); }
+.status-branch details, .status-void-empty { border-top: 1px solid var(--line); margin: -9px 0; }
+.status-void-empty:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: .87rem;
+  font-weight: 700;
+}
+.status-branch .status-voids li { align-items: flex-start; }
+.status-voids li > div { min-width: 0; }
+.status-voids li strong, .status-voids li span, .status-voids li small { display: block; }
+.status-voids li small, .status-voids li span { color: var(--muted); font-size: .81rem; }
+.status-voids li b { color: var(--wine); }
 .status-branch summary {
   cursor: pointer;
   min-height: 44px;
@@ -178,7 +231,7 @@
   .status-stats { grid-template-columns: 1fr .85fr auto; }
   .status-branch, .status-overview { gap: 12px; border-radius: 21px; }
   .status-branch { padding-block: 12px; }
-  .status-branch details { margin: 0 0 -10px; }
+  .status-branch details, .status-void-empty { margin: -6px 0; }
   .status-stats dt, .status-payments dt { font-size: .76rem; }
   .status-payments { padding-top: 10px; }
   .status-payments div { gap: 5px; }
@@ -189,6 +242,8 @@
 }
 @media (max-width: 375px) {
   .status-branch, .status-overview { padding-inline: 12px; }
+  .status-dates { grid-template-columns: 38px minmax(0, 1fr) 38px 52px; gap: 4px; }
+  #branchStatusPicker { font-size: .85rem; }
   .status-stats dd { font-size: 1.1rem; }
   .status-overview dd { font-size: 1.24rem; }
   .status-badge { font-size: .72rem; }
