@@ -646,7 +646,7 @@ window.ReservationUI = (() => {
   return {
     escapeHtml, formatInputDate, addDays, toSafeDate, formatDateLabel, parseGuestCount,
     messageLink, changeSummary, alertTitle, needsReservationConfirmation, renderReservationCard,
-    writeReservation, openReservationEditor, renderReviewQueue, toggleContactStatus,
+    writeReservation, openReservationEditor, renderReviewQueue, contactStatus, toggleContactStatus,
     businessDate, serviceDate, serviceDays, refreshContactDay, onServiceDayChange: listener => dayListeners.add(listener),
     calendarDate: (date, time) => shiftReservationDate(date, time, 1)
   };

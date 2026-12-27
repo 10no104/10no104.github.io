@@ -871,6 +871,11 @@
       box-shadow: 0 12px 24px rgba(123, 31, 47, 0.16);
     }
 
+    #reservationUnansweredBtn[aria-pressed="true"] {
+      background: var(--wine);
+      color: white;
+    }
+
     .menu-mode-tabs {
       padding: 0 18px 16px;
     }
@@ -3218,6 +3223,8 @@
           </div>
           <div class="reservation-tools">
             <button class="pill-btn primary" id="reservationAlertsBtn" type="button" hidden></button>
+            <button class="pill-btn" id="reservationUnansweredBtn" type="button" aria-pressed="false"
+              aria-controls="reservationList" title="문자 미발송과 답장 대기 예약만 보기" hidden>답장 미확인 0건</button>
             <button class="pill-btn" id="reservationCreateBtn" type="button">전화 예약 추가</button>
             <button class="pill-btn" id="reservationRefreshBtn" type="button">예약 새로고침</button>
             <button class="pill-btn" id="reservationTrashBtn" type="button" aria-pressed="false" aria-controls="reservationList">
@@ -3895,7 +3902,7 @@
   </div>
 
   <script src="js/reservation-api.js?v=20261218-6"></script>
-  <script src="js/reservation-ui.js?v=20261226-manual1" data-manual-refresh></script>
+  <script src="js/reservation-ui.js?v=20261226-reply1" data-manual-refresh></script>
   <script src="js/menu-categories.js?v=1"></script>
   <script src="js/menu-flavors.js?v=20261226-names2"></script>
   <script src="js/king-menu.js?v=20261226-names2"></script>
@@ -3903,6 +3910,6 @@
   <script src="js/king-flavors.js?v=20261226-names2"></script>
   <script src="js/king-catalog.js?v=20261226-names2"></script>
   <script src="js/king-status.js?v=20261226-history1"></script>
-  <script src="js/king-admin.js?v=20261226-history1"></script>
+  <script src="js/king-admin.js?v=20261226-reply1"></script>
 </body>
 </html>
