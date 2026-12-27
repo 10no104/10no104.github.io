@@ -1,5 +1,5 @@
 ﻿<!doctype html>
-<html lang="ko">
+<html lang="ko" data-king-locked>
 <head>
   <meta charset="UTF-8" />
   <script src="js/error-monitor.js?v=20261218-1"></script>
@@ -12,6 +12,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
   <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
   <style>
+    html[data-king-locked] body > :not(#kingPinGate) { display: none !important; }
     :root {
       --ink: #211813;
       --muted: #726355;
@@ -3038,8 +3039,25 @@
   <link rel="stylesheet" href="css/king-catalog.css?v=20261226-names1" />
   <link rel="stylesheet" href="css/king-flavors.css?v=20261226-names1" />
   <link rel="stylesheet" href="css/king-status.css?v=20261226-history1" />
+  <link rel="stylesheet" href="css/king-access.css?v=20261226-pin1" />
 </head>
 <body>
+  <main id="kingPinGate" aria-labelledby="kingPinTitle">
+    <form id="kingPinForm" autocomplete="off">
+      <header>
+        <img src="assets/logo-dark.webp" alt="" width="39" height="62" />
+        <div>
+          <span>EHWA KING</span>
+          <h1 id="kingPinTitle">운영 관리</h1>
+        </div>
+      </header>
+      <label for="kingPinInput">PIN</label>
+      <input id="kingPinInput" type="password" inputmode="numeric" autocomplete="off"
+        maxlength="12" pattern="[0-9]+" enterkeyhint="go" aria-describedby="kingPinStatus" required />
+      <button id="kingPinSubmit" type="submit" disabled>로그인</button>
+      <p id="kingPinStatus" role="status" aria-atomic="true"></p>
+    </form>
+  </main>
   <div class="shell">
     <header class="topbar">
       <div class="brand">
@@ -3053,7 +3071,8 @@
       </div>
       <div class="topbar-actions">
         <a class="pill-btn" id="kingModifyLink" href="./modify.html" hidden>수정 페이지</a>
-        <button class="pill-btn" id="kingAccessButton" type="button">권한 로그인</button>
+        <button class="pill-btn" id="kingAccessButton" type="button">편집 로그인</button>
+        <button class="pill-btn" id="kingLockBtn" type="button">잠금</button>
       </div>
     </header>
 
@@ -3375,7 +3394,7 @@
           </div>
           <div class="toolbar">
             <div class="menu-tools">
-              <label id="menuToolBranch">편집 지점
+              <label id="menuToolBranch">지점
                 <select id="menuBranchFilter">
                   <option value="both">공통</option>
                   <option value="downtown" selected>다운타운</option>
@@ -3590,13 +3609,13 @@
       </div>
       <div class="access-modal-body">
         <div class="access-summary">
-          <strong id="kingAccessSummary">로그인 후 예약을 볼 수 있습니다.</strong>
+          <strong id="kingAccessSummary">PIN 로그인 · 조회 전용</strong>
           <button class="pill-btn" id="kingAccessLogoutBtn" type="button" hidden>로그아웃</button>
         </div>
 
         <form class="access-auth-section" id="kingRefLoginForm">
           <h4>REF 코드</h4>
-          <p>예약, 달력, 스케줄을 보고 스케줄을 작성할 수 있습니다.</p>
+          <p>스케줄 편집 권한이 있는 REF로 로그인하세요.</p>
           <div class="field">
             <label for="kingRefInput">REF</label>
             <input id="kingRefInput" type="password" inputmode="numeric" autocomplete="one-time-code" placeholder="REF 코드 입력" required />
@@ -3609,7 +3628,7 @@
 
         <form class="access-auth-section" id="kingAdminLoginForm">
           <h4>Supabase 관리자</h4>
-          <p>지점 현황, 메뉴변경, 직원관리를 포함한 모든 King 기능을 사용할 수 있습니다.</p>
+          <p>예약, 메뉴, 직원 정보와 스케줄을 수정할 수 있습니다.</p>
           <div class="field-grid">
             <div class="field">
               <label for="kingAdminEmail">이메일</label>
@@ -3908,7 +3927,7 @@
     </div>
   </div>
 
-  <script src="js/reservation-api.js?v=20261218-6"></script>
+  <script src="js/reservation-api.js?v=20261226-pin1"></script>
   <script src="js/reservation-ui.js?v=20261226-reply1" data-manual-refresh></script>
   <script src="js/menu-categories.js?v=1"></script>
   <script src="js/menu-flavors.js?v=20261226-names2"></script>
@@ -3917,6 +3936,7 @@
   <script src="js/king-flavors.js?v=20261226-names2"></script>
   <script src="js/king-catalog.js?v=20261226-names2"></script>
   <script src="js/king-status.js?v=20261226-history1"></script>
-  <script src="js/king-admin.js?v=20261226-reply3"></script>
+  <script src="js/king-access.js?v=20261226-pin1"></script>
+  <script src="js/king-admin.js?v=20261226-pin1"></script>
 </body>
 </html>
