@@ -3025,7 +3025,7 @@
   <link rel="stylesheet" href="css/king-menu.css?v=20261226-names1" />
   <link rel="stylesheet" href="css/king-catalog.css?v=20261226-names1" />
   <link rel="stylesheet" href="css/king-flavors.css?v=20261226-names1" />
-  <link rel="stylesheet" href="css/king-status.css?v=20261226-1" />
+  <link rel="stylesheet" href="css/king-status.css?v=20261226-history1" />
 </head>
 <body>
   <div class="shell">
@@ -3143,7 +3143,7 @@
         <div class="status-heading">
           <div>
             <h2 id="branchStatusTitle">지점 현황</h2>
-            <span id="branchStatusDate"></span>
+            <span id="branchStatusDate">영업일</span>
           </div>
           <button id="branchStatusRefresh" type="button" aria-label="지점 현황 새로고침">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -3152,16 +3152,23 @@
             새로고침
           </button>
         </div>
+        <div class="status-dates" role="group" aria-label="영업일 선택">
+          <button type="button" id="branchStatusPrev" aria-label="이전 영업일" disabled>‹</button>
+          <input type="date" id="branchStatusPicker" aria-label="조회할 영업일" required disabled />
+          <button type="button" id="branchStatusNext" aria-label="다음 영업일" disabled>›</button>
+          <button type="button" id="branchStatusToday">오늘</button>
+        </div>
         <dl class="status-stats">
           <div><dt>사용 중 테이블</dt><dd data-stat="tables">—</dd></div>
           <div><dt>현재 인원</dt><dd data-stat="guests">—</dd></div>
           <div><dt>전체 매출</dt><dd data-stat="sales">—</dd></div>
         </dl>
+        <div class="status-void-total">전체 Void <strong data-stat="voids">—</strong></div>
       </section>
       <p id="branchStatusError" role="alert" hidden></p>
       <div id="branchStatusCards"></div>
       <footer class="status-foot">
-        <span>매출은 세금과 미결제 금액을 포함해요.</span>
+        <span>매출은 Void 차감 후 금액이며 세금과 미결제 금액을 포함해요.</span>
         <span id="branchStatusTime"></span>
       </footer>
       <template id="branchStatusTemplate">
@@ -3183,8 +3190,13 @@
             <div><dt>결제 완료</dt><dd data-stat="paid">—</dd></div>
             <div><dt>미결제</dt><dd data-stat="due">—</dd></div>
           </dl>
-          <details hidden>
-            <summary>테이블별 인원 <span></span></summary>
+          <details class="status-voids" hidden>
+            <summary>Void <span data-stat="voids">—</span></summary>
+            <ul></ul>
+          </details>
+          <div class="status-void-empty" hidden>Void <span>0건 · $0.00</span></div>
+          <details class="status-parties" hidden>
+            <summary><strong>테이블별 인원</strong> <span></span></summary>
             <ul></ul>
           </details>
         </section>
@@ -3250,10 +3262,11 @@
       <section class="panel">
         <div class="panel-head">
           <h3>직원 달력</h3>
-          <span id="staffCalendarStatus">로그인 필요</span>
+          <button class="pill-btn" id="staffCalendarRefreshBtn" type="button">새로고침</button>
         </div>
 
         <div class="staff-calendar-staff-picker">
+          <div class="status-line" id="staffCalendarStatus" role="status">로그인 필요</div>
           <h4>직원 목록</h4>
           <div class="staff-calendar-staff-list" id="staffCalendarStaffList"></div>
         </div>
@@ -3452,7 +3465,7 @@
               <div class="week-chip-list" id="scheduleWeekChips"></div>
             </div>
             <div class="schedule-actions schedule-secondary-actions">
-              <button class="pill-btn" id="scheduleLoadBtn" type="button">불러오기</button>
+              <button class="pill-btn" id="scheduleLoadBtn" type="button">새로고침</button>
               <button class="pill-btn schedule-detail-toggle" id="scheduleDetailToggleBtn" type="button" aria-expanded="false">세부 설정</button>
               <button class="pill-btn danger" id="scheduleResetBtn" type="button">주간 초기화</button>
             </div>
@@ -3882,14 +3895,14 @@
   </div>
 
   <script src="js/reservation-api.js?v=20261218-6"></script>
-  <script src="js/reservation-ui.js?v=20261219-1"></script>
+  <script src="js/reservation-ui.js?v=20261226-manual1" data-manual-refresh></script>
   <script src="js/menu-categories.js?v=1"></script>
   <script src="js/menu-flavors.js?v=20261226-names2"></script>
   <script src="js/king-menu.js?v=20261226-names2"></script>
   <script src="js/king-common.js?v=20261226-names2"></script>
   <script src="js/king-flavors.js?v=20261226-names2"></script>
   <script src="js/king-catalog.js?v=20261226-names2"></script>
-  <script src="js/king-status.js?v=20261226-1"></script>
-  <script src="js/king-admin.js?v=20261226-status1"></script>
+  <script src="js/king-status.js?v=20261226-history1"></script>
+  <script src="js/king-admin.js?v=20261226-history1"></script>
 </body>
 </html>

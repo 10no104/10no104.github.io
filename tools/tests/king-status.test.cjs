@@ -38,3 +38,34 @@ test("do not display a partial or mixed-day snapshot as a combined total", () =>
     [downtown, { ...uptown, status: "UNKNOWN" }]
   ]) assert.throws(() => summarize(data, branches));
 });
+
+test("past dates show visits instead of the current floor, with an empty branch", () => {
+  const today = "2026-12-27";
+  const history = { ...downtown, today, status: "HISTORY", party_count: 15, guest_count: 45 };
+  const empty = { ...uptown, today, status: "EMPTY", party_count: 0, guest_count: 0, total: 0, paid: 0 };
+  const result = summarize([history, empty], branches);
+  assert.equal(result.past, true);
+  assert.equal(result.tables, 15);
+  assert.equal(result.guests, 45);
+  assert.equal(result.sales, 8058);
+  assert.throws(() => summarize([history, uptown], branches));
+});
+
+test("partial voids are counted as actions, and already-adjusted sales are left intact", () => {
+  const items = [{ amount: 1.05, quantity: 1 }, { amount: 7.02, quantity: 2 }];
+  const result = summarize([{ ...downtown, voids: items }, { ...uptown, voids: [{ amount: 0.50, quantity: 1 }] }], branches);
+  assert.equal(result.voidCount, 3);
+  assert.equal(result.voidCents, 857);
+  assert.equal(result.locations[0].voidCents, 807);
+  assert.equal(result.sales, 18087);
+  assert.equal(result.locations[0].due, 2909);
+  assert.throws(() => summarize([{ ...downtown, voids: [{ amount: -5, quantity: 1 }] }, uptown], branches));
+});
+
+test("day navigation uses calendar dates through DST, leap days and year boundaries", () => {
+  const { stepDate } = require("../../js/king-status");
+  assert.equal(stepDate("2026-03-08", 1), "2026-03-09");
+  assert.equal(stepDate("2026-11-01", 1), "2026-11-02");
+  assert.equal(stepDate("2024-03-01", -1), "2024-02-29");
+  assert.equal(stepDate("2027-01-01", -1), "2026-12-31");
+});

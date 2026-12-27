@@ -457,7 +457,6 @@
   }
 
   let reservationSession = "";
-  let stopReservationWatch;
 
   function updateReservationAccess() {
     const session = state.menuSession?.user?.id || state.menuSession?.access_token || state.refSession?.token || "";
@@ -466,15 +465,7 @@
     state.reservationRequest++;
     state.reservationLoading = false;
     reservationBranches.forEach(branch => branch.dashboard.clear());
-    stopReservationWatch?.();
-    stopReservationWatch = null;
     syncReservations([]);
-    if (hasAdminAccess()) {
-      stopReservationWatch = ReservationAPI.watch(supabaseClient, reservationBranches.map(branch => branch.key), () => {
-        reservationBranches.forEach(branch => branch.dashboard.invalidate());
-        if (!document.hidden) void fetchReservations({ background: true });
-      });
-    }
     void fetchReservations();
   }
 
@@ -493,7 +484,7 @@
         || a.branchKey.localeCompare(b.branchKey)
         || a.timestamp.localeCompare(b.timestamp) || a.id.localeCompare(b.id);
     });
-    // Leave focus, scroll positions and any save error in place during quiet polls.
+    // Leave focus, scroll positions and any save error in place on an unchanged manual read.
     if (refs.reservationList.childElementCount && JSON.stringify(items) === JSON.stringify(state.reservations)) {
       if (state.resumeReservationAlert && !document.querySelector(".modal-backdrop.is-open")) renderReservationAlert(true);
       return;
@@ -515,7 +506,8 @@
     renderReservationAlert(incoming.length > 0 || state.resumeReservationAlert);
   }
 
-  async function fetchReservations({ background = false } = {}) {
+  async function fetchReservations() {
+    ReservationUI.refreshContactDay();
     if (!hasAdminAccess() && !hasActiveRefSession()) {
       setReservationStatus("예약을 보려면 관리자 또는 REF로 로그인해 주세요.");
       refs.reservationList.innerHTML = '<div class="empty-state">로그인 후 예약을 볼 수 있습니다.</div>';
@@ -525,7 +517,7 @@
     const request = ++state.reservationRequest;
     const readingTrash = state.reservationTrash;
     state.reservationLoading = true;
-    if (!background) setReservationStatus("예약을 불러오는 중...");
+    setReservationStatus("예약을 불러오는 중...");
     const results = await Promise.allSettled(reservationBranches.map(readReservations));
     if (request !== state.reservationRequest) return;
     state.reservationLoading = false;
@@ -544,7 +536,8 @@
     if (failed.length) {
       setReservationStatus(`${failed.join(", ")} 예약을 새로고침하지 못했습니다.`, "error");
     } else {
-      setReservationStatus(hasAdminAccess() ? "두 지점 예약을 실시간으로 확인합니다." : "두 지점 예약을 10초마다 확인합니다.", "success");
+      const checked = new Date().toLocaleTimeString("ko-KR", { timeZone: "America/Toronto", hourCycle: "h23" });
+      setReservationStatus(`두 지점 예약 · ${checked} 조회`, "success");
     }
     if (!readingTrash && state.reservationTrash && reservationBranches.some(branch => !branch.dashboard.hasHistory())) {
       void fetchReservations();
@@ -640,7 +633,7 @@
       refs.reservationAlertDetails.innerHTML = "";
       return;
     }
-    if (!refs.reservationAlert.open && !open) return;
+    if (state.activeTab !== "reservations" || (!refs.reservationAlert.open && !open)) return;
     if (refs.reservationRemoveDialog.open || refs.reservationEditor.open || document.querySelector(".modal-backdrop.is-open")) {
       state.resumeReservationAlert = true;
       return;
@@ -1528,7 +1521,6 @@
     updateMenuAuthView();
     clearUnavailableAccessData();
     updateAccessNavigation();
-    if (hasRefScheduleAccess()) await fetchScheduleCalendarEvents();
     setMenuStatus("");
   }
 
@@ -4520,6 +4512,7 @@
     if (state.activeTab === "calendar" && tabName !== "calendar") {
       state.calendarFetchToken += 1;
     }
+    const enteringReservations = tabName === "reservations" && state.activeTab !== tabName;
     state.activeTab = tabName;
     setStaffGroupOpen(false);
     document.querySelectorAll("[data-admin-tab]").forEach((button) => {
@@ -4534,6 +4527,7 @@
     byId("calendarAdminPanel").classList.toggle("is-active", tabName === "calendar");
     byId("menuAdminPanel").classList.toggle("is-active", tabName === "menu");
     byId("scheduleAdminPanel").classList.toggle("is-active", tabName === "schedule");
+    if (enteringReservations) void fetchReservations();
     if (tabName === "menu") void refreshMenuSession();
     if (tabName === "staff") void fetchEmployees();
     if (tabName === "calendar" && !state.calendarDataLoaded) void fetchStaffCalendarData();
@@ -4622,15 +4616,7 @@
     refs.reservationConfirmBtn.addEventListener("click", () => {
       void saveReservationStatus(state.reservationAlerts[0], "confirm", refs.reservationConfirmBtn);
     });
-    const refreshVisibleReservations = () => {
-      if (!document.hidden) void fetchReservations({ background: true });
-    };
-    window.setInterval(() => {
-      if (stopReservationWatch?.connected() && reservationBranches.every(({ dashboard }) =>
-        dashboard.recentlyChecked() && (!state.reservationTrash || dashboard.hasHistory()))) return;
-      refreshVisibleReservations();
-    }, 10000);
-    document.addEventListener("visibilitychange", refreshVisibleReservations);
+    byId("staffCalendarRefreshBtn").addEventListener("click", () => void fetchStaffCalendarData());
     refs.employeeAddBtn.addEventListener("click", openNewEmployeeEditor);
     refs.employeeRefreshBtn.addEventListener("click", () => void fetchEmployees());
     refs.employeeShowInactiveBtn.addEventListener("click", () => {
@@ -5016,11 +5002,6 @@
         updateMenuAuthView();
         clearUnavailableAccessData();
         updateAccessNavigation();
-        if (session && state.activeTab === "schedule" && state.scheduleDataLoaded) void fetchScheduleCalendarEvents();
-        if (session && state.activeTab === "menu" && !state.menuItems.length) void fetchMenuItems();
-        if (session && state.activeTab === "staff") void fetchEmployees();
-        if (canAccessTab("calendar") && state.activeTab === "calendar" && !state.calendarDataLoaded) void fetchStaffCalendarData();
-        if (canAccessTab("schedule") && state.activeTab === "schedule" && !state.scheduleDataLoaded) void fetchScheduleData();
       });
       void refreshMenuSession();
     } else {
