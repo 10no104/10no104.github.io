@@ -92,3 +92,14 @@ body[data-king-readonly] :is([data-reply], [data-quick-edit], [data-flavor-index
   opacity: 1;
   -webkit-text-fill-color: currentColor;
 }
+
+#kingPinForm[data-restoring] :is(label, input, button:disabled, .king-pin-help) { display: none; }
+#kingForgetBtn[hidden] { display: none; }
+#kingForgetBtn { width: 100%; margin-top: 14px; }
+.king-pin-help {
+  margin: 14px 0 0;
+  font-size: .8rem;
+  line-height: 1.55;
+  color: var(--muted);
+  word-break: keep-all;
+}
