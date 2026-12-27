@@ -580,6 +580,7 @@
 
   function reservationLists() {
     const items = [];
+    const replyDays = ReservationUI.serviceDays(14);
     let unansweredCount = 0;
     // Keep syncReservations' booking order even when a message changes from unsent to waiting.
     for (const item of state.reservations) {
@@ -591,22 +592,26 @@
       }
       if (item.status === "removed") continue;
       const contact = ReservationUI.contactStatus(item);
-      const unanswered = contact === "unsent" || contact === "waiting";
+      const service = ReservationUI.serviceDate(item);
+      const unanswered = (contact === "unsent" || contact === "waiting") && replyDays.includes(service);
       if (unanswered) unansweredCount++;
       if (state.reservationUnanswered) {
         if (unanswered) items.push(item);
-      } else if (state.reservationDate === "all" || ReservationUI.serviceDate(item) === state.reservationDate) {
+      } else if (state.reservationDate === "all" || service === state.reservationDate) {
         items.push(item);
       }
     }
     if (state.reservationTrash) items.reverse();
-    return { items, unansweredCount };
+    return { items, unansweredCount, replyDays };
   }
 
-  function renderReservationMetrics(items) {
+  function renderReservationMetrics(items, replyDays) {
     const downtown = items.filter((item) => item.branchKey === "downtown").length;
     const uptown = items.filter((item) => item.branchKey === "uptown").length;
-    const dateLabel = formatDateLabel(state.reservationTrash || state.reservationUnanswered ? "all" : state.reservationDate);
+    const shortDate = day => toSafeDate(day).toLocaleDateString("en-US", { month: "numeric", day: "numeric" });
+    const dateLabel = state.reservationUnanswered
+      ? `${shortDate(replyDays[0])} ~ ${shortDate(replyDays.at(-1))}`
+      : formatDateLabel(state.reservationTrash ? "all" : state.reservationDate);
     refs.metricSelectedDate.textContent = dateLabel;
     refs.metricReservationsLabel.textContent = state.reservationTrash ? "삭제된 예약"
       : state.reservationUnanswered ? "답장 미확인" : "예약";
@@ -632,9 +637,9 @@
       for (const metric of [refs.metricReservations, refs.metricDowntown, refs.metricUptown]) metric.textContent = "—";
       return;
     }
-    const { items, unansweredCount } = reservationLists();
+    const { items, unansweredCount, replyDays } = reservationLists();
     refs.reservationUnansweredBtn.textContent = `답장 미확인 ${unansweredCount}건`;
-    renderReservationMetrics(items);
+    renderReservationMetrics(items, replyDays);
     const visible = state.reservationTrash ? items.slice(0, state.trashLimit) : items;
     const more = items.length > visible.length
       ? `<button class="pill-btn" type="button" data-trash-more>삭제된 예약 더 보기 (${visible.length}/${items.length})</button>` : "";
