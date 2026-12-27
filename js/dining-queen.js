@@ -3000,8 +3000,13 @@ function renderStaffManualOrderPanel() {
       || (state.staffMenuLoaded ? "No available menu items." : "Loading staff menu…"))}</p>`;
     return;
   }
-  const categories = ["All", ...(previousStaffMenuItems().length ? ["Ordered here"] : []),
-    ...new Set(state.staffMenuItems.map(item => item.category || "Uncategorized"))];
+  const menuCategories = [...new Set(state.staffMenuItems.map(item => item.category || "Uncategorized"))];
+  const isDrinkCategory = category => /drink/i.test(category);
+  const categories = [
+    "All", ...menuCategories.filter(isDrinkCategory),
+    ...(previousStaffMenuItems().length ? ["Ordered here"] : []),
+    ...menuCategories.filter(category => !isDrinkCategory(category))
+  ];
   if (!categories.includes(state.staffMenuCategory)) state.staffMenuCategory = "All";
   panel.innerHTML = `
     <section class="staff-order-panel" aria-label="Add order">
