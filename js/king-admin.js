@@ -552,6 +552,8 @@
   }
 
   function renderReservationDayChips() {
+    refs.reservationDayChips.hidden = state.reservationUnanswered;
+    if (state.reservationUnanswered) return;
     const days = getReservationDays();
     const selected = state.reservationTrash ? null : state.reservationDate;
     refs.reservationDayChips.innerHTML = [
@@ -576,32 +578,47 @@
     });
   }
 
-  function getVisibleReservations() {
-    const items = state.reservations.filter((item) => {
-      if (item.reviewReason) return false;
-      if (state.reservationBranch !== "all" && item.branchKey !== state.reservationBranch) return false;
-      if (state.reservationTrash) return item.status === "removed";
-      return item.status !== "removed" && (state.reservationDate === "all" || ReservationUI.serviceDate(item) === state.reservationDate);
-    });
-    return state.reservationTrash ? items.reverse() : items;
+  function reservationLists() {
+    const items = [], unsent = [], waiting = [];
+    // The snapshot is already in booking order. Group all dates before filtering the regular list.
+    for (const item of state.reservations) {
+      if (item.reviewReason) continue;
+      if (state.reservationBranch !== "all" && item.branchKey !== state.reservationBranch) continue;
+      if (state.reservationTrash) {
+        if (item.status === "removed") items.push(item);
+        continue;
+      }
+      if (item.status === "removed") continue;
+      const contact = ReservationUI.contactStatus(item);
+      if (contact === "unsent") unsent.push(item);
+      if (contact === "waiting") waiting.push(item);
+      if (!state.reservationUnanswered &&
+          (state.reservationDate === "all" || ReservationUI.serviceDate(item) === state.reservationDate)) {
+        items.push(item);
+      }
+    }
+    if (state.reservationTrash) items.reverse();
+    return { items, unsent, waiting };
   }
 
-  function needsCustomerReply(item) {
-    const status = ReservationUI.contactStatus(item);
-    return status === "unsent" || status === "waiting";
+  function renderReplyGroup(status, label, items) {
+    if (!items.length) return "";
+    return `<h4 class="reservation-reply-group" data-reply-group="${status}">${label} <span>${items.length}건</span></h4>`
+      + items.map(item => renderReservationCard(item)).join("");
   }
 
   function renderReservationMetrics(items) {
     const downtown = items.filter((item) => item.branchKey === "downtown").length;
     const uptown = items.filter((item) => item.branchKey === "uptown").length;
-    refs.metricSelectedDate.textContent = formatDateLabel(state.reservationTrash ? "all" : state.reservationDate);
+    const dateLabel = formatDateLabel(state.reservationTrash || state.reservationUnanswered ? "all" : state.reservationDate);
+    refs.metricSelectedDate.textContent = dateLabel;
     refs.metricReservationsLabel.textContent = state.reservationTrash ? "삭제된 예약"
       : state.reservationUnanswered ? "답장 미확인" : "예약";
     refs.metricReservations.textContent = String(items.length);
     refs.metricDowntown.textContent = String(downtown);
     refs.metricUptown.textContent = String(uptown);
     const branchLabel = state.reservationBranch === "all" ? "전체" : formatBranchLabel(state.reservationBranch);
-    refs.reservationDateLabel.textContent = `${state.reservationTrash ? "휴지통" : formatDateLabel(state.reservationDate)} / ${branchLabel}`;
+    refs.reservationDateLabel.textContent = `${state.reservationTrash ? "휴지통" : dateLabel} / ${branchLabel}`;
   }
 
   function renderReservations() {
@@ -619,20 +636,24 @@
       for (const metric of [refs.metricReservations, refs.metricDowntown, refs.metricUptown]) metric.textContent = "—";
       return;
     }
-    const matching = getVisibleReservations();
-    const unanswered = state.reservationTrash ? [] : matching.filter(needsCustomerReply);
-    refs.reservationUnansweredBtn.textContent = `답장 미확인 ${unanswered.length}건`;
-    const items = state.reservationUnanswered ? unanswered : matching;
+    const { items, unsent, waiting } = reservationLists();
+    refs.reservationUnansweredBtn.textContent = `답장 미확인 ${unsent.length + waiting.length}건`;
+    if (state.reservationUnanswered) {
+      renderReservationMetrics([...unsent, ...waiting]);
+      refs.reservationList.innerHTML = renderReplyGroup("unsent", "문자 미발송", unsent)
+        + renderReplyGroup("waiting", "답장 대기", waiting)
+        || '<div class="empty-state">문자 미발송 또는 답장 대기 중인 예약이 없습니다.</div>';
+      return;
+    }
     renderReservationMetrics(items);
     const visible = state.reservationTrash ? items.slice(0, state.trashLimit) : items;
     const more = items.length > visible.length
       ? `<button class="pill-btn" type="button" data-trash-more>삭제된 예약 더 보기 (${visible.length}/${items.length})</button>` : "";
-    const review = state.reservationTrash || state.reservationUnanswered ? "" : ReservationUI.renderReviewQueue(
+    const review = state.reservationTrash ? "" : ReservationUI.renderReviewQueue(
       state.reservations.filter(item => state.reservationBranch === "all" || item.branchKey === state.reservationBranch),
       refs.reservationList
     );
-    const empty = state.reservationTrash ? "휴지통이 비어 있습니다."
-      : state.reservationUnanswered ? "문자 미발송 또는 답장 대기 중인 예약이 없습니다." : "현재 조건에 맞는 예약이 없습니다.";
+    const empty = state.reservationTrash ? "휴지통이 비어 있습니다." : "현재 조건에 맞는 예약이 없습니다.";
     refs.reservationList.innerHTML = review + (visible.length
       ? visible.map((item) => renderReservationCard(item)).join("") + more
       : `<div class="empty-state">${empty}</div>`);
@@ -764,7 +785,7 @@
       if (operation === "remove") refs.reservationRemoveDialog.close();
       if (edits) {
         refs.reservationEditor.close();
-        if (applied && !state.reservationTrash && state.reservationDate === ReservationUI.serviceDate(item)) {
+        if (applied && !state.reservationTrash && !state.reservationUnanswered && state.reservationDate === ReservationUI.serviceDate(item)) {
           const service = ReservationUI.serviceDate(edits);
           state.reservationDate = getReservationDays().includes(service) ? service : "all";
         }
