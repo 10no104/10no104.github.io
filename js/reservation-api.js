@@ -5,19 +5,20 @@ window.ReservationAPI = (()=> {
   const url = "https://pzhzdjsjfdzbzkhnaxmc.supabase.co";
   const apikey = "sb_publishable_3Ox2JIQXVLwusT-xzIMJ4g_YXTR5q8e";
 
-  async function rpc(name, args, token, ref) {
+  async function rpc(name, args, token, ref, viewToken) {
     try {
-      return await request(name, args, token, ref);
+      return await request(name, args, token, ref, viewToken);
     } catch (error) {
       window.ehwaReportError?.(`reservation-${name}`, error);
       throw error;
     }
   }
 
-  async function request(name, args, token, ref) {
+  async function request(name, args, token, ref, viewToken) {
     const headers = { apikey, "Content-Type": "application/json" };
     if (token) headers.Authorization = `Bearer ${token}`;
     if (ref) headers["x-king-ref-session"] = ref;
+    if (viewToken) headers["x-king-view-session"] = viewToken;
     const response = await fetch(`${url}/rest/v1/rpc/reservation_${name}`, {
       method: "POST", headers, body: JSON.stringify(args), cache: "no-store",
       signal: AbortSignal.timeout(20000)
@@ -82,8 +83,8 @@ window.ReservationAPI = (()=> {
       invalidate() { invalidation++; checkedAt = 0; },
       hasHistory() { return Boolean(cache?.full); },
       recentlyChecked() { return checkedAt > 0 && Date.now() - checkedAt < safetyCheckMs; },
-      async read(token, ref, full = true) {
-        if (!token && !ref) throw new Error("Login required");
+      async read(token, ref, full = true, viewToken = null) {
+        if (!token && !ref && !viewToken) throw new Error("Login required");
         const start = generation;
         const changes = invalidation;
         const started = Date.now();
@@ -92,7 +93,7 @@ window.ReservationAPI = (()=> {
         let result;
         if (!full && supportsCompact) {
           try {
-            result = await rpc("dashboard", { ...args, p_include_history: false }, token, ref);
+            result = await rpc("dashboard", { ...args, p_include_history: false }, token, ref, viewToken);
           } catch (error) {
             // Allow the existing full RPC during a schema-cache refresh or rollback.
             if (error.code !== "PGRST202" || start !== generation) throw error;
@@ -102,7 +103,7 @@ window.ReservationAPI = (()=> {
         if (full || !supportsCompact) {
           full = true;
           if (!cache?.full) args.p_revision = null;
-          result = await rpc("dashboard", args, token, ref);
+          result = await rpc("dashboard", args, token, ref, viewToken);
         }
         if (start !== generation) throw new Error("Session changed");
         if (result && (!cache || result.revision > cache.revision ||

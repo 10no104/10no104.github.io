@@ -1,11 +1,10 @@
-(function () {
+KingAccess.start({
+  url: "https://pzhzdjsjfdzbzkhnaxmc.supabase.co",
+  anonKey: "sb_publishable_3Ox2JIQXVLwusT-xzIMJ4g_YXTR5q8e"
+}, function (access) {
   "use strict";
+  const { config: SUPABASE_CONFIG, viewer, viewToken, supabaseClient, lock } = access;
 
-  const SUPABASE_CONFIG = {
-    url: "https://pzhzdjsjfdzbzkhnaxmc.supabase.co",
-    anonKey: "sb_publishable_3Ox2JIQXVLwusT-xzIMJ4g_YXTR5q8e"
-  };
-  const KING_REF_SESSION_KEY = "ehwa:king:ref-session";
   const TRASH_PAGE_SIZE = 30;
   const {
     escapeHtml, formatInputDate, addDays, toSafeDate, formatDateLabel, parseGuestCount,
@@ -121,10 +120,8 @@
     }
   };
 
-  const supabaseClient = window.supabase?.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey);
-  const branchStatus = KingStatus.create(supabaseClient, reservationBranches, ASSET_PREFIX);
+  const branchStatus = KingStatus.create(viewer, reservationBranches, ASSET_PREFIX);
   let refSupabaseClient = null;
-  let refSessionExpiryTimer = null;
 
   function hasAdminAccess() {
     return Boolean(state.menuSession?.access_token);
@@ -135,20 +132,12 @@
     return new Date(state.refSession.expires_at).getTime() > Date.now();
   }
 
-  function hasRefCalendarAccess() {
-    return hasActiveRefSession() && state.refSession.can_view_calendar === true;
-  }
-
   function hasRefScheduleAccess() {
     return hasActiveRefSession() && state.refSession.can_manage_schedule === true;
   }
 
-  function canAccessTab(tabName) {
-    if (tabName === "reservations") return true;
-    if (tabName === "calendar") return hasAdminAccess() || hasRefCalendarAccess();
-    if (tabName === "schedule") return hasAdminAccess() || hasRefScheduleAccess();
-    if (tabName === "status" || tabName === "menu" || tabName === "staff") return hasAdminAccess();
-    return false;
+  function canEditSchedule() {
+    return hasAdminAccess() || hasRefScheduleAccess();
   }
 
   function createRefSupabaseClient(token) {
@@ -166,46 +155,12 @@
     });
   }
 
-  function persistRefSession(session) {
+  function startRefSession(session) {
     state.refSession = session;
-    refSupabaseClient = createRefSupabaseClient(session?.token);
-    window.clearTimeout(refSessionExpiryTimer);
-    const expiresIn = Math.max(0, new Date(session?.expires_at).getTime() - Date.now());
-    refSessionExpiryTimer = window.setTimeout(() => {
-      clearRefSessionState();
-      clearUnavailableAccessData();
-      updateAccessNavigation();
-      setActiveTab("reservations");
-    }, Math.min(expiresIn, 2147483647));
-    try {
-      window.sessionStorage.setItem(KING_REF_SESSION_KEY, JSON.stringify(session));
-    } catch (_error) {
-      // The in-memory session still works when browser storage is unavailable.
-    }
-  }
-
-  function clearRefSessionState() {
-    window.clearTimeout(refSessionExpiryTimer);
-    refSessionExpiryTimer = null;
-    state.refSession = null;
-    refSupabaseClient = null;
-    try {
-      window.sessionStorage.removeItem(KING_REF_SESSION_KEY);
-    } catch (_error) {
-      // Ignore unavailable browser storage.
-    }
-  }
-
-  function restoreRefSession() {
-    try {
-      const stored = JSON.parse(window.sessionStorage.getItem(KING_REF_SESSION_KEY) || "null");
-      if (!stored?.token || !stored?.expires_at || new Date(stored.expires_at).getTime() <= Date.now()) {
-        clearRefSessionState();
-        return;
-      }
-      persistRefSession(stored);
-    } catch (_error) {
-      clearRefSessionState();
+    refSupabaseClient = createRefSupabaseClient(session.token);
+    const expiresIn = new Date(session.expires_at).getTime() - Date.now();
+    if (expiresIn > 0 && expiresIn < 28800000) {
+      window.setTimeout(() => { if (!hasAdminAccess()) lock(); }, expiresIn);
     }
   }
 
@@ -218,16 +173,13 @@
         preferences: "noble_staff_preferences"
       };
     }
-    if (hasRefCalendarAccess() && refSupabaseClient) {
-      return {
-        client: refSupabaseClient,
-        isAdmin: false,
-        staff: "king_ref_staff_directory",
-        availability: "king_ref_staff_availability",
-        preferences: "king_ref_staff_preferences"
-      };
-    }
-    return null;
+    return {
+      client: viewer,
+      isAdmin: false,
+      staff: "king_ref_staff_directory",
+      availability: "king_ref_staff_availability",
+      preferences: "king_ref_staff_preferences"
+    };
   }
 
   function getScheduleAccess() {
@@ -243,19 +195,13 @@
         events: "king_schedule_calendar_events"
       };
     }
-    if (hasRefScheduleAccess() && refSupabaseClient) {
-      return {
-        client: refSupabaseClient,
-        isAdmin: false,
-        staff: "king_ref_staff_directory",
-        availability: "king_ref_staff_availability",
-        preferences: "king_ref_staff_preferences",
-        weeks: "king_ref_schedule_weeks",
-        shifts: "king_ref_schedule_shifts",
-        events: "king_ref_schedule_calendar_events"
-      };
-    }
-    return null;
+    return {
+      ...getCalendarAccess(),
+      client: hasRefScheduleAccess() ? refSupabaseClient : viewer,
+      weeks: "king_ref_schedule_weeks",
+      shifts: "king_ref_schedule_shifts",
+      events: "king_ref_schedule_calendar_events"
+    };
   }
 
   function byId(id) {
@@ -461,7 +407,7 @@
   let reservationSession = "";
 
   function updateReservationAccess() {
-    const session = state.menuSession?.user?.id || state.menuSession?.access_token || state.refSession?.token || "";
+    const session = state.menuSession?.access_token || viewToken;
     if (reservationSession === session) return;
     reservationSession = session;
     state.reservationUnanswered = false;
@@ -473,8 +419,7 @@
   }
 
   async function readReservations(branch) {
-    const snapshot = await branch.dashboard.read(state.menuSession?.access_token,
-      hasAdminAccess() ? null : state.refSession?.token, state.reservationTrash);
+    const snapshot = await branch.dashboard.read(null, null, state.reservationTrash, viewToken);
     return snapshot.rows.map(item => ({ ...item, branch: branch.label }));
   }
 
@@ -511,11 +456,6 @@
 
   async function fetchReservations() {
     ReservationUI.refreshContactDay();
-    if (!hasAdminAccess() && !hasActiveRefSession()) {
-      setReservationStatus("예약을 보려면 관리자 또는 REF로 로그인해 주세요.");
-      refs.reservationList.innerHTML = '<div class="empty-state">로그인 후 예약을 볼 수 있습니다.</div>';
-      return;
-    }
     if (state.reservationLoading || state.reservationSaving) return;
     const request = ++state.reservationRequest;
     const readingTrash = state.reservationTrash;
@@ -524,15 +464,12 @@
     const results = await Promise.allSettled(reservationBranches.map(readReservations));
     if (request !== state.reservationRequest) return;
     state.reservationLoading = false;
+    if (results.some(result => result.reason?.denied)) return lock();
     const failed = [];
     const items = results.flatMap((result, index) => {
       if (result.status === "fulfilled") return result.value;
       const branch = reservationBranches[index];
       failed.push(branch.label);
-      if (result.reason?.denied) {
-        branch.dashboard.clear();
-        return [];
-      }
       return state.reservations.filter((item) => item.branchKey === branch.key);
     });
     syncReservations(items);
@@ -652,6 +589,9 @@
     refs.reservationList.innerHTML = review + (visible.length
       ? visible.map((item) => renderReservationCard(item)).join("") + more
       : `<div class="empty-state">${empty}</div>`);
+    if (!hasAdminAccess()) {
+      refs.reservationList.querySelectorAll("[data-reply]").forEach(button => { button.disabled = true; });
+    }
   }
 
   function renderReservationAlert(open = false) {
@@ -674,6 +614,9 @@
     byId("reservationAlertTitle").textContent = alertTitle(item);
     refs.reservationAlertCount.textContent = refs.reservationAlertsBtn.textContent;
     refs.reservationAlertDetails.innerHTML = renderReservationCard(item, true);
+    if (!hasAdminAccess()) {
+      refs.reservationAlertDetails.querySelectorAll("[data-reply]").forEach(button => { button.disabled = true; });
+    }
     refs.reservationAlertError.textContent = "";
     refs.reservationConfirmBtn.textContent = hasAdminAccess() ? "예약 확인" : "로그인 후 확인";
     if (!refs.reservationAlert.open) refs.reservationAlert.showModal();
@@ -744,7 +687,7 @@
     setReservationSaving(refs.reservationEditSave, true);
     refs.reservationEditError.textContent = "";
     try {
-      await ReservationAPI.staff(branchKey, "create", details, state.menuSession.access_token);
+      await ReservationAPI.staff(branchKey, "create", details, await reservationEditorToken());
       refs.reservationEditor.close();
       state.reservationBranch = branchKey;
       state.reservationTrash = false;
@@ -763,6 +706,12 @@
     await fetchReservations();
   }
 
+  async function reservationEditorToken() {
+    const { data, error } = await supabaseClient.auth.getSession();
+    if (error || !data.session?.access_token) throw new Error("관리자 로그인 필요");
+    return data.session.access_token;
+  }
+
   async function saveReservationStatus(item, operation, button, edits = null) {
     if (!item || state.reservationSaving || !requireReservationAdmin()) return;
     const branch = reservationBranches.find(entry => entry.key === item.branchKey);
@@ -775,7 +724,7 @@
     refs.reservationEditError.textContent = "";
     try {
       const { rows, applied } = await writeReservation({
-        item, operation, edits, accessToken: state.menuSession.access_token, readRows: () => readReservations(branch)
+        item, operation, edits, accessToken: await reservationEditorToken(), readRows: () => readReservations(branch)
       });
       if (operation === "remove") refs.reservationRemoveDialog.close();
       if (edits) {
@@ -916,23 +865,17 @@
   }
 
   async function fetchEmployees() {
-    if (!supabaseClient || !state.menuSession) {
-      setEmployeeStatus("관리자 로그인 후 사용할 수 있습니다.", "error");
-      refs.employeeCountLabel.textContent = "로그인 필요";
-      refs.accessRequestList.innerHTML = '<div class="empty-state">로그인이 필요합니다.</div>';
-      refs.employeeList.innerHTML = '<div class="empty-state">로그인이 필요합니다.</div>';
-      return;
-    }
-
+    const admin = hasAdminAccess();
     setEmployeeStatus("직원 데이터를 불러오는 중...");
-    const requestResult = await fetchAccessRequestRows();
+    const [requestResult, employeeResult] = await Promise.all(admin
+      ? [fetchAccessRequestRows(), fetchEmployeeRefRows()]
+      : [viewer.rpc("king_view_access_requests"), viewer.rpc("king_view_employees")]);
+    if (admin !== hasAdminAccess()) return;
 
     if (requestResult.error) {
       setEmployeeStatus(requestResult.error.message || "요청을 불러오지 못했습니다.", "error");
       return;
     }
-
-    const employeeResult = await fetchEmployeeRefRows();
 
     if (employeeResult.error) {
       setEmployeeStatus(employeeResult.error.message || "직원 목록을 불러오지 못했습니다.", "error");
@@ -965,15 +908,6 @@
 
   async function fetchStaffCalendarData() {
     const access = getCalendarAccess();
-    if (!access) {
-      state.calendarDataLoaded = false;
-      state.calendarStaff = [];
-      state.calendarAvailability = [];
-      setStaffCalendarStatus("REF 또는 관리자 로그인이 필요합니다.", "error");
-      renderStaffCalendar();
-      return;
-    }
-
     const fetchToken = ++state.calendarFetchToken;
     setStaffCalendarStatus("직원 달력 데이터를 불러오는 중...");
 
@@ -1347,44 +1281,6 @@
     if (state.resumeReservationAlert) renderReservationAlert(true);
   }
 
-  function clearUnavailableAccessData() {
-    if (!hasAdminAccess()) {
-      state.accessRequests = [];
-      state.employees = [];
-      state.menuItems = [];
-      state.commonMenu = null;
-      state.menuNumbers = {};
-      state.menuOrderRows = [];
-      renderEmployees();
-      renderMenu();
-    }
-
-    if (!hasAdminAccess() && !hasRefCalendarAccess()) {
-      state.calendarFetchToken += 1;
-      state.calendarDataLoaded = false;
-      state.calendarStaff = [];
-      state.calendarAvailability = [];
-      state.calendarSelectedStaffKey = "";
-      setStaffCalendarStatus("");
-      renderStaffCalendar();
-    }
-
-    if (!hasAdminAccess() && !hasRefScheduleAccess()) {
-      state.scheduleFetchToken += 1;
-      state.scheduleDataLoaded = false;
-      state.scheduleCalendarEvents = [];
-      state.scheduleWeeks = [];
-      state.scheduleAvailability = [];
-      state.scheduleStaff = [];
-      state.scheduleWeek = null;
-      state.scheduleShifts = [];
-      state.scheduleShiftNotes = new Map();
-      setScheduleStatus("");
-      setScheduleCalendarEventStatus("");
-      renderScheduleBoard({ preserveBoardEdits: false });
-    }
-  }
-
   function setStaffGroupOpen(open) {
     refs.staffGroupToggle.setAttribute("aria-expanded", String(open));
     refs.staffGroupOptions.hidden = !open;
@@ -1393,10 +1289,11 @@
   function updateAccessNavigation() {
     const adminAccess = hasAdminAccess();
     const refAccess = hasActiveRefSession();
+    document.body.toggleAttribute("data-king-readonly", !adminAccess);
+    document.body.toggleAttribute("data-schedule-readonly", !canEditSchedule());
+    refs.scheduleBoard.inert = refs.scheduleStaffList.inert = !canEditSchedule();
+    document.querySelectorAll("[data-admin-tab]").forEach(button => { button.hidden = false; });
     updateReservationAccess();
-    document.querySelectorAll("[data-admin-tab]").forEach((button) => {
-      button.hidden = !canAccessTab(button.dataset.adminTab);
-    });
     refs.staffGroup.hidden = !refs.staffGroupOptions.querySelector("[data-admin-tab]:not([hidden])");
     if (refs.staffGroup.hidden) setStaffGroupOpen(false);
     const nav = document.querySelector(".admin-tabs");
@@ -1408,30 +1305,18 @@
       ? "관리자 로그인됨"
       : refAccess
         ? "REF 로그인됨"
-        : "권한 로그인";
+        : "편집 로그인";
     refs.kingAccessButton.classList.toggle("primary", adminAccess || refAccess);
     refs.kingAccessSummary.textContent = adminAccess
       ? `관리자 · ${state.menuSession.user?.email || "Supabase 계정"}`
       : refAccess
-        ? `${state.refSession.label || "King REF"} · 달력/스케줄 사용 가능`
-        : "로그인 후 예약을 볼 수 있습니다.";
+        ? `${state.refSession.label || "King REF"} · ${hasRefScheduleAccess() ? "스케줄 편집" : "조회 전용"}`
+        : "PIN 로그인 · 조회 전용";
     refs.kingAccessLogoutBtn.hidden = !adminAccess && !refAccess;
     refs.kingAccessLogoutBtn.textContent = adminAccess ? "관리자 로그아웃" : "REF 로그아웃";
     refs.kingRefLoginForm.hidden = adminAccess || refAccess;
     refs.kingAdminLoginForm.hidden = adminAccess;
     refs.reservationConfirmBtn.textContent = adminAccess ? "예약 확인" : "로그인 후 확인";
-    if (!adminAccess) {
-      refs.reservationRemoveDialog.close();
-      refs.reservationEditor.close();
-      if (state.reservationTrash) {
-        state.reservationTrash = false;
-        renderReservations();
-      }
-    }
-
-    if (!canAccessTab(state.activeTab) && byId("reservationsAdminPanel")) {
-      setActiveTab("reservations");
-    }
   }
 
   async function signInKingRef(event) {
@@ -1453,7 +1338,7 @@
       return;
     }
 
-    persistRefSession(data);
+    startRefSession(data);
     refs.kingRefInput.value = "";
     state.calendarDataLoaded = false;
     state.scheduleDataLoaded = false;
@@ -1484,7 +1369,12 @@
     updateMenuAuthView();
     updateAccessNavigation();
     setStatus("관리자 권한으로 로그인했습니다.", "success");
-    if (state.activeTab === "menu" && !state.menuItems.length) await fetchMenuItems();
+    state.calendarDataLoaded = state.scheduleDataLoaded = false;
+    if (state.activeTab === "staff") void fetchEmployees();
+    if (state.activeTab === "schedule") void fetchScheduleData();
+    if (state.activeTab === "calendar") void fetchStaffCalendarData();
+    if (state.menuItems.length) renderMenu();
+    else if (state.activeTab === "menu") void fetchMenuItems();
     return true;
   }
 
@@ -1500,43 +1390,14 @@
     closeKingAccessModal();
   }
 
-  async function signOutRefAccess() {
-    const client = refSupabaseClient;
-    if (client) await client.rpc("king_end_ref_session");
-    clearRefSessionState();
-    clearUnavailableAccessData();
-    updateAccessNavigation();
-    setActiveTab("reservations");
-  }
-
-  async function signOutKingAccess() {
-    if (hasAdminAccess()) await signOutMenuAdmin();
-    else if (hasActiveRefSession()) await signOutRefAccess();
-    updateAccessNavigation();
-    closeKingAccessModal();
+  function signOutKingAccess() {
+    lock();
   }
 
   function updateMenuAuthView() {
-    const signedIn = Boolean(state.menuSession?.access_token);
-    refs.menuAuthCard.hidden = signedIn;
-    refs.menuWorkspace.hidden = !signedIn;
-    refs.menuSessionLabel.textContent = signedIn ? state.menuSession.user?.email || "로그인됨" : "로그인이 필요합니다";
-  }
-
-  async function refreshMenuSession() {
-    if (!supabaseClient) {
-      setMenuAuthStatus("Supabase 클라이언트를 불러오지 못했습니다.", "error");
-      return;
-    }
-    const { data, error } = await supabaseClient.auth.getSession();
-    if (error) {
-      setMenuAuthStatus(error.message, "error");
-      return;
-    }
-    state.menuSession = data.session;
-    updateMenuAuthView();
-    updateAccessNavigation();
-    if (state.menuSession && state.activeTab === "menu" && !state.menuItems.length) await fetchMenuItems();
+    refs.menuAuthCard.hidden = true;
+    refs.menuWorkspace.hidden = false;
+    refs.menuSessionLabel.textContent = hasAdminAccess() ? state.menuSession.user?.email || "관리자" : "조회 전용";
   }
 
   async function signInMenuAdmin() {
@@ -1547,20 +1408,10 @@
     refs.menuAdminPassword.value = "";
   }
 
-  async function signOutMenuAdmin() {
-    if (!supabaseClient) return;
-    await supabaseClient.auth.signOut();
-    state.menuSession = null;
-    updateMenuAuthView();
-    clearUnavailableAccessData();
-    updateAccessNavigation();
-    setMenuStatus("");
-  }
-
   async function fetchMenuItems() {
     if (!supabaseClient) return;
     setMenuStatus("메뉴를 불러오는 중...");
-    const { data, error } = await supabaseClient
+    const { data, error } = await (hasAdminAccess() ? supabaseClient : viewer)
       .from("menu_items")
       .select(MENU_SELECT)
       .order("sort_order", { ascending: true, nullsFirst: false })
@@ -1801,7 +1652,7 @@
             <div class="menu-diff ${notes.length ? "has-diff" : ""}">${notes.join(" · ") || "메뉴 정보 및 사진 동일"}</div>
             ${KingMenu.branches.map(branch => renderFamilySide(card, branch)).join("")}
           </div>
-          <span class="menu-family-toggle">개별 메뉴 보기 · 편집</span>
+          <span class="menu-family-toggle">개별 메뉴 보기</span>
         </summary>
         <div class="menu-family-rows">${details.map(renderComparisonRow).join("")}</div>
       </details>`;
@@ -1968,6 +1819,9 @@
       start.disabled = rows.length < 2;
       start.textContent = state.menuSearch.trim() ? "검색 해제 후 순서 변경" : "메뉴 순서 변경";
       menuCatalog.render(matches, state.menuBranch, branchItems(), numbers);
+      if (!hasAdminAccess()) {
+        byId("menuCatalog").querySelectorAll("[data-quick-edit]").forEach(button => { button.disabled = true; });
+      }
       return;
     }
     state.menuOrderNeedsSync = state.menuBranch === "both" && state.commonMenu.needsSync(view);
@@ -2011,22 +1865,14 @@
     syncCategoryOrder();
     refreshCategoryControls();
     renderMenuModePanels();
-    if (!state.menuSession) {
-      menuCatalog.clear();
-      closeMenuEditor();
-      byId("flavorDialog").close();
-      closeCategoryOrderModal();
-      destroySortable("visual");
-      destroySortable("all");
-      destroySortable("category");
-      destroySortable("menu");
-      return;
-    }
     if (state.menuMode === "manage") {
       renderOrderPanel();
     } else if (state.menuMode === "flavors") {
       destroySortable("menu");
       flavorPanel.render(state.menuBranch, branchItems(), state.menuNumbers[state.menuBranch]);
+      if (!hasAdminAccess()) {
+        byId("flavorGroupList").querySelectorAll("[data-flavor-index]").forEach(button => { button.disabled = true; });
+      }
     } else {
       renderComparisonPanel();
     }
@@ -2600,12 +2446,6 @@
 
   async function fetchScheduleCalendarEvents() {
     const access = getScheduleAccess();
-    if (!access) {
-      state.scheduleCalendarEvents = [];
-      renderScheduleMonthCalendar();
-      return;
-    }
-
     let query = access.client
       .from(access.events)
       .select("id,event_date,title")
@@ -2634,8 +2474,8 @@
     }
 
     const access = getScheduleAccess();
-    if (!access) {
-      setScheduleCalendarEventStatus("REF 또는 관리자 로그인이 필요합니다.", "error");
+    if (!canEditSchedule()) {
+      setScheduleCalendarEventStatus("스케줄 편집 로그인이 필요합니다.", "error");
       return;
     }
 
@@ -2665,8 +2505,8 @@
     const target = state.scheduleCalendarEvents.find((item) => item.id === id);
     if (!target) return;
     const access = getScheduleAccess();
-    if (!access) {
-      setScheduleCalendarEventStatus("REF 또는 관리자 로그인이 필요합니다.", "error");
+    if (!canEditSchedule()) {
+      setScheduleCalendarEventStatus("스케줄 편집 로그인이 필요합니다.", "error");
       return;
     }
 
@@ -2767,7 +2607,6 @@
   }
 
   function getStaffCalendarPool() {
-    if (!hasAdminAccess() && !hasRefCalendarAccess()) return [];
     const source = state.calendarStaff.length
       ? state.calendarStaff
       : (state.scheduleStaff.length ? state.scheduleStaff : FALLBACK_SERVER_REFS.map(normalizeStaffRef).filter(Boolean));
@@ -3519,12 +3358,6 @@
 
   async function fetchScheduleData() {
     const access = getScheduleAccess();
-    if (!access) {
-      setScheduleStatus("REF 또는 관리자 로그인이 필요합니다.", "error");
-      renderScheduleBoard();
-      return;
-    }
-
     const fetchToken = ++state.scheduleFetchToken;
     state.scheduleWeekStart = getScheduleWeekStart();
     const selectedWeekStart = state.scheduleWeekStart;
@@ -4413,6 +4246,7 @@
   }
 
   async function ensureScheduleWeek(access) {
+    if (!canEditSchedule()) throw new Error("스케줄 편집 로그인이 필요합니다.");
     const existing = await access.client
       .from(access.weeks)
       .select("id,week_start,status,note")
@@ -4442,8 +4276,8 @@
 
   async function saveScheduleWeek() {
     const access = getScheduleAccess();
-    if (!access) {
-      setScheduleStatus("REF 또는 관리자 로그인이 필요합니다.", "error");
+    if (!canEditSchedule()) {
+      setScheduleStatus("스케줄 편집 로그인이 필요합니다.", "error");
       return;
     }
 
@@ -4488,8 +4322,8 @@
 
   async function resetScheduleWeek() {
     const access = getScheduleAccess();
-    if (!access) {
-      setScheduleStatus("REF 또는 관리자 로그인이 필요합니다.", "error");
+    if (!canEditSchedule()) {
+      setScheduleStatus("스케줄 편집 로그인이 필요합니다.", "error");
       return;
     }
 
@@ -4537,7 +4371,6 @@
   }
 
   function setActiveTab(tabName) {
-    if (!canAccessTab(tabName)) tabName = "reservations";
     if (state.activeTab === "schedule" && tabName !== "schedule") {
       // Do not let an in-flight background request overwrite an in-progress board.
       state.scheduleFetchToken += 1;
@@ -4561,7 +4394,7 @@
     byId("menuAdminPanel").classList.toggle("is-active", tabName === "menu");
     byId("scheduleAdminPanel").classList.toggle("is-active", tabName === "schedule");
     if (enteringReservations) void fetchReservations();
-    if (tabName === "menu") void refreshMenuSession();
+    if (tabName === "menu" && !state.menuItems.length) void fetchMenuItems();
     if (tabName === "staff") void fetchEmployees();
     if (tabName === "calendar" && !state.calendarDataLoaded) void fetchStaffCalendarData();
     if (tabName === "schedule") {
@@ -4595,8 +4428,7 @@
 
     ReservationUI.onServiceDayChange((today, previous) => {
       if (state.reservationDate === previous) state.reservationDate = today;
-      if (hasAdminAccess() || hasActiveRefSession()) renderReservations();
-      else renderReservationDayChips();
+      renderReservations();
     });
     refs.reservationDayChips.addEventListener("click", (event) => {
       const button = event.target.closest("[data-reservation-date]");
@@ -4627,7 +4459,6 @@
       renderReservations();
     });
     refs.reservationTrashBtn.addEventListener("click", () => {
-      if (!requireReservationAdmin()) return;
       state.reservationUnanswered = false;
       state.reservationTrash = !state.reservationTrash;
       state.trashLimit = TRASH_PAGE_SIZE;
@@ -4879,7 +4710,7 @@
     document.addEventListener("click", event => {
       if (!event.target.closest(".menu-more summary")) more.open = false;
     });
-    refs.menuSignOutBtn.addEventListener("click", () => void signOutMenuAdmin());
+    refs.menuSignOutBtn.addEventListener("click", signOutKingAccess);
     refs.menuRefreshBtn.addEventListener("click", () => void fetchMenuItems());
     refs.menuAddBtn.addEventListener("click", () => openMenuEditor());
     refs.menuSearchInput.addEventListener("input", (event) => {
@@ -5009,7 +4840,6 @@
 
   function bootstrap() {
     cacheRefs();
-    restoreRefSession();
     refs.todayHeading.textContent = new Intl.DateTimeFormat("ko-KR", {
       weekday: "long",
       month: "long",
@@ -5034,19 +4864,15 @@
     updateAccessNavigation();
     setActiveTab("reservations");
     if (window.location.hash === "#login") openKingAccessModal(true);
-    if (supabaseClient) {
-      supabaseClient.auth.onAuthStateChange((_event, session) => {
-        state.menuSession = session;
-        updateMenuAuthView();
-        clearUnavailableAccessData();
-        updateAccessNavigation();
-      });
-      void refreshMenuSession();
-    } else {
-      setMenuAuthStatus("Supabase 클라이언트를 불러오지 못했습니다.", "error");
-    }
-    void fetchReservations();
+    supabaseClient.auth.onAuthStateChange((event, session) => {
+      if (event === "TOKEN_REFRESHED" && state.menuSession) state.menuSession = session;
+      if (event === "SIGNED_OUT" && state.menuSession) lock();
+    });
   }
 
   bootstrap();
-})();
+  return () => Promise.allSettled([
+    state.menuSession && supabaseClient.auth.signOut({ scope: "local" }),
+    refSupabaseClient?.rpc("king_end_ref_session")
+  ]);
+});
