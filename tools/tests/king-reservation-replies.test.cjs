@@ -17,8 +17,8 @@ function view(state) {
   const ctx = vm.createContext({ state, ReservationUI });
   vm.runInContext(readFunction(ui, "contactStatus") + "\nReservationUI.contactStatus = contactStatus;", ctx);
   vm.runInContext(readFunction(king, "reservationLists"), ctx);
-  const groups = ctx.reservationLists();
-  return Object.fromEntries(Object.entries(groups).map(([key, rows]) => [key, Array.from(rows, row => row.id)]));
+  const { items, unansweredCount } = ctx.reservationLists();
+  return { items: Array.from(items, row => row.id), unansweredCount };
 }
 
 function bookings() {
@@ -42,24 +42,25 @@ test("the reply count spans all dates even when the regular list shows a single 
   const state = bookings();
   const lists = view(state);
   assert.deepEqual(lists.items, ["sent", "phone", "unknown", "done"]);
-  assert.deepEqual(lists.unsent, ["later", "far"]);
-  assert.deepEqual(lists.waiting, ["sent"]);
+  assert.equal(lists.unansweredCount, 3);
   state.reservationUnanswered = true;
   state.reservationDate = "2026-12-30";
-  assert.deepEqual(view(state), { ...lists, items: [] });
+  assert.deepEqual(view(state), { items: ["sent", "later", "far"], unansweredCount: 3 });
   state.reservationBranch = "uptown";
-  assert.deepEqual(view(state), { items: [], unsent: ["far"], waiting: [] });
+  assert.deepEqual(view(state), { items: ["far"], unansweredCount: 1 });
 });
 
-test("sending moves a booking to waiting and a reply removes it from both groups", () => {
+test("mixed reply states stay in booking order after sending, and replies leave the list", () => {
   const state = bookings();
   state.reservationUnanswered = true;
   const later = state.reservations.find(row => row.id === "later");
+  const before = view(state);
+  assert.deepEqual(before.items, ["sent", "later", "far"]);
   later.messageSent = true;
-  assert.deepEqual(view(state), { items: [], unsent: ["far"], waiting: ["sent", "later"] });
+  assert.deepEqual(view(state), before);
   later.replied = true;
-  assert.deepEqual(view(state), { items: [], unsent: ["far"], waiting: ["sent"] });
+  assert.deepEqual(view(state), { items: ["sent", "far"], unansweredCount: 2 });
   state.reservationUnanswered = false;
   state.reservationTrash = true;
-  assert.deepEqual(view(state), { items: ["trash"], unsent: [], waiting: [] });
+  assert.deepEqual(view(state), { items: ["trash"], unansweredCount: 0 });
 });

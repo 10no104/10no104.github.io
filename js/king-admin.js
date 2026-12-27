@@ -579,8 +579,9 @@
   }
 
   function reservationLists() {
-    const items = [], unsent = [], waiting = [];
-    // The snapshot is already in booking order. Group all dates before filtering the regular list.
+    const items = [];
+    let unansweredCount = 0;
+    // Keep syncReservations' booking order even when a message changes from unsent to waiting.
     for (const item of state.reservations) {
       if (item.reviewReason) continue;
       if (state.reservationBranch !== "all" && item.branchKey !== state.reservationBranch) continue;
@@ -590,21 +591,16 @@
       }
       if (item.status === "removed") continue;
       const contact = ReservationUI.contactStatus(item);
-      if (contact === "unsent") unsent.push(item);
-      if (contact === "waiting") waiting.push(item);
-      if (!state.reservationUnanswered &&
-          (state.reservationDate === "all" || ReservationUI.serviceDate(item) === state.reservationDate)) {
+      const unanswered = contact === "unsent" || contact === "waiting";
+      if (unanswered) unansweredCount++;
+      if (state.reservationUnanswered) {
+        if (unanswered) items.push(item);
+      } else if (state.reservationDate === "all" || ReservationUI.serviceDate(item) === state.reservationDate) {
         items.push(item);
       }
     }
     if (state.reservationTrash) items.reverse();
-    return { items, unsent, waiting };
-  }
-
-  function renderReplyGroup(status, label, items) {
-    if (!items.length) return "";
-    return `<h4 class="reservation-reply-group" data-reply-group="${status}">${label} <span>${items.length}건</span></h4>`
-      + items.map(item => renderReservationCard(item)).join("");
+    return { items, unansweredCount };
   }
 
   function renderReservationMetrics(items) {
@@ -636,24 +632,18 @@
       for (const metric of [refs.metricReservations, refs.metricDowntown, refs.metricUptown]) metric.textContent = "—";
       return;
     }
-    const { items, unsent, waiting } = reservationLists();
-    refs.reservationUnansweredBtn.textContent = `답장 미확인 ${unsent.length + waiting.length}건`;
-    if (state.reservationUnanswered) {
-      renderReservationMetrics([...unsent, ...waiting]);
-      refs.reservationList.innerHTML = renderReplyGroup("unsent", "문자 미발송", unsent)
-        + renderReplyGroup("waiting", "답장 대기", waiting)
-        || '<div class="empty-state">문자 미발송 또는 답장 대기 중인 예약이 없습니다.</div>';
-      return;
-    }
+    const { items, unansweredCount } = reservationLists();
+    refs.reservationUnansweredBtn.textContent = `답장 미확인 ${unansweredCount}건`;
     renderReservationMetrics(items);
     const visible = state.reservationTrash ? items.slice(0, state.trashLimit) : items;
     const more = items.length > visible.length
       ? `<button class="pill-btn" type="button" data-trash-more>삭제된 예약 더 보기 (${visible.length}/${items.length})</button>` : "";
-    const review = state.reservationTrash ? "" : ReservationUI.renderReviewQueue(
+    const review = state.reservationTrash || state.reservationUnanswered ? "" : ReservationUI.renderReviewQueue(
       state.reservations.filter(item => state.reservationBranch === "all" || item.branchKey === state.reservationBranch),
       refs.reservationList
     );
-    const empty = state.reservationTrash ? "휴지통이 비어 있습니다." : "현재 조건에 맞는 예약이 없습니다.";
+    const empty = state.reservationTrash ? "휴지통이 비어 있습니다."
+      : state.reservationUnanswered ? "문자 미발송 또는 답장 대기 중인 예약이 없습니다." : "현재 조건에 맞는 예약이 없습니다.";
     refs.reservationList.innerHTML = review + (visible.length
       ? visible.map((item) => renderReservationCard(item)).join("") + more
       : `<div class="empty-state">${empty}</div>`);
