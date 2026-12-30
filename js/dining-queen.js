@@ -124,6 +124,7 @@ async function startAuthorizedAdmin() {
   void performAutoRefresh();
   state.reservationRefreshHandle = window.setInterval(
     () => {
+      void offerBusinessDayOpening();
       if (!queenReservations.canSkipPoll()) void performAutoRefresh();
       // The open ticket board, order editor and notes share the revision check.
       if (!document.hidden && navigator.onLine !== false && (state.staffManualOrderOpen
@@ -137,6 +138,8 @@ async function startAuthorizedAdmin() {
   if (staffLocked) return;
   await bootstrapAdmin();
   if (staffLocked) return;
+  floorReady = true;
+  void offerBusinessDayOpening();
   // Manual orders may carry only a menu id. Use the branch menu for their colors.
   void loadDiningStaffMenu();
   queenReservations.watch(getStaffSupabaseClient());
@@ -2709,6 +2712,27 @@ async function refreshBusinessDay({ review = false } = {}) {
   }
 }
 
+// The ledger rolls at 06:00 Toronto time. Only the reminder starts at 17:00.
+// A tablet left open through the afternoon uses the existing UI timer, and
+// a sleeping tablet checks again when it returns to the foreground.
+let openingReviewDate = "";
+let floorReady = false;
+
+function canShowOpeningReview() {
+  return floorReady && !staffLocked && !document.hidden && navigator.onLine !== false
+    && document.getElementById("shiftStartGate").hidden
+    && !document.querySelector("dialog[open], [aria-hidden='false'].is-open, input:focus, textarea:focus");
+}
+
+function offerBusinessDayOpening(now = new Date()) {
+  const day = state.businessDay;
+  if (businessDayBusy || !day?.can_open || !day.can_manage || day.target_date === openingReviewDate
+      || !canShowOpeningReview() || day.target_date !== getBusinessDateValue(now)) return;
+  const hour = Number(torontoClock.formatToParts(now).find(part => part.type === "hour").value);
+  if (hour >= 6 && hour < 17) return;
+  return manageBusinessDay({ automaticDate: day.target_date });
+}
+
 function businessDayPrompt(day) {
   const date = day.target_date;
   const weekday = new Intl.DateTimeFormat("en-CA", { weekday: "long", timeZone: "UTC" })
@@ -2723,44 +2747,62 @@ function businessDayPrompt(day) {
       day.sold_out.some(item => !Number.isSafeInteger(item?.id) || item.id < 1))) return {
     title: heading, message: "Could not verify the sold-out menu. Refresh Queen and try again."
   };
-  if (!Array.isArray(day.previous_days)) return {
+  if (!Array.isArray(day.previous_days) || day.previous_days.some(previous =>
+      !Array.isArray(previous?.parties) || !Number.isFinite(previous.total) || !Number.isFinite(previous.paid)
+      || previous.parties.some(party => !Array.isArray(party?.tables) || !Number.isFinite(party.remaining)
+        || !Number.isSafeInteger(party.id) || party.id < 1))) return {
     title: heading, message: "Could not verify the previous tables. Refresh Queen and try again."
   };
-  const sections = [heading];
-  let unpaid = false;
-  let hasTables = false;
-  for (const previous of day.previous_days) {
+
+  const parties = day.previous_days.flatMap(previous => previous.parties);
+  const tableCount = parties.reduce((sum, party) => sum + party.tables.length, 0);
+  const unpaid = parties.some(party => party.remaining !== 0)
+    || day.previous_days.some(previous => previous.total !== previous.paid);
+  const review = document.createElement("section");
+  review.className = "opening-review";
+  const groups = day.previous_days.map(previous => {
     const rows = previous.parties.map(party => {
-      const due = Number(party.remaining) > 0;
-      if (due) unpaid = true;
-      const amount = due ? `${formatRequestMoney(party.remaining)} due` : "No balance";
-      return `Table ${party.tables.join(" + ")} · ${amount}`;
+      const code = party.tables.join(" + ");
+      const label = code ? `Table ${escapeHtml(code)}` : `Party #${party.id}`;
+      const due = party.remaining !== 0;
+      const balance = due ? `${formatRequestMoney(party.remaining)} due` : "No balance";
+      return `<li><button type="button" data-review-party="${party.id}" ${code ? "" : "disabled"}
+        class="${due ? "has-balance" : ""}"><strong>${label}</strong><span>${balance}</span></button></li>`;
     });
-    if (rows.length) hasTables = true;
-    else rows.push("No open tables");
-    if (Number(previous.total) !== Number(previous.paid)) {
-      unpaid = true;
-      rows.push("Payments still need to be reconciled for this date.");
-    }
-    sections.push([previous.business_date, ...rows].join("\n"));
-  }
-  if (unpaid) return {
-    title: "Settle bills before opening",
-    message: [...sections, "Check the remaining balances in Tables, then try opening again."].join("\n\n")
+    const mismatch = previous.total !== previous.paid && !previous.parties.some(party => party.remaining !== 0);
+    if (!rows.length && !mismatch) return "";
+    return `<div class="opening-group"><time>${escapeHtml(previous.business_date)}</time>
+      <ul>${rows.join("")}</ul>${mismatch ? '<p class="has-balance">Payments still need to be reconciled for this date.</p>' : ""}
+    </div>`;
+  }).join("");
+  const note = unpaid ? "Settle outstanding bills in Tables, then tap Open day again."
+    : !day.can_manage ? "Ask a manager to open the business day."
+    : parties.length ? "Opening closes all tables listed here and releases their QR cards."
+    : "No open tables from previous days.";
+  review.innerHTML = `<h4>Previous tables · 이전 테이블 <b>${tableCount}</b></h4>
+    <p class="${unpaid ? "has-balance" : ""}">${note}</p>${groups}`;
+  // Viewing a bill dismisses the review. Reopening always fetches fresh balances.
+  review.addEventListener("click", event => {
+    const button = event.target.closest("[data-review-party]");
+    if (!button || staffLocked) return;
+    const party = parties.find(row => row.id === Number(button.dataset.reviewParty));
+    review.closest("dialog").close();
+    document.querySelector('[data-queen-tab="tables"]').click();
+    const code = party?.tables[0];
+    if (code && getDiningTableRecord(code)?.current_party_id === party.id) openTableOrderHistoryModal(code);
+    else void refreshDiningRequests();
+  });
+  if (unpaid || !day.can_manage) return {
+    title: unpaid ? "Settle bills · 미결제 확인" : "Manager required", message: heading, review
   };
-  if (!day.can_manage) return {
-    title: "Manager required", message: [...sections, "Ask a manager to open the business day."].join("\n\n")
-  };
-  if (!day.previous_days.length) sections.push("No open tables from previous days.");
-  sections.push(hasTables ? "Opening closes the listed tables and releases their QR cards."
-    : "Confirm the business date to start service.");
+  if (day.sold_out?.length) review.append(queenMenuNotes.openingReview(day.sold_out));
   return {
-    title: hasTables ? "Close tables and open?" : "Open business day?",
-    date, action: `Open ${date}`, message: sections.join("\n\n")
+    title: "Open day · 영업 시작", message: heading, date, review,
+    action: parties.length ? "Close all & open" : "Open day"
   };
 }
 
-async function manageBusinessDay() {
+async function manageBusinessDay({ automaticDate } = {}) {
   if (businessDayBusy || staffLocked) return;
   businessDayBusy = true;
   businessDayButton.disabled = true;
@@ -2768,11 +2810,15 @@ async function manageBusinessDay() {
     const day = await refreshBusinessDay({ review: true });
     if (staffLocked) return;
     if (!day) return await queenMessage("Business day unavailable", "Check the connection and retry.");
+    // Another device may already have opened, or staff may have started a payment.
+    if (automaticDate && (!day.can_open || !day.can_manage || day.target_date !== automaticDate
+        || !canShowOpeningReview())) return;
     const prompt = businessDayPrompt(day);
-    const review = prompt.action && day.sold_out?.length ? queenMenuNotes.openingReview(day.sold_out) : null;
+    const review = prompt.review;
+    if (review && automaticDate) openingReviewDate = automaticDate;
     const confirmed = await queenMessage(prompt.title, prompt.message, prompt.action, review);
     if (!confirmed || !prompt.action || staffLocked) return;
-    const available = review && Object.fromEntries(Array.from(review.querySelectorAll("input:checked"),
+    const available = day.sold_out?.length && Object.fromEntries(Array.from(review.querySelectorAll("input:checked"),
       input => [input.name, input.value === "yes"]));
     const result = await callQueenDiningRpc("open_dining_business_day", {
       p_branch: QR_STORE, p_business_date: prompt.date, p_previous_days: day.previous_days,
@@ -2781,7 +2827,7 @@ async function manageBusinessDay() {
     if (result?.business_date !== prompt.date || result.status !== "OPEN") {
       throw new Error("Unexpected business day response");
     }
-    if (review) void loadDiningStaffMenu({ force: true });
+    if (available) void loadDiningStaffMenu({ force: true });
     await Promise.all([refreshBusinessDay(), refreshDiningRequests()]);
     if (!staffLocked) await queenMessage(`Opened · ${prompt.date}`, `${branchLabel} is ready for seating.`);
   } catch (error) {
@@ -2801,7 +2847,7 @@ async function manageBusinessDay() {
   }
 }
 
-businessDayButton.addEventListener("click", manageBusinessDay);
+businessDayButton.addEventListener("click", () => manageBusinessDay());
 
 function createPaymentIdempotencyKey() {
   if (typeof crypto?.randomUUID === "function") return crypto.randomUUID();
@@ -3917,8 +3963,8 @@ function isPreparingOrder(request) {
   return ["preparing", "acknowledged", "ready"].includes(request.status);
 }
 
-// A merged line serves the oldest outstanding unit. Keep each served source
-// too, so undo always refers to a real item on its original ticket.
+// Keep every original line. A tap serves the oldest outstanding unit, a hold
+// serves this row's outstanding lines, and undo still targets one real item.
 function groupBoardItems(requests) {
   const lines = new Map();
   const tickets = [];
@@ -3930,10 +3976,11 @@ function groupBoardItems(requests) {
     }
     const visible = [];
     for (const item of items) {
-      const key = JSON.stringify([request.table_code, item.menuId, item.nameEn, item.nameKo,
+      const key = JSON.stringify([request.party_id, request.party_id ? null : request.qr_session_id,
+        request.table_code, item.menuId ?? item.menu_id, item.nameEn, item.nameKo,
         orderItemType(item), item.unitPrice, item.customizations || [], item.note]);
       if (!lines.has(key)) {
-        const line = { ...item, boardQuantity: 0, boardServed: 0, nextUnit: null, undoTargets: [] };
+        const line = { ...item, boardQuantity: 0, boardServed: 0, serveTargets: [], undoTargets: [] };
         lines.set(key, line);
         visible.push(line);
       }
@@ -3942,9 +3989,7 @@ function groupBoardItems(requests) {
       line.boardQuantity += Number(item.quantity);
       line.boardServed += served;
       if (served) line.undoTargets.push({ request, item });
-      if (!line.nextUnit && served < Number(item.quantity)) {
-        line.nextUnit = { requestId: request.id, itemId: Number(item.orderItemId), served };
-      }
+      if (served < Number(item.quantity)) line.serveTargets.push({ request, item });
     }
     if (visible.length) tickets.push({ ...request, items: visible });
   }
@@ -3991,8 +4036,15 @@ function renderOrderTicket(request) {
           const quantity = item.boardQuantity ?? Number(item.quantity);
           const served = item.boardServed ?? servedCount(item);
           const done = served >= quantity || !isOpenRequest(request);
-          const target = item.nextUnit || { requestId: request.id, itemId: Number(item.orderItemId), served };
-          const serving = state.requestUpdatingIds.has(target.requestId) || state.requestTransitionCooldownIds.has(target.requestId);
+          const targets = (item.serveTargets || [{ request, item }]).map(({ request, item }) => ({
+            request_id: request.id, order_item_id: Number(item.orderItemId),
+            expected_served: servedCount(item), expected_quantity: Number(item.quantity)
+          }));
+          const target = targets[0];
+          const serving = targets.some(({ request_id }) => state.requestUpdatingIds.has(request_id)
+            || state.requestTransitionCooldownIds.has(request_id));
+          const remaining = quantity - served;
+          const hold = remaining > 1 ? `Hold for all ${remaining}` : "";
           const name = queenMenuName(item);
           const type = orderItemType(item);
           const soldOut = !done && state.soldOutMenuIds.has(Number(String(item.menuId ?? item.menu_id).replace(/^menu-/, "")));
@@ -4001,9 +4053,11 @@ function renderOrderTicket(request) {
             ? correctionButton(source.request, source.item, "undo", sources.length > 1) : "").join("");
           const serve = !editing && !done && itemService ? `
             <button type="button" class="serve-item-btn"
-              data-request-id="${target.requestId}" data-serve-item="${target.itemId}" data-served="${target.served}"
-              aria-label="Serve one ${escapeHtml(name)} · order ${target.requestId}" ${serving ? "disabled" : ""}>
+              data-request-id="${target.request_id}" data-serve-item="${target.order_item_id}" data-served="${target.expected_served}"
+              ${hold ? `data-serve-all="${escapeHtml(JSON.stringify(targets))}"` : ""}
+              aria-label="Serve one ${escapeHtml(name)} · order ${target.request_id}${hold ? " · " + hold : ""}" ${serving ? "disabled" : ""}>
               ${quantity > 1 ? "Serve 1" : "Serve"}
+              ${hold ? `<small>${hold}</small>` : ""}
             </button>` : "";
           return `
             <div class="request-item-row ${done ? "is-served" : ""}" data-menu-type="${escapeHtml(type)}">
@@ -4847,30 +4901,36 @@ function stopDiningRealtime() {
   renderOrderSync();
 }
 
-async function updateDiningRequestStatus(requestId, nextStatus, itemId, expectedServed) {
+async function updateDiningRequestStatus({ requestId, requestStatus, serveItem, served }, batch = null) {
   const numericId = Number(requestId);
-  if (
-    !Number.isFinite(numericId)
-    || state.requestUpdatingIds.has(numericId)
-    || state.requestTransitionCooldownIds.has(numericId)
-  ) return;
-  state.requestUpdatingIds.add(numericId);
+  const ids = batch ? [...new Set(batch.map(item => item.request_id))] : [numericId];
+  if (staffLocked || !ids.length || ids.some(id => !Number.isSafeInteger(id)
+    || state.requestUpdatingIds.has(id) || state.requestTransitionCooldownIds.has(id))) return;
+  const changes = new Map(ids.map(id => [id, "UPDATE"]));
+  ids.forEach(id => state.requestUpdatingIds.add(id));
   state.requestActionError = "";
   renderDiningRequests();
   let didUpdate = false;
 
   try {
-    const target = { p_branch: branchLabel.toLowerCase(), p_request_id: numericId };
-    if (itemId) {
+    const target = { p_branch: QR_STORE, p_request_id: numericId };
+    if (batch) {
+      const rows = await callQueenDiningRpc("serve_dining_order_items", { p_branch: QR_STORE, p_items: batch });
+      const expected = new Set(ids);
+      if (!Array.isArray(rows) || rows.some(row => row?.branch !== QR_STORE || !expected.delete(row.id)) || expected.size) {
+        throw new Error("Incomplete service update");
+      }
+      mergeDiningRequestRows(rows.map(normalizeDiningRequest));
+    } else if (serveItem) {
       const row = await callQueenDiningRpc("serve_dining_order_item", {
         ...target,
-        p_order_item_id: Number(itemId),
-        p_expected_served: Number(expectedServed)
+        p_order_item_id: Number(serveItem),
+        p_expected_served: Number(served)
       });
       mergeDiningRequestRows([normalizeDiningRequest(row)]);
     } else {
-      await callQueenDiningRpc("update_dining_request_status", { ...target, p_status: nextStatus });
-      await refreshDiningRequestIds(new Map([[numericId, "UPDATE"]]));
+      await callQueenDiningRpc("update_dining_request_status", { ...target, p_status: requestStatus });
+      await refreshDiningRequestIds(changes);
     }
     didUpdate = true;
     state.requestActionError = "";
@@ -4881,18 +4941,18 @@ async function updateDiningRequestStatus(requestId, nextStatus, itemId, expected
       ? "Another device updated this order. Check the latest count."
       : "Could not confirm the change. Check the order before retrying.";
     try {
-      await refreshDiningRequestIds(new Map([[numericId, "UPDATE"]]));
+      await refreshDiningRequestIds(changes);
     } catch {
       state.requestLoadError = true;
     }
   } finally {
-    state.requestUpdatingIds.delete(numericId);
+    ids.forEach(id => state.requestUpdatingIds.delete(id));
     if (didUpdate) {
-      state.requestTransitionCooldownIds.add(numericId);
+      ids.forEach(id => state.requestTransitionCooldownIds.add(id));
       window.setTimeout(() => {
-        state.requestTransitionCooldownIds.delete(numericId);
+        ids.forEach(id => state.requestTransitionCooldownIds.delete(id));
         renderDiningRequests();
-      }, itemId ? 450 : 900);
+      }, serveItem ? 450 : 900);
     }
     renderDiningRequests();
   }
@@ -6565,11 +6625,70 @@ function handleServiceAction(event) {
   const button = event.target.closest("button[data-request-id]");
   if (!button || button.disabled) return;
   if (button.dataset.correction) return openOrderCorrection(button);
-  const { requestId, requestStatus, serveItem, served } = button.dataset;
-  if (serveItem || requestStatus) updateDiningRequestStatus(requestId, requestStatus, serveItem, served);
+  if (button.dataset.serveItem || button.dataset.requestStatus) void updateDiningRequestStatus(button.dataset);
 }
 
-document.getElementById("requestQueue").addEventListener("click", handleServiceAction);
+function bindServiceQueue(queue) {
+  let press = null;
+  let suppressClick = false;
+  let tapTarget = null;
+  // A touch click may be retargeted after a realtime redraw. Match the
+  // original action and counts even when the button itself was replaced.
+  const actionKey = target => JSON.stringify(target.closest("button")?.dataset ?? null);
+  function endPress(cancel = true) {
+    if (!press) return;
+    window.clearTimeout(press.timer);
+    press.button.classList.remove("is-holding");
+    press = null;
+    suppressClick = cancel;
+  }
+
+  queue.addEventListener("pointerdown", event => {
+    endPress();
+    if (!event.isPrimary || event.button !== 0) return;
+    suppressClick = false;
+    tapTarget = actionKey(event.target);
+    const button = event.target.closest("button[data-serve-all]");
+    if (!button || button.disabled) return;
+    const { pointerId, clientX: x, clientY: y } = event;
+    const snapshot = button.dataset.serveAll;
+    button.classList.add("is-holding");
+    const timer = window.setTimeout(() => {
+      endPress();
+      // Realtime can replace or move the ticket during the hold. Only act
+      // if the exact original counts and IDs are still under the finger.
+      const live = document.elementFromPoint(x, y)?.closest("button[data-serve-all]");
+      if (document.hidden || state.orderEditMode || !live || live.disabled || !queue.contains(live)
+          || live.dataset.serveAll !== snapshot) return;
+      void updateDiningRequestStatus(live.dataset, JSON.parse(snapshot));
+    }, 600);
+    press = { button, pointerId, x, y, timer };
+  });
+  window.addEventListener("pointermove", event => {
+    if (press?.pointerId === event.pointerId
+        && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) endPress();
+  });
+  window.addEventListener("pointerup", event => {
+    if (press?.pointerId === event.pointerId) endPress(false);
+  });
+  window.addEventListener("pointercancel", () => endPress());
+  window.addEventListener("blur", () => endPress());
+  document.addEventListener("visibilitychange", () => endPress());
+  document.addEventListener("scroll", () => endPress(), true);
+  queue.addEventListener("contextmenu", event => {
+    if (event.target.closest("[data-serve-all]")) event.preventDefault();
+  });
+  queue.addEventListener("click", event => {
+    // A touch click may land on the next row after a successful hold.
+    // A fresh pointerdown clears the guard. Keyboard clicks have detail 0.
+    if (event.detail && (suppressClick || (tapTarget !== null && tapTarget !== actionKey(event.target)))) {
+      return event.preventDefault();
+    }
+    handleServiceAction(event);
+  });
+}
+
+bindServiceQueue(document.getElementById("requestQueue"));
 
 document.getElementById("shiftStartGate").addEventListener("click", async (event) => {
   const gate = event.currentTarget;
@@ -6577,6 +6696,7 @@ document.getElementById("shiftStartGate").addEventListener("click", async (event
   if (!state.orderSoundEnabled || gate.dataset.visualOnly) {
     gate.hidden = true;
     muteOrderAlarm();
+    void offerBusinessDayOpening();
     return;
   }
   gate.disabled = true;
@@ -6587,6 +6707,7 @@ document.getElementById("shiftStartGate").addEventListener("click", async (event
     gate.hidden = true;
     gate.disabled = false;
     startOrderAlarm();
+    void offerBusinessDayOpening();
     return;
   }
 
@@ -6707,6 +6828,7 @@ window.addEventListener("online", () => {
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
   if (!staffAppStarted) return;
+  void offerBusinessDayOpening();
   performAutoRefresh();
   queueDiningReconciliation();
 });
