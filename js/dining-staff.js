@@ -45,7 +45,14 @@ async function checkDiningAdmin(session) {
     },
     body: JSON.stringify({ p_branch: QR_STORE })
   });
-  return response.ok && (await response.json()) === true;
+  // A server or rate-limit failure is not proof of an expired staff session.
+  if (!response.ok && ![401, 403].includes(response.status)) {
+    throw Object.assign(new Error("Staff access check unavailable"), { status: response.status });
+  }
+  if (!response.ok) return false;
+  const allowed = await response.json();
+  if (typeof allowed !== "boolean") throw new Error("Invalid staff access response");
+  return allowed;
 }
 
 async function endDiningStaffSession(client) {
@@ -79,13 +86,18 @@ async function loginDiningStaff(client, pin, page) {
   if (error) throw error;
   const staffSession = data.session;
 
-  const { data: activation, error: activationError } = await client.rpc(
-    "activate_dining_staff_session",
-    { p_challenge: payload.challenge }
-  );
-  if (activationError || !activation?.ok || !(await verifyDiningAdmin(staffSession))) {
+  try {
+    const { data: activation, error: activationError } = await client.rpc(
+      "activate_dining_staff_session",
+      { p_challenge: payload.challenge }
+    );
+    if (activationError || !activation?.ok || !(await verifyDiningAdmin(staffSession))) {
+      throw activationError || new Error(`This PIN cannot open ${page} at this location.`);
+    }
+  } catch (reason) {
+    // A new PIN session must not survive a failed initial authorization.
     await endDiningStaffSession(client);
-    throw activationError || new Error(`This PIN cannot open ${page} at this location.`);
+    throw reason;
   }
   return staffSession;
 }

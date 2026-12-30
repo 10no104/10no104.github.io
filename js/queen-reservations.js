@@ -31,7 +31,7 @@ function queenMessage(title, message, action = "", fields = null) {
 }
 
 // Queen keeps its quick-add form, table picker, and branch-specific alerts.
-function bindQueenReservations({ state, branch, staffToken, renewToken, onDenied, sync, selectDate, editTable, remove, pending, refresh, reset }) {
+function bindQueenReservations({ state, branch, staffToken, currentToken, renewToken, onDenied, sync, selectDate, editTable, remove, pending, refresh, reset }) {
   const list = document.getElementById("reservationList");
   const editor = document.getElementById("reservationEditor");
   const editError = document.getElementById("reservationEditError");
@@ -104,6 +104,7 @@ function bindQueenReservations({ state, branch, staffToken, renewToken, onDenied
       }
     };
     try {
+      if (currentToken) accessToken = await currentToken();
       let data;
       try {
         data = await read();
@@ -120,6 +121,9 @@ function bindQueenReservations({ state, branch, staffToken, renewToken, onDenied
       firstExpiry = data.expiryCheckAt;
       return data.rows;
     } catch (error) {
+      // Only the final failure is actionable. An initial 401 or lost connection
+      // that recovered during this read should not be counted as a failed load.
+      if (token()) window.ehwaReportError?.("reservation-dashboard", error);
       if (error.denied && token() === accessToken) {
         if (onDenied) onDenied();
         else stop();
@@ -133,7 +137,7 @@ function bindQueenReservations({ state, branch, staffToken, renewToken, onDenied
     if (Date.now() < firstExpiry || Date.now() < nextExpiryCheck || saving || !token()) return;
     nextExpiryCheck = Date.now() + 60000;
     try {
-      const result = await ReservationAPI.staff(branch, "expire", {}, token());
+      const result = await ReservationAPI.staff(branch, "expire", {}, currentToken ? await currentToken() : token());
       if (result.changed) sync(await fetchRows());
     } catch (error) {
       console.error("Reservation expiry check failed", error);
@@ -146,7 +150,7 @@ function bindQueenReservations({ state, branch, staffToken, renewToken, onDenied
     try {
       const result = await ReservationAPI.staff(branch, action, {
         ...fields, id: item?.id, version: item?.version
-      }, token());
+      }, currentToken ? await currentToken() : token());
       if (!result.saved) throw new Error("Save failed");
       // A confirmed write is complete even if the following dashboard read fails.
       try {
@@ -204,8 +208,16 @@ function bindQueenReservations({ state, branch, staffToken, renewToken, onDenied
     setBusy(button, true);
     try {
       const result = await ReservationUI.writeReservation({
-        item, operation, edits, readRows: fetchRows, accessToken: token()
+        item, operation, edits, readRows: fetchRows, accessToken: currentToken ? await currentToken() : token()
       });
+      if (!token()) return;
+      if (result.refreshError) {
+        dashboard.invalidate();
+        if (edits && result.applied) editor.close();
+        if (result.applied) queenMessage("예약 저장 완료", "목록을 다시 불러오고 있습니다. 같은 예약을 다시 저장하지 마세요.");
+        else queenMessage("예약 안내", "다른 곳에서 변경된 예약입니다. 목록을 새로고침해 주세요.");
+        return;
+      }
       if (edits) editor.close();
       const saved = result.rows.find((row) => row.key === item.key);
       if (result.applied && saved && edits && !state.trashMode && state.selectedDate) selectDate(saved);

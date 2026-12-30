@@ -133,3 +133,18 @@ test("invalid revisions, cross-branch data, and a late response during submissio
   assert.equal(state.staffMenuRevision, "A");
   assert.equal(state.staffMenuItems.length, 2);
 });
+
+test("failed staff menu checks back off briefly and resume without waiting a whole minute", async () => {
+  const { ctx, calls, state, tick } = queen();
+  ctx.result = null;
+  await ctx.loadDiningStaffMenu();
+  assert.match(state.staffMenuError, /could not/);
+  ctx.result = menu;
+  tick(14999);
+  await ctx.loadDiningStaffMenu();
+  assert.equal(calls.length, 1);
+  tick(1);
+  await ctx.loadDiningStaffMenu();
+  assert.equal(state.staffMenuLoaded, true);
+  assert.equal(state.staffMenuError, "");
+});

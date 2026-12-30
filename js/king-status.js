@@ -23,7 +23,10 @@ const KingStatus = (() => {
     const today = data?.[0]?.today || date;
     if (!date || date > today || data.length !== branches.length) throw new Error("Incomplete King branch status");
     const past = date < today;
-    const summary = { date, today, past, tables: 0, guests: 0, sales: 0, voidCount: 0, voidCents: 0, locations: [] };
+    const summary = {
+      date, today, past, tables: 0, guests: 0, cumulative: 0, sales: 0,
+      drink: 0, food: 0, unclassified: 0, voidCount: 0, voidCents: 0, locations: []
+    };
     for (const { key } of branches) {
       const row = data.find(item => item.branch === key);
       if (!row || !Object.hasOwn(statuses, row.status) || row.business_date !== date ||
@@ -40,13 +43,29 @@ const KingStatus = (() => {
       // Queen has already applied all adjustments to the bill.
       const total = Math.round(row.total * 100);
       const paid = Math.round(row.paid * 100);
+      // Earlier snapshots only populated guest_count for historical dates.
+      // Don't display their zero placeholder as today's attendance.
+      const split = [row.drink_total, row.food_total, row.unclassified_total];
+      const legacy = split.every(value => value === undefined);
+      const cumulative = past || !legacy ? row.guest_count : null;
+      const [drink, food, unclassified] = split.map(value => legacy ? null : Math.round(value * 100));
+      if (!legacy && (!split.every(value => Number.isFinite(value) && value >= 0)
+          || drink + food + unclassified !== total || !Number.isSafeInteger(cumulative) || cumulative < 0)) {
+        throw new Error("Invalid King sales breakdown or guest count");
+      }
       const voidCents = voids.reduce((sum, v) => sum + Math.round(v.amount * 100), 0);
       summary.tables += tables;
       summary.guests += guests;
       summary.sales += total;
       summary.voidCount += voids.length;
       summary.voidCents += voidCents;
-      summary.locations.push({ row, tables, guests, total, paid, due: Math.max(0, total - paid), voids, voidCents });
+      const stats = { cumulative, drink, food, unclassified };
+      for (const [field, value] of Object.entries(stats)) {
+        summary[field] = value === null || summary[field] === null ? null : summary[field] + value;
+      }
+      summary.locations.push({
+        ...stats, row, tables, guests, total, paid, due: Math.max(0, total - paid), voids, voidCents
+      });
     }
     return summary;
   }
@@ -96,14 +115,21 @@ const KingStatus = (() => {
     }));
   }
 
-  function renderStats(element, tables, guests, cents, past) {
+  function renderStats(element, stats, past) {
+    const { tables, guests, cumulative, drink, food, unclassified } = stats;
     const tableStat = element.querySelector('[data-stat="tables"]');
     const guestStat = element.querySelector('[data-stat="guests"]');
     tableStat.previousElementSibling.textContent = past ? "방문 팀" : "사용 중 테이블";
-    guestStat.previousElementSibling.textContent = past ? "누적 인원" : "현재 인원";
+    guestStat.parentElement.hidden = past;
     tableStat.textContent = tables + (past ? "팀" : "개");
-    guestStat.textContent = guests + "명";
-    element.querySelector('[data-stat="sales"]').textContent = money(cents);
+    guestStat.textContent = past ? "—" : guests + "명";
+    element.querySelector('[data-stat="cumulative"]').textContent = cumulative === null ? "—" : cumulative + "명";
+    element.querySelector('[data-stat="sales"]').textContent = money(stats.total ?? stats.sales);
+    element.querySelector('[data-stat="drink"]').textContent = drink === null ? "—" : money(drink);
+    element.querySelector('[data-stat="food"]').textContent = food === null ? "—" : money(food);
+    const other = element.querySelector('[data-stat="unclassified"]');
+    other.parentElement.hidden = !unclassified;
+    other.textContent = unclassified ? money(unclassified) : "—";
   }
 
   function create(client, branches, prefix) {
@@ -134,6 +160,7 @@ const KingStatus = (() => {
 
     function clear(message = "") {
       panel.querySelectorAll("[data-stat]").forEach(el => el.textContent = "—");
+      panel.querySelectorAll('[data-stat="unclassified"]').forEach(el => el.parentElement.hidden = true);
       for (const card of cards) {
         const badge = card.querySelector(".status-badge");
         badge.textContent = message ? "확인 불가" : "확인 중";
@@ -163,17 +190,17 @@ const KingStatus = (() => {
       if (summary.date !== (selected || summary.today)) throw new Error("Wrong business date");
       cards.forEach((card, index) => {
         const stats = summary.locations[index];
-        const { row, tables, guests, total, paid, due } = stats;
+        const { row, paid, due } = stats;
         const badge = card.querySelector(".status-badge");
         badge.textContent = statuses[row.status];
         badge.dataset.state = row.status;
-        renderStats(card, tables, guests, total, summary.past);
+        renderStats(card, stats, summary.past);
         card.querySelector('[data-stat="paid"]').textContent = money(paid);
         card.querySelector('[data-stat="due"]').textContent = money(due);
         renderVoids(card, stats);
         renderParties(card, row, summary.past);
       });
-      renderStats(overview, summary.tables, summary.guests, summary.sales, summary.past);
+      renderStats(overview, summary, summary.past);
       overview.querySelector('[data-stat="voids"]').textContent = voidLabel(summary.voidCount, summary.voidCents);
       picker.max = summary.today;
       setDateControls(summary.date);
@@ -194,6 +221,7 @@ const KingStatus = (() => {
         render(result.data);
       } catch (reason) {
         if (request !== current) return;
+        window.ehwaReportError?.("king-status", reason);
         clear(reason?.code === "42501" ? "관리자 계정으로 다시 로그인해 주세요."
           : "현황을 불러오지 못했어요. 잠시 후 새로고침해 주세요.");
       } finally {

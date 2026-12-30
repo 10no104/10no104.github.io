@@ -15,7 +15,9 @@ const peer = { ...dish, id: 2, updated_at: "v2", branches: "uptown", translation
 
 test("King loads a single English name and optional translation without duplicate lines", () => {
   for (const file of ["menu-flavors", "king-menu", "king-common", "king-flavors", "king-catalog", "king-admin"]) {
-    assert.ok(html.includes(`${file}.js?v=20261226-names2`), file);
+    const version = html.split('src="js/' + file + '.js?v=')[1]?.split('"')[0];
+    assert.match(version || "", /^\d{8}-[a-z0-9-]+$/, file);
+    assert.ok(version >= "20261226-names2", file + " must include the name editor update");
   }
   assert.equal(menu.guestSummary(dish), "Budae Jjigae · Korean Army Stew");
   assert.equal(menu.guestSummary({ ...dish, name_en: " ", translation_en: null }), "");
@@ -71,12 +73,14 @@ function editor() {
   const window = { location: { pathname: "/king.html" }, supabase: { createClient: () => client },
     ReservationUI: { escapeHtml: value => String(value ?? ""), formatInputDate: () => "", businessDate: () => "" } };
   const ctx = vm.createContext({ window, document: { getElementById: el }, ReservationAPI: { dashboard() {} }, ReservationUI: window.ReservationUI,
+    KingAccess: { start(config, open) { open({ config, viewer: client, supabaseClient: client }); } },
+    KingStatus: { create: () => ({}) },
     KingMenu: menu, KingCommon: common, MenuFlavors: flavors, MenuCategories: require("../../js/menu-categories") });
   for (const name of ["king-catalog", "king-flavors", "king-admin"]) {
     vm.runInContext(read("js/" + name + ".js").replace("  bootstrap();", `
       cacheRefs();
       renderMenu = () => {};
-      state.menuSession = {};
+      state.menuSession = { access_token: "fixture" };
       Object.assign(window, { setMenuItems, state, openMenuEditor, saveMenuEditor, menuCatalog, flavorPanel });
     `), ctx);
   }

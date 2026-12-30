@@ -25,7 +25,13 @@ window.ReservationAPI = (()=> {
     });
     // A revision check with no changes can be an empty PostgREST response.
     const body = await response.text();
-    const data = body ? JSON.parse(body) : null;
+    let data = null;
+    try { if (body) data = JSON.parse(body); }
+    catch (error) {
+      // A gateway may return an HTML error page. Preserve its status so
+      // staff can renew a rejected session and distinguish a server outage.
+      if (response.ok) throw error;
+    }
     if (!response.ok || data?.error || data?.duplicate) {
       const reason = data?.duplicate ? "duplicate" : data?.error || data?.message;
       const error = new Error(reason || "Request failed");
@@ -72,6 +78,7 @@ window.ReservationAPI = (()=> {
 
   // Keep the snapshot in this session only. A compact response cannot satisfy
   // a first visit to Trash, even when its revision is still current.
+  // Each dashboard reports only the final result after its own recovery.
   function dashboard(branch) {
     let cache;
     let generation = 0;
@@ -93,7 +100,7 @@ window.ReservationAPI = (()=> {
         let result;
         if (!full && supportsCompact) {
           try {
-            result = await rpc("dashboard", { ...args, p_include_history: false }, token, ref, viewToken);
+            result = await request("dashboard", { ...args, p_include_history: false }, token, ref, viewToken);
           } catch (error) {
             // Allow the existing full RPC during a schema-cache refresh or rollback.
             if (error.code !== "PGRST202" || start !== generation) throw error;
@@ -103,7 +110,7 @@ window.ReservationAPI = (()=> {
         if (full || !supportsCompact) {
           full = true;
           if (!cache?.full) args.p_revision = null;
-          result = await rpc("dashboard", args, token, ref, viewToken);
+          result = await request("dashboard", args, token, ref, viewToken);
         }
         if (start !== generation) throw new Error("Session changed");
         if (result && (!cache || result.revision > cache.revision ||

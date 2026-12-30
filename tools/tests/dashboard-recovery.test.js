@@ -144,3 +144,96 @@ test("the Queen reset clears every reservation overlay and requests a fresh PIN"
   assert.deepEqual(calls, ["clear cache", "로그인 필요", "editor", "tables", "remove"]);
   assert.equal(context.state.reservationsLoaded, false);
 });
+
+function integratedBoard(statuses) {
+  const { context, calls } = setup([]);
+  const reported = [];
+  const session = { access_token: "persisted", expires_at: Date.now()/1000 + 600 };
+  context.client = { auth: {
+    async getSession() { return { data: { session } }; },
+    async refreshSession() {
+      calls.push("refresh");
+      return { data: { session: { ...session, access_token: "renewed", expires_at: Date.now()/1000 + 600 } } };
+    }
+  } };
+  context.window.ehwaReportError = (op, err) => reported.push([op, err.status]);
+  context.AbortSignal = AbortSignal;
+  context.fetch = async (_url, init) => {
+    calls.push(init.headers.Authorization);
+    const status = statuses.shift();
+    if (status instanceof Error) throw status;
+    if (status === 401) return new Response("<html>expired</html>", { status });
+    if (status !== 200) return Response.json({ code: "42501" }, { status });
+    return Response.json({ revision: 1, rows: [], tables: [] });
+  };
+  vm.runInContext(script("reservation-api"), context);
+  context.ReservationAPI = context.window.ReservationAPI;
+  const board = vm.runInContext(`
+    staffSupabaseClient = client;
+    bindQueenReservations({
+      state, branch: "uptown", reset, currentToken: currentStaffToken, renewToken: renewStaffToken,
+      staffToken: () => staffLocked ? null : staffSession?.access_token, onDenied: lockStaffDashboard
+    })
+  `, context);
+  return { context, calls, reported, session, board };
+}
+
+test("a resumed Queen reads persisted credentials and reports only an exhausted dashboard read", async () => {
+  for (const first of [401, new TypeError("network")]) {
+    const { board, reported, calls } = integratedBoard([first, 200]);
+    assert.equal((await board.fetchRows()).length, 0);
+    assert.deepEqual(reported, []);
+    assert.deepEqual(calls, first === 401 ? ["Bearer persisted", "refresh", "Bearer renewed"] :
+      ["Bearer persisted", "Bearer persisted"]);
+  }
+  const { board, calls, reported } = integratedBoard([401, 403]);
+  await assert.rejects(board.fetchRows(), err => err.status === 403);
+  assert.equal(board.token(), null);
+  assert.equal(calls.filter(x => x === "refresh").length, 1);
+  assert.deepEqual(reported, [["reservation-dashboard", 403]]);
+});
+
+test("simultaneous reads share near-expiry renewal, and no write is replayed", async () => {
+  const { board, calls, session, context, reported } = integratedBoard([200, 200, new TypeError("network")]);
+  session.expires_at = Date.now()/1000 + 10;
+  await Promise.all([board.fetchRows(), board.fetchRows()]);
+  assert.deepEqual(calls, ["refresh", "Bearer renewed", "Bearer renewed"]);
+  context.queenMessage = () => {};
+  session.access_token = "current";
+  session.expires_at += 600;
+  assert.equal(await board.commit("create", null, {}), false);
+  assert.equal(calls.at(-1), "Bearer current");
+  assert.equal(calls.length, 4);
+  assert.deepEqual(reported, [["reservation-staff", undefined]]);
+});
+
+test("a temporary staff check failure retains access, a rejected PIN or changed token cannot authorize a call", async () => {
+  const { board, context } = integratedBoard([503, 403]);
+  vm.runInContext(script("dining-staff"), context);
+  await assert.rejects(context.requireStaffSession(), err => err.status === 503);
+  assert.equal(board.token(), "persisted");
+  const check = context.verifyDiningAdmin;
+  context.verifyDiningAdmin = async () => {
+    vm.runInContext('staffSession = {access_token:"changed"}', context);
+    return true;
+  };
+  await assert.rejects(context.requireStaffSession(), /Session changed/);
+  assert.equal(board.token(), "changed");
+  context.verifyDiningAdmin = check;
+  await assert.rejects(context.requireStaffSession(), /Session changed/);
+  assert.equal(board.token(), null);
+});
+
+test("new PIN session is revoked on failed verification", async () => {
+  const { context, calls } = integratedBoard([200, 503]);
+  vm.runInContext(script("dining-staff"), context);
+  const client = {
+    auth: {
+      verifyOtp: async () => ({ data: { session: { access_token: "test" } } }),
+      signOut: async ({ scope }) => calls.push(scope)
+    },
+    async rpc(name) { calls.push(name); return { data: { ok: true } }; }
+  };
+  await assert.rejects(context.loginDiningStaff(client, "fixture", "Queen"), err => err.status === 503);
+  assert.deepEqual(calls.slice(-2), ["end_dining_staff_session", "local"]);
+});

@@ -146,28 +146,58 @@
 .status-badge[data-state="OPEN"] { background: #e0f1e8; color: #196149; }
 .status-badge[data-state="READY"] { background: #f8ebd1; color: #805218; }
 
-.status-stats, .status-payments, .status-branch ul, #statusAdminPanel dd { margin: 0; }
-.status-stats {
+.status-branch, .status-overview { container-type: inline-size; }
+.status-stats, .status-sales, .status-payments, .status-branch ul, #statusAdminPanel dd { margin: 0; }
+.status-stats, .status-sales {
   display: grid;
-  grid-template-columns: 1fr 1fr 1.34fr;
-  align-items: end;
+  grid-template-columns: 1.15fr 1fr 1fr;
   gap: 8px;
 }
-.status-stats dt, .status-payments dt {
+.status-stats:has([hidden]) { grid-template-columns: 1fr 1fr; }
+.status-stats dt, .status-sales dt, .status-payments dt {
   color: var(--muted);
   font-size: .85rem;
   font-weight: 600;
 }
-.status-stats dd {
+.status-stats dd, .status-sales dd {
   font-size: clamp(1.25rem, 2.6vw, 1.7rem);
   font-weight: 800;
   letter-spacing: -.04em;
   line-height: 1.4;
 }
-.status-stats div:last-child { text-align: right; }
+.status-stats div:last-child, .status-sales div:nth-child(3) { text-align: right; }
+.status-stats div:nth-child(2) { text-align: center; }
+.status-sales {
+  align-items: baseline;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.status-overview .status-sales { border-color: #fff4df36; }
 .status-branch [data-stat="sales"] { color: var(--wine); }
 .status-overview dt { color: #ebddd0; }
 .status-overview dd { font-size: clamp(1.4rem, 3.4vw, 2.15rem); }
+.status-sales div:not(:first-child) dd {
+  font-weight: 700;
+  font-size: clamp(1rem, 4cqi, 1.45rem);
+}
+.status-sales div:last-child:not([hidden]) {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+@container (min-width: 456px) {
+  .status-sales div:nth-child(2) { text-align: center; }
+}
+@container (max-width: 455px) {
+  .status-sales { grid-template-columns: 1fr 1fr; }
+  .status-sales div:first-child {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
 .status-payments {
   display: flex;
   justify-content: space-between;
@@ -225,15 +255,26 @@
 }
 #branchStatusError { color: var(--wine); font-weight: 700; }
 
+@media (min-width: 761px) {
+  .status-overview {
+    grid-template-columns: 1fr auto auto;
+    align-items: center;
+    gap: 12px;
+    padding-block: 20px;
+  }
+  .status-overview .status-heading { display: contents; }
+  .status-overview .status-dates { grid-area: 1 / 2; width: 326px; }
+  #branchStatusRefresh { grid-area: 1 / 3; }
+  .status-overview > :is(dl, .status-void-total) { grid-column: 1 / -1; }
+}
 @media (max-width: 760px) {
   #branchStatusCards { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .status-overview { margin-bottom: 12px; }
-  .status-stats { grid-template-columns: 1fr .85fr auto; }
   .status-branch, .status-overview { gap: 12px; border-radius: 21px; }
   .status-branch { padding-block: 12px; }
   .status-branch details, .status-void-empty { margin: -6px 0; }
-  .status-stats dt, .status-payments dt { font-size: .76rem; }
-  .status-payments { padding-top: 10px; }
+  .status-stats dt, .status-sales dt, .status-payments dt { font-size: .76rem; }
+  .status-payments, .status-sales { padding-top: 10px; }
   .status-payments div { gap: 5px; }
   .status-payments dd { font-size: .85rem; }
   .status-heading { gap: 7px; }

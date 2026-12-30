@@ -69,7 +69,8 @@ test("both locations share their own validated menu across browse and service pa
       const mode = route === "menu" ? "browse" : "service";
       assert.ok(html.includes(`data-menu-mode="${mode}"`));
       assert.doesNotMatch(html, /supabase-js/);
-      for (const js of ["menu-flavors", "menu-loader", "menu-search", "menu-aliases", "dining-order"]) {
+      assert.ok(html.includes("menu-loader.js?v=20261230-recover1"));
+      for (const js of ["menu-flavors", "menu-search", "menu-aliases", "dining-order"]) {
         assert.ok(html.includes(js + ".js?v=20261226-names2"));
       }
       assert.ok(html.includes("menu-thumbnails.js?v=20261223-menu2"));
@@ -212,7 +213,7 @@ test("malformed data, rejected requests and mismatched revisions never publish c
   let attempts = 0;
   ctx.fetch = async () => { attempts++; throw new TypeError("offline"); };
   await ctx.bootstrap();
-  assert.equal(attempts, 2);
+  assert.equal(attempts, 3);
   assert.equal(ctx.document.getElementById("menuList").innerHTML, undefined);
   assert.equal(ctx.document.getElementById("menuNoticebutton").hidden, false);
   assert.deepEqual([...store.entries()], saved);

@@ -464,6 +464,9 @@ KingAccess.start({
     const results = await Promise.allSettled(reservationBranches.map(readReservations));
     if (request !== state.reservationRequest) return;
     state.reservationLoading = false;
+    for (const result of results) {
+      if (result.status === "rejected") window.ehwaReportError?.("reservation-dashboard", result.reason);
+    }
     if (results.some(result => result.reason?.denied)) return lock();
     const failed = [];
     const items = results.flatMap((result, index) => {
@@ -716,16 +719,27 @@ KingAccess.start({
     if (!item || state.reservationSaving || !requireReservationAdmin()) return;
     const branch = reservationBranches.find(entry => entry.key === item.branchKey);
     // Ignore any refresh started before this write.
-    state.reservationRequest += 1;
+    const request = ++state.reservationRequest;
     state.reservationLoading = false;
     setReservationSaving(button, true);
     refs.reservationAlertError.textContent = "";
     refs.reservationRemoveError.textContent = "";
     refs.reservationEditError.textContent = "";
     try {
-      const { rows, applied } = await writeReservation({
+      const { rows, applied, refreshError } = await writeReservation({
         item, operation, edits, accessToken: await reservationEditorToken(), readRows: () => readReservations(branch)
       });
+      if (request !== state.reservationRequest) return;
+      if (refreshError) {
+        window.ehwaReportError?.("reservation-dashboard", refreshError);
+        if (refreshError.denied) return lock();
+        branch.dashboard.invalidate();
+        if (operation === "remove" && applied) refs.reservationRemoveDialog.close();
+        if (edits && applied) refs.reservationEditor.close();
+        showReservationNotice(applied ? "예약이 저장되었습니다. 다시 저장하지 말고 목록을 새로고침해 주세요."
+          : "다른 곳에서 변경된 예약입니다. 목록을 새로고침해 주세요.");
+        return;
+      }
       if (operation === "remove") refs.reservationRemoveDialog.close();
       if (edits) {
         refs.reservationEditor.close();
