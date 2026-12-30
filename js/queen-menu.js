@@ -97,12 +97,12 @@ const queenMenuNotes = (() => {
   function openingReview(items) {
     const review = document.createElement("section");
     review.className = "opening-menu";
-    review.innerHTML = `<h4 lang="ko">지난 영업일에 재료가 없던 메뉴입니다. 오늘은 가능한가요?</h4>
-      <p>Which items are back in stock today?</p>
+    review.innerHTML = `<h4>Sold out · 품절 메뉴 <b>${items.length}</b></h4>
+      <p>Only change items back in stock. 오늘 가능한 메뉴만 바꿔 주세요.</p>
       ${items.map(item => `<fieldset>
         <legend>${escapeHtml(queenMenuName(item))}</legend>
         <label><input type="radio" name="${item.id}" value="yes" required>Available · 가능</label>
-        <label><input type="radio" name="${item.id}" value="no" required>Still out · 품절</label>
+        <label><input type="radio" name="${item.id}" value="no" checked required>Still out · 품절</label>
       </fieldset>`).join("")}`;
     return review;
   }

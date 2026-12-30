@@ -95,3 +95,13 @@ test("a stock change from a guest group search targets only the selected menu ID
     p_sold_out: true, p_business_date: "2026-12-25" });
   assert.deepEqual(q.ids(), [1, 2]);
 });
+
+test("the opening review defaults every prior shortage to still out", () => {
+  const { ctx } = notes();
+  ctx.document.createElement = () => ({});
+  const { innerHTML } = vm.runInContext("queenMenuNotes.openingReview(state.staffMenuItems)", ctx);
+  for (const id of [1, 2, 3]) {
+    assert.match(innerHTML, new RegExp('name="' + id + '" value="no" checked'));
+    assert.doesNotMatch(innerHTML, new RegExp('name="' + id + '" value="yes"[^>]*checked'));
+  }
+});
