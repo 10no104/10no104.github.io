@@ -12,6 +12,48 @@ const uptown = {
   branch: "uptown", business_date: "2026-12-26", status: "CLOSED",
   active_tables: 0, active_guests: 0, total: 100.29, paid: 100.29, parties: []
 };
+const splitDowntown = { ...downtown, guest_count: 12, drink_total: 20.12, food_total: 60.46, unclassified_total: 0 };
+const splitUptown = { ...uptown, guest_count: 45, drink_total: 51.10, food_total: 48.08, unclassified_total: 1.11 };
+
+test("live guests and cumulative visits are separate, with tax-inclusive category amounts in cents", () => {
+  const result = summarize([splitUptown, splitDowntown], branches);
+  assert.deepEqual(result.locations.map(row => [row.guests, row.cumulative]), [[3, 12], [0, 45]]);
+  assert.equal(result.guests, 3);
+  assert.equal(result.cumulative, 57);
+  assert.deepEqual(result.locations.map(row => [row.drink, row.food, row.unclassified]),
+    [[2012, 6046, 0], [5110, 4808, 111]]);
+  assert.deepEqual([result.drink, result.food, result.unclassified], [7122, 10854, 111]);
+  assert.equal(result.sales, result.drink + result.food + result.unclassified);
+});
+
+test("yesterday's lingering guests count only on the live floor, and previous dates keep the sales split", () => {
+  const ready = { ...splitDowntown, status: "READY", guest_count: 0, total: 0, paid: 0, drink_total: 0, food_total: 0 };
+  const result = summarize([ready, splitUptown], branches);
+  assert.equal(result.cumulative, 45);
+  assert.equal(result.guests, 3);
+  const history = summarize([splitDowntown, splitUptown].map(row => ({
+    ...row, today: "2026-12-27", status: "HISTORY", party_count: 8
+  })), branches);
+  assert.equal(history.guests, 57);
+  assert.equal(history.cumulative, 57);
+  assert.equal(history.drink, 7122);
+  assert.equal(history.food, 10854);
+});
+
+test("old snapshots cannot supply live attendance or partial totals", () => {
+  const result = summarize([{ ...downtown, guest_count: 0 }, splitUptown], branches);
+  assert.equal(result.sales, 18087);
+  assert.equal(result.locations[1].cumulative, 45);
+  assert.equal(result.cumulative, null);
+  for (const field of ["drink", "food", "unclassified"]) assert.equal(result[field], null);
+});
+
+test("reject invalid counts and sales splits that do not reconcile with the ledger", () => {
+  for (const invalid of [
+    { guest_count: -1 }, { guest_count: 3.2 }, { guest_count: undefined }, { drink_total: null },
+    { food_total: undefined }, { unclassified_total: 0.01 }, { drink_total: -1, food_total: 81.58 }
+  ]) assert.throws(() => summarize([{ ...splitDowntown, ...invalid }, splitUptown], branches));
+});
 
 test("King matches sales to the correct Queen link and sums both stores in cents", () => {
   const result = summarize([uptown, downtown], branches);

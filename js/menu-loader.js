@@ -71,23 +71,42 @@ window.MenuLoader = (() => {
     }
   }
 
+  function ready() {
+    return !document.hidden && window.navigator?.onLine !== false;
+  }
+
+  function networkError(error) {
+    return !error.status && (error.name === "TypeError" || error.name === "NetworkError");
+  }
+
+  function transient(error) {
+    return networkError(error) || error.name === "TimeoutError" || error.status === 408 || error.status >= 500;
+  }
+
   async function readLive(read) {
-    try {
-      return await attempt(read);
-    } catch (error) {
-      const transient = error.name === "TypeError" || error.name === "TimeoutError"
-        || error.status === 408 || error.status >= 500;
-      if (!transient) throw error;
-      await new Promise(resolve => setTimeout(resolve, 500));
-      return attempt(read);
+    // A phone switching networks can reject both fetches within a second.
+    // Allow one longer backoff only after two fast, response-less failures.
+    const start = Date.now();
+    let firstNetworkError;
+    for (const delay of [500, 1500]) {
+      try {
+        return await attempt(read);
+      } catch (error) {
+        if (!transient(error) || !ready()) throw error;
+        if (delay === 500) firstNetworkError = networkError(error);
+        else if (!firstNetworkError || !networkError(error) || Date.now() - start > 2000) throw error;
+        await new Promise(resolve => setTimeout(resolve, delay));
+        if (!ready()) throw error;
+      }
     }
+    return attempt(read);
   }
 
   async function load(read, backup) {
     try {
       return { items: await readLive(read) };
     } catch (error) {
-      if (!backup) throw error;
+      if (!backup || !ready()) throw error;
       const items = await attempt(backup);
       if (!items.length) throw new Error("Empty backup menu");
       return { items, liveError: error };
@@ -100,14 +119,23 @@ window.MenuLoader = (() => {
     const retry = notice.querySelector("button");
     let loading = false;
     let showingBackup = false;
+    let resumePending = true;
     async function refresh() {
       if (loading) return;
+      if (!ready()) {
+        resumePending = !showingBackup;
+        notice.hidden = retry.hidden = false;
+        if (!showingBackup) message.textContent = "Waiting for a connection to load the menu…";
+        return;
+      }
       loading = true;
+      resumePending = false;
       notice.hidden = false;
       retry.hidden = true;
       message.textContent = "Loading the menu…";
+      let result;
       try {
-        const result = await load(read, backup);
+        result = await load(read, backup);
         render(result.items);
         showingBackup = Boolean(result.liveError);
         if (showingBackup) window.ehwaReportError?.("menu-load", result.liveError);
@@ -115,7 +143,10 @@ window.MenuLoader = (() => {
         message.textContent = showingBackup
           ? "Showing the backup menu. Please confirm prices and availability with staff." : "";
       } catch (error) {
-        window.ehwaReportError?.("menu-unavailable", error);
+        // Resume interrupted reads only. Never rerender a menu someone is
+        // browsing, repeat a render error, or replay any guest action.
+        resumePending = !result && !showingBackup && transient(error);
+        if (!resumePending || ready()) window.ehwaReportError?.("menu-unavailable", error);
         message.textContent = showingBackup
           ? "Still showing the backup menu. Please confirm prices and availability with staff."
           : "Could not update the menu. Please try again or ask your server.";
@@ -124,6 +155,12 @@ window.MenuLoader = (() => {
         loading = false;
       }
     }
+    const resume = () => {
+      if (resumePending && ready()) return refresh();
+    };
+    window.addEventListener("online", resume);
+    window.addEventListener("pageshow", resume);
+    document.addEventListener("visibilitychange", resume);
     retry.addEventListener("click", refresh);
     return refresh();
   }

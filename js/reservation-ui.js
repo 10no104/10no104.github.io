@@ -354,7 +354,12 @@ window.ReservationUI = (() => {
       if (error.message !== "changed") throw error;
       applied = false;
     }
-    return { rows: await readRows(), applied };
+    // A successful mutation remains successful even if the list is unreachable.
+    try {
+      return { rows: await readRows(), applied };
+    } catch (refreshError) {
+      return { refreshError, applied };
+    }
   }
 
   // Use the same date shortcuts and bottom-sheet pickers as Queen's quick-add form.

@@ -25,7 +25,7 @@ function setup(instant) {
   }
   const context = vm.createContext({ document, window, Date: Clock });
   vm.runInContext(fs.readFileSync(require.resolve("../../js/reservation-ui"), "utf8"), context);
-  return { window, document, setTime(value) { instant = value; }, ...window.ReservationUI };
+  return { context, window, document, setTime(value) { instant = value; }, ...window.ReservationUI };
 }
 
 const guest = {
@@ -122,4 +122,20 @@ test("the edit preview shows only saved content timestamps in Toronto time", () 
   openReservationEditor({ date: guest.date, time: guest.time });
   assert.equal(preview.children[0], "예약 일시 ");
   assert.equal(preview.children[1].textContent, guest.date + " " + guest.time);
+});
+
+test("list failure after a confirmed reservation change never invites a duplicate write", async () => {
+  const { context, writeReservation } = setup();
+  let writes = 0;
+  const error = new TypeError("network");
+  const args = { item: guest, operation: "edit", accessToken: "test", readRows: async () => { throw error; } };
+  context.ReservationAPI = { staff: async () => { writes++; return { saved: true }; } };
+  const result = await writeReservation(args);
+  assert.equal(writes, 1);
+  assert.equal(result.applied, true);
+  assert.equal(result.refreshError, error);
+  context.ReservationAPI.staff = async () => { throw new Error("changed"); };
+  assert.equal((await writeReservation(args)).applied, false);
+  context.ReservationAPI.staff = async () => { throw error; };
+  await assert.rejects(writeReservation(args), /network/);
 });

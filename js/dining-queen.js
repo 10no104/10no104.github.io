@@ -73,13 +73,44 @@ function lockStaffDashboard() {
   document.getElementById("staffAuthPin").focus();
 }
 
+let renewingStaffSession = null;
+
 async function renewStaffToken() {
-  const { data, error } = await getStaffSupabaseClient().auth.refreshSession();
+  if (staffLocked) return null;
+  // Dashboard reads and floor refreshes can resume together after the tablet sleeps.
+  // Let the auth client rotate its refresh token once for all pending reads.
+  if (!renewingStaffSession) {
+    renewingStaffSession = getStaffSupabaseClient().auth.refreshSession()
+      .finally(() => { renewingStaffSession = null; });
+  }
+  const { data, error } = await renewingStaffSession;
+  if (staffLocked) return null;
   if (error) {
     if ([400, 401, 403].includes(error.status)) return null;
     throw error;
   }
-  return data.session?.access_token;
+  staffSession = data.session;
+  return staffSession?.access_token;
+}
+
+// Read the persisted session before using a token from a suspended tab. A
+// fresh access token still has to pass the server's staff PIN/branch checks.
+async function currentStaffToken() {
+  if (staffLocked) throw new Error("Session changed");
+  const { data, error } = await getStaffSupabaseClient().auth.getSession();
+  if (error) {
+    if ([400, 401, 403].includes(error.status)) lockStaffDashboard();
+    throw error;
+  }
+  if (staffLocked) throw new Error("Session changed");
+  staffSession = data.session;
+  let token = staffSession?.access_token;
+  if (token && staffSession.expires_at * 1000 <= Date.now() + 30000) token = await renewStaffToken();
+  if (!token || staffLocked) {
+    lockStaffDashboard();
+    throw new Error("Session changed");
+  }
+  return token;
 }
 
 async function signOutStaffSession() {
@@ -93,15 +124,16 @@ async function signInWithStaffPin(pin) {
 }
 
 async function requireStaffSession() {
-  if (staffLocked) throw new Error("Staff sign-in required");
-  const client = getStaffSupabaseClient();
-  const { data, error } = await client.auth.getSession();
-  if (error) throw error;
-  staffSession = data.session;
-  if (!staffSession?.access_token || !(await verifyDiningAdmin(staffSession))) {
-    throw new Error("Dining administrator access is required");
+  const token = await currentStaffToken();
+  const session = staffSession;
+  if (staffLocked || session?.access_token !== token) throw new Error("Session changed");
+  const permitted = await verifyDiningAdmin(session);
+  if (staffLocked || staffSession?.access_token !== token) throw new Error("Session changed");
+  if (!permitted) {
+    lockStaffDashboard();
+    throw new Error("Session changed");
   }
-  return staffSession;
+  return session;
 }
 
 async function getStaffApiHeaders({ json = false } = {}) {
@@ -127,7 +159,7 @@ async function startAuthorizedAdmin() {
       void offerBusinessDayOpening();
       if (!queenReservations.canSkipPoll()) void performAutoRefresh();
       // The open ticket board, order editor and notes share the revision check.
-      if (!document.hidden && navigator.onLine !== false && (state.staffManualOrderOpen
+      if (canRefreshDining() && (state.staffManualOrderOpen
           || queenMenuNotes.visible() || document.querySelector('[data-view="online"].is-active'))) {
         void loadDiningStaffMenu();
       }
@@ -2645,6 +2677,11 @@ async function callQueenDiningRpc(functionName, payload) {
   if (!response.ok) {
     const error = new Error(`${functionName} failed (${response.status}): ${responseText}`);
     error.status = response.status;
+    try {
+      const details = JSON.parse(responseText);
+      error.code = details.code;
+      error.rpcReason = details.message;
+    } catch { /* Keep the HTTP status for non-JSON gateway errors. */ }
     throw error;
   }
   return responseText ? JSON.parse(responseText) : null;
@@ -3142,8 +3179,9 @@ function renderTableCorrections(balance, requests) {
 }
 
 async function loadDiningStaffMenu({ force = false } = {}) {
+  const interval = state.staffMenuError ? 15000 : STAFF_MENU_CHECK_MS;
   if (staffLocked || state.staffMenuBusy || state.staffManualOrderSaving ||
-      (!force && state.staffMenuCheckedAt && Date.now() - state.staffMenuCheckedAt < STAFF_MENU_CHECK_MS)) return;
+      (!force && state.staffMenuCheckedAt && Date.now() - state.staffMenuCheckedAt < interval)) return;
   state.staffMenuBusy = true;
   queenMenuNotes.setBusy(true);
   state.staffMenuCheckedAt = Date.now();
@@ -3188,6 +3226,7 @@ async function loadDiningStaffMenu({ force = false } = {}) {
     renderDiningRequests();
   } catch (error) {
     if (staffLocked) return;
+    state.staffMenuCheckedAt = Date.now();
     window.ehwaReportError?.("menu-load", error);
     console.error("Staff menu load failed", error);
     state.staffMenuError = state.staffMenuLoaded
@@ -5956,8 +5995,10 @@ async function performAutoRefresh() {
   if (reservationReading || queenReservations.isSaving()) return;
   reservationReading = true;
   const readingTrash = state.trashMode;
+  let loaded = false;
   try {
     const reservations = await queenReservations.fetchRows();
+    loaded = true;
     if (!queenReservations.token()) return showReservationStatus("로그인 필요");
     if (!navigator.onLine) return showReservationStatus("오프라인");
     if (queenReservations.isSaving()) return;
@@ -5971,7 +6012,8 @@ async function performAutoRefresh() {
   } catch (error) {
     if (error.denied || staffLocked) return showReservationStatus("로그인 필요");
     showReservationStatus(navigator.onLine ? "동기화 실패 · 재시도 중" : "오프라인");
-    window.ehwaReportError?.("dashboard-load", error);
+    // fetchRows reports an exhausted read. Only report rendering errors here.
+    if (loaded) window.ehwaReportError?.("dashboard-load", error);
     console.error("Auto refresh failed", error);
   } finally {
     reservationReading = false;
@@ -6050,7 +6092,7 @@ document.getElementById("trashToggle").addEventListener("click", () => {
 const queenReservations = bindQueenReservations({
   state, branch: branchLabel.toLowerCase(), refresh: performAutoRefresh,
   staffToken: () => staffLocked ? null : staffSession?.access_token,
-  renewToken: renewStaffToken,
+  currentToken: currentStaffToken, renewToken: renewStaffToken,
   onDenied: lockStaffDashboard,
   reset() {
     state.feedbackQueue = [];
@@ -6821,6 +6863,7 @@ window.addEventListener("online", () => {
   if (!staffAppStarted) return;
   state.orderVerifiedAt = 0;
   renderOrderSync();
+  if (state.staffMenuError && canRefreshDining()) void loadDiningStaffMenu({ force: true });
   queueDiningReconciliation();
   showReservationStatus("재연결 중", "checking");
   void performAutoRefresh();
@@ -6829,6 +6872,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
   if (!staffAppStarted) return;
   void offerBusinessDayOpening();
+  if (state.staffMenuError && canRefreshDining()) void loadDiningStaffMenu({ force: true });
   performAutoRefresh();
   queueDiningReconciliation();
 });

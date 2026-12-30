@@ -2,7 +2,7 @@
 <html lang="ko" data-king-locked>
 <head>
   <meta charset="UTF-8" />
-  <script src="js/error-monitor.js?v=20261218-1"></script>
+  <script src="js/error-monitor.js?v=20261230-sync1"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>이화 관리자</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -3038,7 +3038,7 @@
   <link rel="stylesheet" href="css/king-menu.css?v=20261226-names1" />
   <link rel="stylesheet" href="css/king-catalog.css?v=20261226-names1" />
   <link rel="stylesheet" href="css/king-flavors.css?v=20261226-names1" />
-  <link rel="stylesheet" href="css/king-status.css?v=20261226-history1" />
+  <link rel="stylesheet" href="css/king-status.css?v=20261230-sales1" />
   <link rel="stylesheet" href="css/king-access.css?v=20261226-stay1" />
 </head>
 <body>
@@ -3194,7 +3194,13 @@
         <dl class="status-stats">
           <div><dt>사용 중 테이블</dt><dd data-stat="tables">—</dd></div>
           <div><dt>현재 인원</dt><dd data-stat="guests">—</dd></div>
+          <div><dt>누적 인원</dt><dd data-stat="cumulative">—</dd></div>
+        </dl>
+        <dl class="status-sales">
           <div><dt>전체 매출</dt><dd data-stat="sales">—</dd></div>
+          <div><dt>주류·음료 매출</dt><dd data-stat="drink">—</dd></div>
+          <div><dt>음식 매출</dt><dd data-stat="food">—</dd></div>
+          <div hidden><dt>미분류 매출</dt><dd data-stat="unclassified">—</dd></div>
         </dl>
         <div class="status-void-total">전체 Void <strong data-stat="voids">—</strong></div>
       </section>
@@ -3217,7 +3223,13 @@
           <dl class="status-stats">
             <div><dt>사용 중 테이블</dt><dd data-stat="tables">—</dd></div>
             <div><dt>현재 인원</dt><dd data-stat="guests">—</dd></div>
+            <div><dt>누적 인원</dt><dd data-stat="cumulative">—</dd></div>
+          </dl>
+          <dl class="status-sales">
             <div><dt>영업일 매출</dt><dd data-stat="sales">—</dd></div>
+            <div><dt>주류·음료 매출</dt><dd data-stat="drink">—</dd></div>
+            <div><dt>음식 매출</dt><dd data-stat="food">—</dd></div>
+            <div hidden><dt>미분류 매출</dt><dd data-stat="unclassified">—</dd></div>
           </dl>
           <dl class="status-payments">
             <div><dt>결제 완료</dt><dd data-stat="paid">—</dd></div>
@@ -3929,16 +3941,16 @@
     </div>
   </div>
 
-  <script src="js/reservation-api.js?v=20261226-pin1"></script>
-  <script src="js/reservation-ui.js?v=20261226-reply1" data-manual-refresh></script>
+  <script src="js/reservation-api.js?v=20261230-sync1"></script>
+  <script src="js/reservation-ui.js?v=20261230-sync1" data-manual-refresh></script>
   <script src="js/menu-categories.js?v=1"></script>
   <script src="js/menu-flavors.js?v=20261226-names2"></script>
   <script src="js/king-menu.js?v=20261226-names2"></script>
   <script src="js/king-common.js?v=20261226-names2"></script>
   <script src="js/king-flavors.js?v=20261226-names2"></script>
   <script src="js/king-catalog.js?v=20261226-names2"></script>
-  <script src="js/king-status.js?v=20261226-history1"></script>
+  <script src="js/king-status.js?v=20261230-sales1"></script>
   <script src="js/king-access.js?v=20261226-stay1"></script>
-  <script src="js/king-admin.js?v=20261226-stay1"></script>
+  <script src="js/king-admin.js?v=20261230-sync1"></script>
 </body>
 </html>

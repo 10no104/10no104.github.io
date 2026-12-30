@@ -120,3 +120,23 @@ test("reservation logic preserves successful responses and errors when Sentry is
   context.fetch = async () => Response.json({ saved: true });
   assert.equal((await call()).saved, true);
 });
+
+test("King and Queen diagnostics allow only known RPC codes, build versions and app frames", async () => {
+  const { window, context, sent, options } = setup("https://www.ehwa.ca/king.html");
+  context.document.scripts = [{ src: "https://www.ehwa.ca/js/king-admin.js?v=20261230-sync1" }];
+  window.ehwaReportError("king-status", { code: "42501", message: "PRIVATE" });
+  window.ehwaReportError("order-update", { code: "P0001", rpcReason: "ORDER_PROGRESS_CHANGED" });
+  window.ehwaReportError("payment", { code: "PRIVATE", rpcReason: "PRIVATE" });
+  await Promise.resolve();
+  assert.equal(sent[1].rpc_code, "ORDER_PROGRESS_CHANGED");
+  assert.equal(sent[2].rpc_code, undefined);
+  const event = options().beforeSend({ tags: sent[0], exception: { values: [
+    { stacktrace: { frames: [{ filename: "/js/king-status.js?user=PRIVATE", lineno: 15 }] } }
+  ] } });
+  assert.equal(event.tags.client_build, "20261230-sync1");
+  assert.equal(event.tags.rpc_code, "42501");
+  assert.equal(event.exception.values[0].stacktrace.frames[0].filename, "/js/king-status.js");
+  context.document.scripts[0].src += "&token=PRIVATE";
+  const unsafe = options().beforeSend({ tags: { operation: "payment", rpc_code: "PRIVATE", client_build: "PRIVATE" } });
+  assert.doesNotMatch(JSON.stringify([event, sent, unsafe]), /PRIVATE/);
+});
