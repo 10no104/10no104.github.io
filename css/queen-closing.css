@@ -136,7 +136,6 @@ body:has(.queen-close[open]) { overflow: hidden; }
   color: #fff; background: var(--wine); border-color: transparent;
 }
 .queen-close [data-copy] { min-width: 72px; }
-.queen-close .qc-notes label:last-child { grid-column: 1/-1; }
 .queen-close.qc-editor { width: min(500px, 100% - 20px); }
 .qc-editor .qc-notes, .qc-editor .qc-review { grid-template-columns: minmax(0,1fr); }
 .qc-editor textarea { line-height: 1.6; max-height: 38dvh; padding: 12px; }

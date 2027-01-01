@@ -66,7 +66,8 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
     await page.setViewportSize({ width, height });
     assert.doesNotMatch(await page.innerText('[data-view="notes"]'), /마감 메모/);
     const buttons = page.locator(".queen-operations .operations-list button:visible");
-    assert.equal(await buttons.count(), 7);
+    assert.equal(await buttons.count(), 6);
+    assert.equal(await page.locator("[data-note-key='notes']").count(), 0);
     const layout = await buttons.evaluateAll(items => items.map(item => {
       const { left, right, bottom, width, height } = item.getBoundingClientRect();
       const { backgroundColor, backgroundImage } = getComputedStyle(item);
@@ -78,8 +79,8 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
     assert.ok(layout.every(b => b.fits && Math.abs(b.width - layout[0].width) <= 1
       && Math.abs(b.height - layout[0].height) <= 1), "Uniform operation buttons at " + width);
     const colors = Object.fromEntries(layout.map(b => [b.key, b.background]));
-    assert.equal(new Set(["void_notes", "missing", "restocked", "needs", "notes"].map(key => colors[key])).size, 1);
-    assert.equal(new Set([colors.toggleMenuNotes, colors.businessDayButton, colors.notes]).size, 3);
+    assert.equal(new Set(["void_notes", "missing", "restocked", "needs"].map(key => colors[key])).size, 1);
+    assert.equal(new Set([colors.toggleMenuNotes, colors.businessDayButton, colors.needs]).size, 3);
   }
   const down = await openPage("downtown");
   assert.ok(await down.isHidden("#businessDayButton"));
@@ -165,6 +166,7 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
     await field.fill(value);
     const report = await saveDraft();
     assert.equal(report[key], value);
+    assert.equal(report.notes, "");
     if (revision > 1) {
       assert.equal(report.shifts[0].name, "Lee");
       assert.equal(report.shifts[0].start, "17:30");
@@ -190,8 +192,8 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
   }
   await page.click("[data-edit-notes]");
   assert.equal(await page.inputValue("[data-missing]"), "콜라");
+  assert.equal(await page.locator(".queen-close [data-notes]").count(), 0);
   await page.fill("[data-needs]", "얼음 2봉\n냅킨");
-  await page.fill("[data-notes]", "창가 분실물");
   const names = page.locator(".queen-close button[data-name]");
   const roster = page.locator(".qc-roster[open]");
   async function chooseServer(name) {
@@ -286,10 +288,15 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
   await setTime("[data-start]", 17, 30);
   const firstShift = await saveDraft();
   assert.equal(firstShift.shifts[0].name, "Lee");
+  // A previous client still writes special instructions separately.
+  const legacy = await page.evaluate(args => window.fixtureRpc("save_queen_closing", args), {
+    ...writes.at(-1), p_revision: revision, p_report: { ...firstShift, notes: "창가 분실물" }
+  });
+  assert.equal(legacy.revision, ++revision);
+  const combined = "냅킨 2팩\n창가 분실물 <img src=x>";
+  await editNote("needs", combined, "얼음 2봉\n냅킨\n창가 분실물");
   await editNote("void_notes", "주문 중복 확인");
   await editNote("restocked", "생수\n물티슈");
-  await editNote("needs", "냅킨 2팩", "얼음 2봉\n냅킨");
-  await editNote("notes", "창가 분실물 <img src=x>", "창가 분실물");
   await page.click("#businessDayButton");
   const summary = page.locator(".queen-close pre.qc-summary-text");
   await summary.waitFor();
@@ -299,12 +306,11 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
   assert.equal(plain.split("\n")[0], (businessDate.getUTCMonth() + 1) + "/" + businessDate.getUTCDate() + " " + weekday);
   const sections = plain.split(/^-[ \t]+/m).slice(1).map(section => section.trim());
   assert.deepEqual(sections.map(section => section.split("\n")[0]),
-    ["보이드", "없는 것", "채운 것", "더 있으면 좋은 것", "특이사항"]);
+    ["보이드", "없는 것", "채운 것", "더 있으면 좋은 것"]);
   assert.match(sections[0], /A 참이슬 x2 \(returned\).*주문 중복 확인/s);
   assert.match(sections[1], /콜라/);
   assert.match(sections[2], /생수\n물티슈/);
-  assert.match(sections[3], /냅킨 2팩/);
-  assert.match(sections[4], /창가 분실물 <img src=x>/);
+  assert.equal(sections[3], "더 있으면 좋은 것\n" + combined);
   assert.equal(await summary.locator("img").count(), 0);
   await page.click(".queen-close [data-copy]");
   await page.waitForFunction(() => typeof window.copiedText === "string");
@@ -312,12 +318,12 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
   assert.equal(copied, plain);
   assert.doesNotMatch(copied, /매출|\$|22\.60|revenue|Lee|Kim|출근|퇴근|17:30/i);
   await page.click("[data-edit-notes]");
-  assert.equal(await page.inputValue("[data-notes]"), "창가 분실물 <img src=x>");
+  assert.equal(await page.inputValue("[data-needs]"), combined);
   assert.equal(await names.first().evaluate(el => el.value), "Lee");
   assert.equal(await page.locator("[data-start]").evaluate(el => el.value), "17:30");
   await page.fill("[data-needs]", "냅킨만 필요");
   assert.match(await summary.textContent(), /냅킨만 필요/);
-  assert.doesNotMatch(await summary.textContent(), /냅킨 2팩/);
+  assert.doesNotMatch(await summary.textContent(), /냅킨 2팩|창가 분실물/);
   await db.exec(`reset role;
     select private.dining_record_payment('uptown',21,null,'card',gen_random_uuid(),
       '[{"orderItemId":4,"amount":22.6},{"orderItemId":5,"amount":5.65},{"orderItemId":6,"amount":22.6},{"orderItemId":7,"amount":3.39}]');
@@ -355,13 +361,15 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
   assert.equal(writes.length, 2 + revision);
   assert.equal(writes.at(-1).p_finalize, true);
   assert.equal(writes.at(-1).p_revision, revision);
+  assert.equal(writes.at(-1).p_report.needs, "냅킨만 필요");
+  assert.equal(writes.at(-1).p_report.notes, "");
   await db.exec("set test.king_view='yes'");
   const up = (await db.query("select public.king_branch_status(null::date) as data")).rows[0].data[1];
   assert.equal(up.closing.needs, "냅킨만 필요");
   assert.equal(up.closing.missing, "콜라");
   assert.equal(up.closing.restocked, "생수\n물티슈");
   assert.equal(up.closing.void_notes, "주문 중복 확인");
-  assert.equal(up.closing.notes, "창가 분실물 <img src=x>");
+  assert.equal(up.closing.notes, "");
   assert.equal(up.closing.shifts.length, 2);
   assert.deepEqual(up.closing.shifts.map(shift => shift.name), ["Lee", "Kim"]);
   const nextDay = new Date(up.business_date + "T00:00:00Z");

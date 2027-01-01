@@ -251,7 +251,7 @@ const QueenClosing = (() => {
 
   const hints = {
     void_notes: "추가 보이드 · 사유", missing: "물품 · 남은 수량", restocked: "채운 물품",
-    needs: "물품 · 수량", notes: "분실물 · 인수인계"
+    needs: "필요한 물품 · 전달 사항"
   };
 
   function voidLines(voids) {
@@ -415,9 +415,11 @@ const QueenClosing = (() => {
       reference.firstElementChild.hidden = noteKey === "missing";
       reference.lastElementChild.hidden = noteKey === "void_notes";
     }
+    let savedNeeds;
     function fill() {
-      const report = review.report;
+      const report = closingNotesForDisplay(review.report);
       for (const key of keys) inputs[key].value = report?.[key] || "";
+      savedNeeds = inputs.needs.value;
       setTime(time, clock(report?.closed_at));
       const rows = report?.shifts.length ? report.shifts : [{}];
       shifts.replaceChildren(...rows.map(shiftRow));
@@ -425,7 +427,7 @@ const QueenClosing = (() => {
       refresh.textContent = "새로고침";
       message(report ? clock(report.updated_at) + " 임시 저장" : "");
     }
-    const prior = day.handover;
+    const prior = closingNotesForDisplay(day.handover);
     if (!noteKey && prior && noteSections(prior)) {
       el(".qc-handover").hidden = false;
       el(".qc-handover summary").textContent += " · " + prior.business_date;
@@ -533,6 +535,15 @@ const QueenClosing = (() => {
       if (busy || staffLocked || conflict || (finalize && (noteKey || !review.clear_floor))) return;
       const rows = readShifts(shifts, finalize);
       if (!rows) return message("이름과 출퇴근 시간을 확인하세요.", true);
+      // The RPC requires both keys. Preserve untouched legacy fields even if
+      // together they exceed a single field's limit. Edits replace both.
+      const report = { ...values(), notes: "", closed_at: time.value, shifts: rows };
+      if (review.report?.notes && report.needs === savedNeeds) {
+        report.needs = review.report.needs || "";
+        report.notes = review.report.notes;
+      } else if (Array.from(report.needs).length > 4000) {
+        return message("‘더 있으면 좋은 것’은 4,000자까지 저장할 수 있어요.", true);
+      }
       busy = true;
       updateControls();
       message(finalize ? "마감 중…" : "임시 저장 중…");
@@ -540,7 +551,7 @@ const QueenClosing = (() => {
       try {
         const result = await callQueenDiningRpc("save_queen_closing", {
           p_branch: QR_STORE, p_business_day_id: day.id, p_revision: revision, p_finalize: finalize,
-          p_report: { ...values(), closed_at: time.value, shifts: rows }
+          p_report: report
         });
         if (staffLocked) return;
         if (result?.business_day_id !== day.id || result.revision !== revision + 1
