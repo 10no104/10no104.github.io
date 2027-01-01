@@ -214,13 +214,14 @@ const KingStatus = (() => {
         list.append(detailRow(name || "이름 미입력", shiftTime(start, business_date) + " → " + shiftTime(end, business_date)));
       }
     }
-    // Older closing reports only have needs and notes.
     for (const [key, label] of [
-      ["void_notes", "보이드 메모"], ["missing", "없는 것"], ["restocked", "채운 것"],
-      ["needs", "더 있으면 좋은 것"], ["notes", "특이사항"]
+      ["void_notes", "보이드 메모"], ["missing", "없는 것"], ["restocked", "채운 것"]
     ]) {
       if (Object.hasOwn(closing, key)) list.append(detailRow(label, closing[key] || "—", "status-note"));
     }
+    // Older reports stored handover notes separately from requests.
+    const combined = [closing.needs, closing.notes].filter(Boolean).join("\n");
+    list.append(detailRow("더 있으면 좋은 것", combined || "—", "status-note"));
   }
 
   function renderStats(element, stats, past) {

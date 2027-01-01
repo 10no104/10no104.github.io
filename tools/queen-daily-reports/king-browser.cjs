@@ -44,8 +44,8 @@ test("King mobile – branch details, date navigation, empty reports and cleanup
           ],
           closing: i ? null : {
             closed_at: "2027-01-02T06:15:00Z", recorded_at: "2027-01-02T06:20:30Z",
-            ...(date === today ? { void_notes: "콜라 중복", missing: "얼음", restocked: "물 2박스" } : {}),
-            needs: "냅킨", notes: "메모 <img src=x>",
+            ...(date === today ? { void_notes: "콜라 중복", missing: "얼음", restocked: "물 2박스", needs: "냅킨" } : {}),
+            notes: "메모 <img src=x>",
             shifts: [{ name: "지민", start: "2027-01-01T22:00:00Z", end: "2027-01-02T06:15:00Z" }]
           }
         })) };
@@ -75,9 +75,9 @@ test("King mobile – branch details, date navigation, empty reports and cleanup
   assert.equal(await dialog.locator("img").count(), 0);
   const notes = () => dialog.locator(".status-closing .status-note").evaluateAll(rows =>
     rows.map(row => [row.querySelector("span").textContent, row.querySelector("b").textContent]));
-  const original = [["더 있으면 좋은 것", "냅킨"], ["특이사항", "메모 <img src=x>"]];
   assert.deepEqual(await notes(), [
-    ["보이드 메모", "콜라 중복"], ["없는 것", "얼음"], ["채운 것", "물 2박스"], ...original
+    ["보이드 메모", "콜라 중복"], ["없는 것", "얼음"], ["채운 것", "물 2박스"],
+    ["더 있으면 좋은 것", "냅킨\n메모 <img src=x>"]
   ]);
   for (const key of ["parties", "closing", "voids", "products"]) {
     const section = dialog.locator(".status-" + key);
@@ -109,7 +109,7 @@ test("King mobile – branch details, date navigation, empty reports and cleanup
   await cleared();
   await buttons.first().click();
   assert.match(await dialog.innerText(), /2026-12-31/);
-  assert.deepEqual(await notes(), original);
+  assert.deepEqual(await notes(), [["더 있으면 좋은 것", "메모 <img src=x>"]]);
   assert.equal(await cards.locator(".status-parties").count(), 0);
   assert.doesNotMatch(await cards.first().innerText(), /테이블별 인원|방문 내역|B5|D7/);
   assert.match(await dialog.locator(".status-parties").innerText(), /D7[\s\S]*3명/);

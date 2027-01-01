@@ -2689,15 +2689,21 @@ const businessDayButton = document.getElementById("businessDayButton");
 const closingNotesPanel = document.getElementById("closingNotesPanel");
 const closingNoteTitles = {
   void_notes: "보이드", missing: "없는 것", restocked: "채운 것",
-  needs: "더 있으면 좋은 것", notes: "특이사항"
+  needs: "더 있으면 좋은 것"
 };
+
+// Earlier drafts and handovers may contain two separate entries.
+function closingNotesForDisplay(report) {
+  if (!report?.notes) return report;
+  return { ...report, needs: [report.needs, report.notes].filter(Boolean).join("\n"), notes: "" };
+}
+
 if (closingNotesPanel) {
   const icons = {
     void_notes: "M5 3h14v18l-3-2-4 2-4-2-3 2ZM9 8l6 6m0-6-6 6",
     missing: "M4 8h16l2 12H2L4 8ZM4 8l2-5h12l2 5M9 14h6",
     restocked: "M4 8h16l2 12H2L4 8ZM4 8l2-5h12l2 5M9 14h6m-3-3v6",
-    needs: "M9 5H5a2 2 0 0 0-2 2v13h16v-5M8 5V3h6v4H8ZM7 11h4M7 15h2M13 15l1-4 6-6 3 3-6 6-4 1Z",
-    notes: "M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM12 8v4m0 2.5v.1"
+    needs: "M9 5H5a2 2 0 0 0-2 2v13h16v-5M8 5V3h6v4H8ZM7 11h4M7 15h2M13 15l1-4 6-6 3 3-6 6-4 1Z"
   };
   closingNotesPanel.innerHTML = Object.entries(closingNoteTitles)
     .map(([key, title]) => `<button type="button" data-note-key="${key}" aria-haspopup="dialog">
@@ -2855,7 +2861,7 @@ function businessDayPrompt(day) {
     : due.length ? "전액 받은 경우만 결제 수단을 선택하세요."
     : parties.length ? "모두 닫으면 QR도 해제됩니다."
     : "열린 테이블 없음";
-  const handover = day.handover;
+  const handover = closingNotesForDisplay(day.handover);
   const handoverItems = handover && handover.business_date < date
     ? Object.keys(closingNoteTitles).filter(key => key !== "void_notes" && handover[key]) : [];
   const notes = handoverItems.length ? `

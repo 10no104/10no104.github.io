@@ -301,8 +301,8 @@ test("previous notes are escaped and only authorized operators can resume a clos
     missing: "<fork>", restocked: "콜라", void_notes: "private void" } });
   q.confirm = false;
   await q.manageBusinessDay();
-  assert.match(q.prompts[0].fields.innerHTML, /없는 것.*&lt;fork&gt;.*채운 것.*콜라.*Bottles\nTea.*&lt;img&gt;/s);
-  assert.doesNotMatch(q.prompts[0].fields.innerHTML, /private void/);
+  assert.match(q.prompts[0].fields.innerHTML, /없는 것.*&lt;fork&gt;.*채운 것.*콜라.*더 있으면 좋은 것.*Bottles\nTea\n&lt;img&gt;/s);
+  assert.doesNotMatch(q.prompts[0].fields.innerHTML, /private void|특이사항/);
   q.day = { ...pending, can_seat: true, can_open: false, business_date: today, has_draft: true };
   // A stale open button becomes a close button but never launches that other action.
   await q.elements.businessDayButton.click();

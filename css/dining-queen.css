@@ -2483,7 +2483,7 @@ a { color: inherit; text-decoration: none; }
 #businessDayButton:not([data-state="ready"]) .operations-sun,
 #menuNotesPanel[hidden] { display: none; }
 @media (min-width: 680px) {
-  .operations-list:has(#closingNotesPanel:not([hidden])):has([aria-expanded="false"]) { --columns: 4; }
+  .operations-list:has(#closingNotesPanel:not([hidden])):has([aria-expanded="false"]) { --columns: 3; }
 }
 @media (max-width: 520px) {
   .purpose-panel.queen-operations { padding: 14px; }
