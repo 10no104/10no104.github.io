@@ -1,6 +1,8 @@
 // Queen's notes and order editor share one branch menu and its revision.
 const queenMenuNotes = (() => {
   const view = document.querySelector('[data-view="notes"]');
+  const toggle = document.getElementById("toggleMenuNotes");
+  const panel = document.getElementById("menuNotesPanel");
   const list = document.getElementById("menuNotesList");
   const search = document.getElementById("menuNotesSearch");
   const refresh = document.getElementById("menuNotesRefresh");
@@ -15,18 +17,19 @@ const queenMenuNotes = (() => {
     if (!visible() || staffLocked) return;
     const items = state.staffMenuItems;
     const ready = state.staffMenuLoaded && items.every(item => typeof item.sold_out === "boolean");
-    const error = saveError || (state.staffMenuError ? "메뉴를 가져오지 못했습니다. 새로고침해 주세요."
-      : state.staffMenuLoaded && !ready ? "품절 관리 기능을 사용할 수 없습니다. 잠시 후 새로고침해 주세요." : "");
+    const error = saveError || (state.staffMenuError ? "메뉴 조회 실패. 새로고침해 주세요."
+      : state.staffMenuLoaded && !ready ? "품절 상태 확인 실패" : "");
     const soldOut = ready ? items.filter(item => item.sold_out) : [];
     document.getElementById("soldOutCount").textContent = ready ? soldOut.length : "—";
+    if (panel.hidden) return;
     // The shared order search returns the whole menu for an empty or punctuation-only query.
     const searching = /[a-z0-9\u1100-\u11ff]/i.test(search.value.normalize("NFKD"));
     const rows = ready && searching ? DiningMenuSearch.filter(items, search.value) : soldOut;
     status.classList.toggle("is-error", Boolean(error));
-    status.textContent = error || (!ready ? "메뉴를 불러오는 중…" : rows.length ? ""
-      : !items.length ? "등록된 메뉴가 없습니다."
-      : searching ? "검색 결과가 없습니다."
-      : "현재 품절된 메뉴가 없습니다.");
+    status.textContent = error || (!ready ? "불러오는 중…" : rows.length ? ""
+      : !items.length ? "등록된 메뉴 없음"
+      : searching ? "검색 결과 없음"
+      : "품절 없음");
     const focused = document.activeElement?.dataset?.stockId;
     list.innerHTML = rows.map(item => {
       const name = queenMenuName(item, `Menu ${item.id}`);
@@ -48,7 +51,18 @@ const queenMenuNotes = (() => {
     list.setAttribute("aria-busy", String(busy));
   }
 
+  function setExpanded(expanded) {
+    panel.hidden = !expanded;
+    toggle.setAttribute("aria-expanded", String(expanded));
+    if (expanded) render();
+  }
+
   function show() {
+    setExpanded(false);
+    reload();
+  }
+
+  function reload() {
     search.value = "";
     if (!visible() || !staffAppStarted || staffLocked) return;
     saveError = "";
@@ -91,18 +105,18 @@ const queenMenuNotes = (() => {
   }
 
   search.addEventListener("input", render);
-  refresh.addEventListener("click", show);
+  toggle.addEventListener("click", () => setExpanded(panel.hidden));
+  refresh.addEventListener("click", reload);
   list.addEventListener("click", event => save(event.target.closest("[data-stock-id]")));
 
   function openingReview(items) {
     const review = document.createElement("section");
     review.className = "opening-menu";
-    review.innerHTML = `<h4>Sold out · 품절 메뉴 <b>${items.length}</b></h4>
-      <p>Only change items back in stock. 오늘 가능한 메뉴만 바꿔 주세요.</p>
+    review.innerHTML = `<h4>전날 품절 메뉴 <b>${items.length}</b></h4>
       ${items.map(item => `<fieldset>
         <legend>${escapeHtml(queenMenuName(item))}</legend>
-        <label><input type="radio" name="${item.id}" value="yes" required>Available · 가능</label>
-        <label><input type="radio" name="${item.id}" value="no" checked required>Still out · 품절</label>
+        <label><input type="radio" name="${item.id}" value="yes" required>판매 가능</label>
+        <label><input type="radio" name="${item.id}" value="no" checked required>품절</label>
       </fieldset>`).join("")}`;
     return review;
   }

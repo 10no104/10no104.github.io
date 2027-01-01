@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20270101-day1" />
-  <link rel="stylesheet" href="../css/queen-closing.css?v=20270101-day1" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20270101-day3" />
+  <link rel="stylesheet" href="../css/queen-closing.css?v=20270101-day3" />
   <link rel="stylesheet" href="../css/queen-receipts.css?v=20261223-1" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261219-1" />
   <link rel="stylesheet" href="../css/downtown-map.css?v=20261219-1" />
@@ -18,16 +18,15 @@
 <body>
   <section class="staff-auth-gate" id="staffAuthGate" aria-label="Staff sign in">
     <form class="staff-auth-card" id="staffAuthForm" novalidate>
-      <h1>Downtown · Staff PIN</h1>
-      <p>Enter your 4-digit EHWA staff PIN to open Queen.</p>
-      <label>4-digit PIN<input id="staffAuthPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required /></label>
-      <button class="pill-btn primary" type="submit">Open Queen</button>
+      <h1>Downtown · Queen</h1>
+      <label>직원 PIN 4자리<input id="staffAuthPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required /></label>
+      <button class="pill-btn primary" type="submit">로그인</button>
       <p class="staff-auth-status" id="staffAuthStatus" role="alert"></p>
     </form>
   </section>
-  <button class="shift-start-gate" id="shiftStartGate" type="button" aria-label="Start shift and enable alerts">
-    <strong>START SHIFT</strong>
-    <span id="shiftStartMessage">Tap anywhere to enable order and reservation alerts</span>
+  <button class="shift-start-gate" id="shiftStartGate" type="button" aria-label="근무 시작 및 알림 켜기">
+    <strong>근무 시작</strong>
+    <span id="shiftStartMessage">누르면 알림이 켜집니다.</span>
   </button>
   <div class="fullscreen-order-alert" id="fullscreenOrderAlert" role="group" aria-label="New alerts" hidden></div>
   <div class="shell">
@@ -35,10 +34,10 @@
       <div class="order-alert-icon" aria-hidden="true">!</div>
       <div class="order-alert-copy">
         <div id="orderAlertTitle"></div>
-        <span id="orderAlertMessage">Confirm the request to stop the alarm.</span>
+        <span id="orderAlertMessage">확인 시 알림 종료</span>
       </div>
       <div class="order-alert-actions">
-        <button class="order-alert-btn" id="orderAlertReviewBtn" type="button">Review &amp; confirm</button>
+        <button class="order-alert-btn" id="orderAlertReviewBtn" type="button">확인</button>
       </div>
     </section>
     <header class="topbar">
@@ -47,21 +46,17 @@
             <img src="../assets/logo-dark.webp" alt="EHWA logo" />
         </a>
         <div class="brand-copy">
-          <p>Floor Operations</p>
+          <p>Queen</p>
           <h1>Downtown</h1>
         </div>
       </div>
       <div class="topbar-actions">
         <div class="business-day-control">
-          <button id="businessDayButton" type="button" aria-haspopup="dialog" disabled>
-            <strong id="businessDayStatus">Checking business day…</strong>
-            <span id="businessDayAction" hidden></span>
-          </button>
           <div class="floor-status">
-            <strong id="activeTableCount">— active tables</strong>
-            <strong id="silentAlerts" role="status" hidden>Sound off · Visual alerts only</strong>
+            <strong id="activeTableCount">사용 중 —</strong>
+            <strong id="silentAlerts" role="status" hidden>무음</strong>
             <span class="request-sync-status">
-              <span id="requestSyncStatus" role="status" data-state="checking">Connecting…</span>
+              <span id="requestSyncStatus" role="status" data-state="checking">연결 중…</span>
               <time id="requestSyncTime" title="Last order sync · Toronto time"></time>
             </span>
           </div>
@@ -71,12 +66,12 @@
           <button class="pill-btn" id="queenFullscreen" type="button" aria-label="Full screen" title="Full screen" hidden>
             <svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#expand"/></svg>
           </button>
-          <button class="pill-btn" id="queenSettingsButton" type="button" aria-label="Settings"
-            aria-haspopup="dialog" aria-controls="queenSettings" title="Settings">
+          <button class="pill-btn" id="queenSettingsButton" type="button" aria-label="설정"
+            aria-haspopup="dialog" aria-controls="queenSettings" title="설정">
             <svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#settings"/></svg>
           </button>
         </div>
-        <button class="pill-btn" id="staffLogoutBtn" type="button">Log out</button>
+        <button class="pill-btn" id="staffLogoutBtn" type="button">로그아웃</button>
       </div>
     </header>
 
@@ -187,7 +182,7 @@
           </div>
         </div>
         <div class="order-history-summary" id="orderHistorySummary" aria-live="polite">
-          <span>Loading order history…</span>
+          <span>내역 불러오는 중…</span>
         </div>
         <div class="order-history-list" id="orderHistoryList" aria-live="polite"></div>
       </details>
@@ -197,8 +192,7 @@
       <section class="purpose-panel order-workspace">
         <div class="cashier-code-bar">
           <div class="cashier-code-copy">
-            <strong>Cashier Guest Code</strong>
-            <span>Enter the code shown on the customer&apos;s Cashier QR screen.</span>
+            <strong>손님 결제 코드</strong>
           </div>
           <input id="guestCodeSearch" type="text" maxlength="6" autocomplete="off" placeholder="B73K" aria-label="Guest Code" />
           <button id="guestCodeSearchBtn" type="button">Open bill</button>
@@ -214,11 +208,11 @@
             <button class="request-refresh-btn" id="refreshRequestsBtn" type="button">Refresh</button>
           </div>
         </div>
-        <p id="orderEditHint" hidden>Editing orders · Delete unserved items, undo a serve or reopen a ticket.</p>
+        <p id="orderEditHint" hidden>주문 수정 중</p>
         <p id="requestActionError" role="alert" hidden></p>
         <div class="order-board">
           <div class="request-queue" id="requestQueue" aria-live="polite">
-            <div class="request-empty">Loading orders and service calls…</div>
+            <div class="request-empty">주문 불러오는 중…</div>
           </div>
           <section class="served-order-history" aria-labelledby="servedOrderHistoryTitle">
             <div class="order-section-head">
@@ -231,15 +225,36 @@
       </section>
     </section>
 
-    <section class="app-view placeholder-view" data-view="notes">
-      <section class="purpose-panel menu-notes" lang="ko">
+    <section class="app-view placeholder-view" data-view="notes" lang="ko">
+      <section class="purpose-panel queen-operations">
+        <header>
+          <h2>영업 관리</h2>
+          <span id="businessDayStatus" role="status">영업일 확인 중…</span>
+        </header>
+        <div class="operations-list">
+          <button type="button" id="toggleMenuNotes" aria-expanded="false" aria-controls="menuNotesPanel">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 6.5h16l1 14H3l1-14Z M8 9V6a4 4 0 0 1 8 0v3 M9 14.5h6"/>
+            </svg>
+            품절 <span id="soldOutCount">—</span>
+          </button>
+          <button id="businessDayButton" type="button" aria-haspopup="dialog" aria-describedby="businessDayStatus" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path class="operations-moon" d="M21 13.5A9 9 0 0 1 10.5 3 9 9 0 1 0 21 13.5Z"/>
+              <path class="operations-sun" d="M2 17h20 M5 21h14 M6 17a6 6 0 0 1 12 0 M12 3v4 M4 8l2.5 2.5 M20 8l-2.5 2.5"/>
+            </svg>
+            <span id="businessDayAction">영업일 확인 중…</span>
+          </button>
+        </div>
+      </section>
+      <section class="purpose-panel menu-notes" id="menuNotesPanel" hidden>
         <div class="menu-notes-heading">
-          <h3>오늘 품절 <span id="soldOutCount">—</span></h3>
+          <h3>오늘 품절</h3>
           <button type="button" id="menuNotesRefresh">새로고침</button>
         </div>
-        <input type="search" id="menuNotesSearch" class="staff-order-search" aria-label="품절로 추가할 메뉴 검색"
-          placeholder="품절로 추가할 메뉴 검색" autocomplete="off" aria-controls="menuNotesList">
-        <p id="menuNotesStatus" role="status">메뉴를 불러오는 중…</p>
+        <input type="search" id="menuNotesSearch" class="staff-order-search" aria-label="메뉴 검색"
+          placeholder="메뉴 검색" autocomplete="off" aria-controls="menuNotesList">
+        <p id="menuNotesStatus" role="status">불러오는 중…</p>
         <ul id="menuNotesList" aria-label="메뉴별 품절 상태"></ul>
       </section>
     </section>
@@ -292,24 +307,24 @@
   <dialog class="order-dialog" id="queenSettings" aria-labelledby="queenSettingsTitle">
     <form method="dialog">
       <div class="queen-settings-head">
-        <h3 id="queenSettingsTitle">Settings</h3>
-        <button type="submit" aria-label="Close settings">×</button>
+        <h3 id="queenSettingsTitle">설정</h3>
+        <button type="submit" aria-label="설정 닫기">×</button>
       </div>
-      <label class="queen-setting">Menu name
+      <label class="queen-setting">메뉴 이름
         <select id="queenMenuLanguage">
           <option value="en">English</option>
           <option value="ko" lang="ko">한국어</option>
         </select>
       </label>
       <div class="queen-setting">
-        <span id="queenSoundLabel">Alert sound</span>
+        <span id="queenSoundLabel">알림음</span>
         <button id="queenAlertSound" type="button" role="switch" aria-checked="false"
           aria-labelledby="queenSoundLabel" aria-describedby="queenSoundStatus">
           <svg aria-hidden="true"><use href="../assets/duke-icons.svg?v=20261223-4#mute"/></svg>
-          <span>Off</span>
+          <span>꺼짐</span>
         </button>
       </div>
-      <p id="queenSoundStatus" role="status">Orders, calls and reservations</p>
+      <p id="queenSoundStatus" role="status">주문 · 호출 · 예약</p>
     </form>
   </dialog>
 
@@ -317,7 +332,7 @@
     <div class="picker-sheet" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
       <div class="sheet-header">
         <h2 id="pickerTitle">Select</h2>
-        <button class="sheet-close" id="pickerClose" type="button">Close</button>
+        <button class="sheet-close" id="pickerClose" type="button">닫기</button>
       </div>
       <div class="sheet-options" id="pickerOptions"></div>
       <div class="calendar-shell" id="calendarShell" hidden>
@@ -339,13 +354,13 @@
       <div class="table-modal-top">
         <div>
           <h3 id="tableAssignmentTitle">Assign Tables</h3>
-          <p id="tableAssignmentMeta">Choose one or more tables for this booking.</p>
+          <p id="tableAssignmentMeta">테이블 선택</p>
         </div>
         <button class="modal-close" id="closeTableAssignmentModal" type="button">×</button>
       </div>
       <div class="table-selection-summary" id="tableSelectionSummary">No tables selected</div>
       <div class="table-option-grid" id="tableOptionGrid"></div>
-      <p class="table-option-empty" id="tableOptionEmpty" hidden>No table options available.</p>
+      <p class="table-option-empty" id="tableOptionEmpty" hidden>선택 가능한 테이블 없음</p>
       <div class="table-modal-actions">
         <button class="pill-btn table-clear-btn" id="clearTableAssignment" type="button">Reset Tables</button>
         <button class="pill-btn" id="cancelTableAssignment" type="button">Close</button>
@@ -359,12 +374,12 @@
       <div class="table-modal-top">
         <div>
           <h3 id="qrAssignmentTitle">Choose QR</h3>
-          <p id="qrAssignmentMeta">Choose one available QR for the selected tables.</p>
+          <p id="qrAssignmentMeta">QR 선택</p>
         </div>
         <button class="modal-close" id="closeQrAssignmentModal" type="button">×</button>
       </div>
       <div class="qr-assignment-options" id="qrAssignmentOptions"></div>
-      <p class="table-option-empty" id="qrAssignmentEmpty" hidden>Every QR is currently assigned.</p>
+      <p class="table-option-empty" id="qrAssignmentEmpty" hidden>사용 가능한 QR 없음</p>
       <div class="table-modal-actions">
         <button class="pill-btn" id="cancelQrAssignment" type="button">Cancel</button>
         <button class="no-qr" id="skipQr" type="button" aria-haspopup="dialog">Open without QR</button>
@@ -394,7 +409,7 @@
           </svg>Card
         </button>
       </div>
-      <p id="paymentTip">Select a payment method.</p>
+      <p id="paymentTip">결제 수단 선택</p>
       <div id="cashPanel" hidden>
         <label for="cashReceived">Cash received
           <input id="cashReceived" type="text" inputmode="decimal" enterkeyhint="done"
@@ -467,7 +482,7 @@
         <button type="button" data-share-step="1" aria-label="More shares">+</button>
       </div>
       <p id="sharePreview" aria-live="polite"></p>
-      <p>Choose a bill, then tap a share to add it.</p>
+      <p>계산서 선택 후 배분</p>
       <div class="dialog-actions">
         <button type="button" data-dismiss>Cancel</button>
         <button type="submit" class="is-primary">Apply</button>
@@ -518,12 +533,12 @@
       <div class="table-modal-top">
         <div>
           <h3 id="guestLookupTitle">Guest Bill</h3>
-          <p id="guestLookupMeta">Search by the 4–6 character Guest Code.</p>
+          <p id="guestLookupMeta">손님 코드 4~6자리</p>
         </div>
         <button class="modal-close" id="closeGuestLookupModal" type="button">×</button>
       </div>
       <div class="guest-lookup-result" id="guestLookupResult">
-        <div class="table-option-empty">Enter a Guest Code to open a bill.</div>
+        <div class="table-option-empty">코드 입력</div>
       </div>
       <div class="table-modal-actions">
         <button class="pill-btn" id="dismissGuestLookup" type="button">Close</button>
@@ -534,7 +549,7 @@
   <div class="feedback-backdrop" id="removeConfirmModal" aria-hidden="true">
     <div class="feedback-modal" role="dialog" aria-modal="true" aria-labelledby="removeConfirmTitle">
       <h3 id="removeConfirmTitle">Remove Reservation?</h3>
-      <p id="removeConfirmMessage">This will move the booking out of the active list.</p>
+      <p id="removeConfirmMessage">예약 목록에서 제외됩니다.</p>
       <div class="feedback-details" id="removeConfirmDetails" hidden></div>
       <div class="form-actions">
         <button class="pill-btn primary" id="confirmRemoveReservation" type="button">Yes, Remove</button>
@@ -548,7 +563,7 @@
       <div class="feedback-stack" id="feedbackStack" aria-hidden="true"></div>
       <h3 id="feedbackTitle">Updated</h3>
       <p class="feedback-queue-note" id="feedbackQueueNote" hidden></p>
-      <p id="feedbackMessage">Reservation updated.</p>
+      <p id="feedbackMessage">예약 변경 완료</p>
       <div class="feedback-details" id="feedbackDetails" hidden></div>
       <button class="pill-btn primary" id="closeFeedbackModal" type="button" style="width:100%;">Confirm</button>
     </div>
@@ -558,14 +573,14 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.107.0"></script>
   <script src="../js/reservation-api.js?v=20261230-sync1"></script>
   <script src="../js/reservation-ui.js?v=20261230-sync1"></script>
-  <script src="../js/queen-reservations.js?v=20261230-sync1"></script>
+  <script src="../js/queen-reservations.js?v=20270101-day3"></script>
   <script src="../js/dining-bill.js?v=20261222-6"></script>
   <script src="../js/menu-aliases.js?v=20261226-names2"></script>
   <script src="../js/dining-menu-search.js?v=20261226-names2"></script>
   <script src="../js/dining-staff.js?v=20261230-sync1"></script>
-  <script src="../js/queen-menu.js?v=20261230-open1"></script>
-  <script src="../js/queen-closing.js?v=20270101-day1"></script>
-  <script src="../js/dining-queen.js?v=20270101-day1"></script>
+  <script src="../js/queen-menu.js?v=20270101-day3"></script>
+  <script src="../js/queen-closing.js?v=20270101-day3"></script>
+  <script src="../js/dining-queen.js?v=20270101-day3"></script>
   <script src="../js/queen-receipts.js?v=20261223-2"></script>
 </body>
 </html>

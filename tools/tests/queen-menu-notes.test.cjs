@@ -32,6 +32,10 @@ function notes() {
     async callQueenDiningRpc(name, args) { return args.p_sold_out; }
   });
   vm.runInContext(source + "\nqueenMenuNotes.show();", ctx);
+  assert.equal(elements.menuNotesPanel.hidden, true);
+  assert.equal(elements.soldOutCount.textContent, 1);
+  elements.toggleMenuNotes.click();
+  assert.equal(elements.menuNotesPanel.hidden, false);
   const { menuNotesSearch: search, menuNotesList: list, menuNotesStatus: status } = elements;
   return {
     ctx, search, status, list,
@@ -100,6 +104,8 @@ test("the opening review defaults every prior shortage to still out", () => {
   const { ctx } = notes();
   ctx.document.createElement = () => ({});
   const { innerHTML } = vm.runInContext("queenMenuNotes.openingReview(state.staffMenuItems)", ctx);
+  assert.match(innerHTML, /전날 품절 메뉴.*판매 가능.*품절/s);
+  assert.doesNotMatch(innerHTML, /Sold out|Still out|Available/);
   for (const id of [1, 2, 3]) {
     assert.match(innerHTML, new RegExp('name="' + id + '" value="no" checked'));
     assert.doesNotMatch(innerHTML, new RegExp('name="' + id + '" value="yes"[^>]*checked'));

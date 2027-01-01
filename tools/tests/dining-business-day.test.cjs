@@ -75,14 +75,14 @@ test("one confirmation reviews every previous table and opens today with one req
   const button = q.elements.businessDayButton;
   await q.refreshBusinessDay();
   assert.equal(button.dataset.state, "ready");
-  assert.match(q.elements.businessDayAction.textContent, /Open day · 오픈/);
-  assert.match(q.elements.businessDayStatus.textContent, /Not open · 2026-12-23/);
+  assert.match(q.elements.businessDayAction.textContent, /^오픈$/);
+  assert.match(q.elements.businessDayStatus.textContent, /오픈 전 · 2026-12-23/);
   q.confirm = false;
   await button.click();
-  assert.match(q.prompts[0].message, /Uptown · Wednesday, 2026-12-23/);
-  assert.match(q.prompts[0].fields.innerHTML, /2026-12-22.*Table A.*No balance.*Table B \+ C.*No balance/s);
+  assert.match(q.prompts[0].message, /업타운 · 2026-12-23 \(수\)/);
+  assert.match(q.prompts[0].fields.innerHTML, /2026-12-22.*테이블 A.*잔액 없음.*테이블 B \+ C.*잔액 없음/s);
   assert.match(q.prompts[0].fields.innerHTML, /<b>3<\/b>/);
-  assert.match(q.prompts[0].action, /Close all & open/);
+  assert.match(q.prompts[0].action, /전날 테이블 모두 닫고 오픈/);
   assert.equal(q.writes.length, 0);
   q.confirm = true;
   await Promise.all([button.click(), button.click()]);
@@ -90,7 +90,6 @@ test("one confirmation reviews every previous table and opens today with one req
     p_branch: "uptown", p_business_date: today, p_previous_days: [prior]
   } }]);
   assert.equal(button.dataset.state, "open");
-  assert.equal(q.elements.businessDayAction.hidden, false);
   assert.match(q.elements.businessDayAction.textContent, /마감 준비/);
   assert.equal(q.floorReads, 1);
   assert.equal(q.state.servedOrderHistoryDate, today);
@@ -104,7 +103,7 @@ test("opening sends one explicit answer per prior shortage and cancel saves neit
   const items = [{ id: 7, name_ko: "치킨" }, { id: 9, name_ko: "김치전" }];
   const q = queen({ ...pending, sold_out: items });
   const fields = { querySelectorAll(selector) {
-    assert.equal(selector, "input:checked");
+    assert.equal(selector, ".opening-menu input:checked");
     return [{ name: "7", value: "yes" }, { name: "9", value: "no" }];
   } };
   q.queenMenuNotes = { openingReview(rows) { assert.equal(rows, items); return fields; } };
@@ -135,7 +134,7 @@ test("only an actionable opening can show the menu review, and stale answers req
   const q = queen({ ...pending, sold_out: [] });
   q.failure = "BUSINESS_DAY_MENU_CHANGED";
   await q.manageBusinessDay();
-  assert.match(q.prompts.at(-1).message, /sold-out menu changed/);
+  assert.match(q.prompts.at(-1).message, /품절 목록이 바뀌었습니다/);
   assert.equal(q.floorReads, 0);
 });
 
@@ -143,8 +142,8 @@ test("a previously closed day or an empty floor still requires date confirmation
   for (const day of [closed, { ...pending, previous_days: [{ ...prior, parties: [] }] }]) {
     const q = queen(day);
     await q.manageBusinessDay();
-    assert.match(q.prompts[0].fields.innerHTML, /No open tables/);
-    assert.match(q.prompts[0].action, /Open day/);
+    assert.match(q.prompts[0].fields.innerHTML, /열린 테이블 없음/);
+    assert.match(q.prompts[0].action, /^오픈$/);
     assert.equal(q.writes.length, 1);
     assert.deepEqual(q.writes[0].args.p_previous_days, day.previous_days);
   }
@@ -154,17 +153,17 @@ test("an unpaid group, mismatched totals, staff permissions and same-day closure
   for (const [day, message] of [
     [{ ...pending, previous_days: [{ ...prior, paid: 5, parties: [
       prior.parties[0], { ...prior.parties[1], remaining: 6.30 }
-    ] }] }, /Table A.*No balance.*Table B \+ C.*\$6.30 due/s],
-    [{ ...pending, previous_days: [{ ...prior, paid: 2 }] }, /Payments still need to be reconciled/],
-    [{ ...pending, previous_days: undefined }, /Could not verify/],
-    [{ ...pending, can_manage: false }, /manager/],
-    [{ ...closed, business_date: today, can_open: false }, /already closed|is closed/]
+    ] }] }, /테이블 A.*잔액 없음.*테이블 B \+ C.*잔액 \$6.30/s],
+    [{ ...pending, previous_days: [{ ...prior, paid: 2 }] }, /결제 금액이 맞지 않습니다/],
+    [{ ...pending, previous_days: undefined }, /확인 실패/],
+    [{ ...pending, can_manage: false }, /매니저/],
+    [{ ...closed, business_date: today, can_open: false }, /마감했습니다/]
   ]) {
     const q = queen(day);
     await q.manageBusinessDay();
     const content = q.prompts[0].message + (q.prompts[0].fields?.innerHTML || "");
     assert.match(content, message);
-    assert.doesNotMatch(content, /Orders · \$|Paid · \$/);
+    assert.doesNotMatch(content, /매출|결제 총액|Orders · \$|Paid · \$/);
     if (q.prompts[0].action) assert.equal(q.dialog.primary.disabled, true);
     assert.equal(q.writes.length, 0);
   }
@@ -175,7 +174,7 @@ test("a new bill or seating change during confirmation leaves the day open for r
     const q = queen(pending);
     q.failure = failure;
     await q.manageBusinessDay();
-    assert.equal(q.prompts.at(-1).title, "Business day not confirmed");
+    assert.equal(q.prompts.at(-1).title, "영업 상태 확인 필요");
     assert.equal(q.elements.businessDayButton.disabled, false);
     assert.equal(q.state.businessDay.status, "OPEN");
     assert.equal(q.floorReads, 0);
@@ -200,7 +199,7 @@ test("Toronto opening review appears at 5 PM on the shift screen, once without a
   q.elements.shiftStartGate.hidden = true;
   await q.offerBusinessDayOpening(new Date("2026-12-24T06:30:00Z"));
   assert.equal(q.prompts.length, 1);
-  assert.match(q.prompts[0].action, /Close all & open/);
+  assert.match(q.prompts[0].action, /전날 테이블 모두 닫고 오픈/);
   assert.equal(q.writes.length, 0);
   await q.elements.businessDayButton.click();
   assert.equal(q.prompts.length, 2);
@@ -246,11 +245,11 @@ test("a missing table balance never enables batch close and table labels are esc
   const q = queen({ ...pending, previous_days: [{ ...prior, parties: [{ id: 19, tables: ["<A>"] }] }] });
   await q.manageBusinessDay();
   assert.equal(q.writes.length, 0);
-  assert.match(q.prompts[0].message, /Could not verify/);
+  assert.match(q.prompts[0].message, /확인 실패/);
   q.day.previous_days[0].parties[0].remaining = 0;
   q.confirm = false;
   await q.manageBusinessDay();
-  assert.match(q.prompts[1].fields.innerHTML, /Table &lt;A&gt;/);
+  assert.match(q.prompts[1].fields.innerHTML, /테이블 &lt;A&gt;/);
 });
 
 const withBills = { ...pending, previous_days: [{ ...prior, paid: 0, parties: [
@@ -260,7 +259,8 @@ const withBills = { ...pending, previous_days: [{ ...prior, paid: 0, parties: [
 test("opening requires a method for each full payment and a separate itemized confirmation", async () => {
   const q = queen(withBills);
   await q.manageBusinessDay();
-  assert.match(q.prompts[0].fields.innerHTML, /data-review-payment="11".*value="".*data-review-payment="12"/s);
+  assert.match(q.prompts[0].fields.innerHTML, /data-review-payment="11".*value="card".*value="cash".*data-review-payment="12"/s);
+  assert.doesNotMatch(q.prompts[0].fields.innerHTML, /<input[^>]+checked/);
   assert.equal(q.dialog.primary.disabled, true);
   for (const method of ["", "unknown", "card"]) {
     q.methods[11] = method;
@@ -273,7 +273,7 @@ test("opening requires a method for each full payment and a separate itemized co
   assert.match(q.dialog.primary.textContent, /결제 기록/);
   q.confirm = [true, false, false]; // Reject the detailed confirmation and leave the review.
   await q.manageBusinessDay();
-  assert.match(q.prompts.at(-2).message, /Table A.*\$8.20.*Card.*Table B \+ C.*\$3.10.*Cash/s);
+  assert.match(q.prompts.at(-2).message, /테이블 A.*\$8.20 .*카드.*테이블 B \+ C.*\$3.10.*현금/s);
   assert.equal(q.writes.length, 0);
   q.confirm = [true, true];
   await q.manageBusinessDay();
@@ -311,5 +311,5 @@ test("previous notes are escaped and only authorized operators can resume a clos
   q.day = { ...q.day, can_manage: false };
   await q.elements.businessDayButton.click();
   assert.deepEqual(q.closing, [40]);
-  assert.equal(q.elements.businessDayAction.hidden, true);
+  assert.equal(q.elements.businessDayAction.textContent, "영업 정보");
 });
