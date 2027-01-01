@@ -10,6 +10,9 @@ const KingStatus = (() => {
   const eventTime = new Intl.DateTimeFormat("ko-KR", {
     timeZone: "America/Toronto", hourCycle: "h23", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"
   });
+  const calendar = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit"
+  });
 
   // Advance a calendar date independently of the device's timezone and daylight saving time.
   function stepDate(value, days) {
@@ -115,6 +118,111 @@ const KingStatus = (() => {
     }));
   }
 
+  // Express a shift relative to its business date, not the browser's local date.
+  function shiftTime(value, businessDate) {
+    if (!value) return "미입력";
+    const instant = new Date(value);
+    const date = calendar.format(instant);
+    const time = clock.format(instant).slice(0, 5);
+    if (date === businessDate) return time;
+    return date === stepDate(businessDate, 1) ? "익일 " + time : eventTime.format(instant);
+  }
+
+  function detailRow(title, value, style = "") {
+    const row = document.createElement("li");
+    row.className = style;
+    const label = document.createElement("span");
+    const text = document.createElement("b");
+    label.textContent = title;
+    text.textContent = value;
+    row.append(label, text);
+    return row;
+  }
+
+  // Products already include quantity and price adjustments from the daily ledger.
+  // A shot and a bottle of the same spirit must never be added together.
+  function productGroups(products) {
+    const bucket = (title, unit) => ({ title, unit, items: [], quantity: 0, cents: 0 });
+    const bottles = bucket("병 단위 주류", "병");
+    const shots = bucket("샷", "샷");
+    const drinks = bucket("기타 주류·음료");
+    const food = bucket("음식");
+    const unknown = bucket("미분류");
+    for (const item of products) {
+      const category = (item.category || "").trim().toLowerCase();
+      let group = food;
+      if (/drink|beverage/.test(category)) group = item.unit === "병" ? bottles : item.unit === "샷" ? shots : drinks;
+      else if (["", "unassigned", "uncategorized"].includes(category)) group = unknown;
+      group.items.push(item);
+      group.quantity += item.quantity;
+      group.cents += Math.round(item.amount * 100);
+    }
+    const groups = [bottles, shots, drinks, food, unknown].filter(group => group.items.length);
+    for (const group of groups) {
+      group.items.sort((a, b) => b.quantity - a.quantity || b.amount - a.amount);
+    }
+    return groups;
+  }
+
+  function renderProducts(card, { products }) {
+    const details = card.querySelector(".status-products");
+    const list = details.querySelector("ul");
+    const summary = details.querySelector("summary span");
+    list.replaceChildren();
+    details.hidden = !products?.length;
+    if (details.hidden) {
+      summary.textContent = "";
+      details.open = false;
+      return;
+    }
+    const groups = productGroups(products);
+    details.querySelector("p").hidden = !products.some(item => /drink|beverage/i.test(item.category));
+    const counts = groups.filter(group => group.unit).map(group => group.quantity + group.unit);
+    summary.textContent = counts.length ? counts.join(" · ") : products.length + "종";
+    for (const { title, unit, items, quantity, cents } of groups) {
+      const count = unit ? quantity + unit : items.length + "종";
+      list.append(detailRow(title + " · " + count, money(cents), "status-group"));
+      for (const item of items) {
+        const line = detailRow(item.name || item.name_en || "메뉴", item.quantity + (item.unit || "개"), "status-product");
+        const amount = document.createElement("span");
+        amount.textContent = money(Math.round(item.amount * 100));
+        line.append(amount);
+        list.append(line);
+      }
+    }
+  }
+
+  function renderClosing(card, { closing, business_date }) {
+    const details = card.querySelector(".status-closing");
+    const list = details.querySelector("ul");
+    const summary = details.querySelector("summary span");
+    list.replaceChildren();
+    details.hidden = !closing;
+    if (!closing) {
+      details.open = false;
+      summary.textContent = "";
+      return;
+    }
+    const { closed_at, recorded_at, updated_at, needs, notes, shifts = [] } = closing;
+    const close = shiftTime(closed_at, business_date);
+    summary.textContent = (recorded_at ? close + " 마감" : "임시 저장") + " · 서버 " + shifts.length + "명";
+    const saved = recorded_at || updated_at ? new Date(recorded_at || updated_at) : null;
+    list.append(
+      detailRow("마감 시간", close),
+      detailRow(recorded_at ? "DB 기록 시간" : "임시 저장 시간", saved ? calendar.format(saved) + " " + clock.format(saved) : "—")
+    );
+    if (shifts.length) {
+      list.append(detailRow("서버", "출근 → 퇴근", "status-group"));
+      for (const { name, start, end } of shifts) {
+        list.append(detailRow(name || "이름 미입력", shiftTime(start, business_date) + " → " + shiftTime(end, business_date)));
+      }
+    }
+    list.append(
+      detailRow("재고 부족·필요한 것", needs || "—", "status-note"),
+      detailRow("특이사항·인수인계", notes || "—", "status-note")
+    );
+  }
+
   function renderStats(element, stats, past) {
     const { tables, guests, cumulative, drink, food, unclassified } = stats;
     const tableStat = element.querySelector('[data-stat="tables"]');
@@ -197,6 +305,8 @@ const KingStatus = (() => {
         renderStats(card, stats, summary.past);
         card.querySelector('[data-stat="paid"]').textContent = money(paid);
         card.querySelector('[data-stat="due"]').textContent = money(due);
+        renderProducts(card, row);
+        renderClosing(card, row);
         renderVoids(card, stats);
         renderParties(card, row, summary.past);
       });
@@ -264,7 +374,7 @@ const KingStatus = (() => {
     };
   }
 
-  return { create, summarize, stepDate };
+  return { create, summarize, stepDate, shiftTime, productGroups };
 })();
 
 if (typeof module !== "undefined") module.exports = KingStatus;
