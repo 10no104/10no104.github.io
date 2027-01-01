@@ -2692,11 +2692,17 @@ const closingNoteTitles = {
   needs: "더 있으면 좋은 것", notes: "특이사항"
 };
 if (closingNotesPanel) {
-  closingNotesPanel.querySelector(".qc-note-list").innerHTML = Object.entries(closingNoteTitles)
+  const icons = {
+    void_notes: "M5 3h14v18l-3-2-4 2-4-2-3 2ZM9 8l6 6m0-6-6 6",
+    missing: "M4 8h16l2 12H2L4 8ZM4 8l2-5h12l2 5M9 14h6",
+    restocked: "M4 8h16l2 12H2L4 8ZM4 8l2-5h12l2 5M9 14h6m-3-3v6",
+    needs: "M9 5H5a2 2 0 0 0-2 2v13h16v-5M8 5V3h6v4H8ZM7 11h4M7 15h2M13 15l1-4 6-6 3 3-6 6-4 1Z",
+    notes: "M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM12 8v4m0 2.5v.1"
+  };
+  closingNotesPanel.innerHTML = Object.entries(closingNoteTitles)
     .map(([key, title]) => `<button type="button" data-note-key="${key}" aria-haspopup="dialog">
-      ${title}<svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M15 5l4 4M4 20l4.8-1L21 6.8a2 2 0 0 0 0-2.8l-1-1a2 2 0 0 0-2.8 0L5 15.2 4 20Z"/>
-      </svg></button>`).join("");
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[key]}"/></svg>
+      <span>${title}</span></button>`).join("");
   closingNotesPanel.addEventListener("click", event => {
     const button = event.target.closest("[data-note-key]");
     if (button && canPrepareClosing(state.businessDay)) manageBusinessDay({ noteKey: button.dataset.noteKey });

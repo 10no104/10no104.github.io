@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/global.css?v=20260423-10" />
-  <link rel="stylesheet" href="../css/dining-queen.css?v=20270101-day3" />
-  <link rel="stylesheet" href="../css/queen-closing.css?v=20270101-notes1" />
+  <link rel="stylesheet" href="../css/dining-queen.css?v=20270101-ops1" />
+  <link rel="stylesheet" href="../css/queen-closing.css?v=20270101-ops1" />
   <link rel="stylesheet" href="../css/queen-receipts.css?v=20261223-1" />
   <link rel="stylesheet" href="../css/king-reservations.css?v=20261219-1" />
   <link rel="stylesheet" href="../css/downtown-map.css?v=20261219-1" />
@@ -236,7 +236,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 6.5h16l1 14H3l1-14Z M8 9V6a4 4 0 0 1 8 0v3 M9 14.5h6"/>
             </svg>
-            품절 <span id="soldOutCount">—</span>
+            <span>품절</span><span id="soldOutCount">—</span>
           </button>
           <button id="businessDayButton" type="button" aria-haspopup="dialog" aria-describedby="businessDayStatus" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -245,6 +245,7 @@
             </svg>
             <span id="businessDayAction">영업일 확인 중…</span>
           </button>
+          <div id="closingNotesPanel" hidden></div>
         </div>
       </section>
       <section class="purpose-panel menu-notes" id="menuNotesPanel" hidden>
@@ -256,10 +257,6 @@
           placeholder="메뉴 검색" autocomplete="off" aria-controls="menuNotesList">
         <p id="menuNotesStatus" role="status">불러오는 중…</p>
         <ul id="menuNotesList" aria-label="메뉴별 품절 상태"></ul>
-      </section>
-      <section class="purpose-panel" id="closingNotesPanel" hidden>
-        <h3>마감 메모</h3>
-        <div class="qc-note-list"></div>
       </section>
     </section>
 
@@ -584,7 +581,7 @@
   <script src="../js/dining-staff.js?v=20261230-sync1"></script>
   <script src="../js/queen-menu.js?v=20270101-day3"></script>
   <script src="../js/queen-closing.js?v=20270101-notes1"></script>
-  <script src="../js/dining-queen.js?v=20270101-notes1"></script>
+  <script src="../js/dining-queen.js?v=20270101-ops1"></script>
   <script src="../js/queen-receipts.js?v=20261223-2"></script>
 </body>
 </html>

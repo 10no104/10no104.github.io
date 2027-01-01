@@ -1,31 +1,3 @@
-#closingNotesPanel[hidden], #menuNotesPanel:not([hidden]) + #closingNotesPanel { display: none; }
-.qc-note-list {
-  display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 9px;
-}
-.qc-note-list button {
-  display: flex; align-items: center; justify-content: space-between; text-align: left;
-  min-height: 54px; padding: 10px 14px; gap: 6px; touch-action: manipulation;
-  background: #fffdf9; border: 1px solid #dacabd; border-radius: 13px; color: var(--ink);
-  font: inherit; font-weight: 700; cursor: pointer; word-break: keep-all;
-}
-.qc-note-list button:focus-visible { outline: 2px solid #b98734; outline-offset: 1px; }
-.qc-note-list button:active { box-shadow: inset 0 2px 12px #3218122e; }
-.qc-note-list svg {
-  width: 18px; height: 18px; flex: none; stroke: var(--wine); stroke-width: 1.7;
-  fill: none; stroke-linecap: round; stroke-linejoin: round;
-}
-@media (min-width: 800px) {
-  .qc-note-list { grid-template-columns: repeat(5, minmax(0,1fr)); }
-}
-@media (max-width: 799px) {
-  .qc-note-list button:last-child { grid-column: 1/-1; }
-}
-@media (max-width: 480px) {
-  #closingNotesPanel { padding: 14px; }
-  .qc-note-list { grid-template-columns: minmax(0,1fr); gap: 7px; }
-  .qc-note-list button { min-height: 48px; font-size: 15px; }
-}
-
 /* The actions stay in reach while long handovers and void lists scroll. */
 .queen-close, .qc-clock, .qc-roster {
   width: min(670px, 100% - 20px);

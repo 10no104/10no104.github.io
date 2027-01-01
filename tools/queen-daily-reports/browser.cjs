@@ -62,6 +62,25 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
     });
     return page;
   }
+  async function checkOperations(page, width, height) {
+    await page.setViewportSize({ width, height });
+    assert.doesNotMatch(await page.innerText('[data-view="notes"]'), /마감 메모/);
+    const buttons = page.locator(".queen-operations .operations-list button:visible");
+    assert.equal(await buttons.count(), 7);
+    const layout = await buttons.evaluateAll(items => items.map(item => {
+      const { left, right, bottom, width, height } = item.getBoundingClientRect();
+      const { backgroundColor, backgroundImage } = getComputedStyle(item);
+      const navTop = document.querySelector(".bottom-nav").getBoundingClientRect().top;
+      return { key: item.dataset.noteKey || item.id, width, height, background: backgroundColor + backgroundImage,
+        fits: left >= 0 && right <= innerWidth && bottom <= navTop
+          && item.scrollWidth <= item.clientWidth && item.scrollHeight <= item.clientHeight };
+    }));
+    assert.ok(layout.every(b => b.fits && Math.abs(b.width - layout[0].width) <= 1
+      && Math.abs(b.height - layout[0].height) <= 1), "Uniform operation buttons at " + width);
+    const colors = Object.fromEntries(layout.map(b => [b.key, b.background]));
+    assert.equal(new Set(["void_notes", "missing", "restocked", "needs", "notes"].map(key => colors[key])).size, 1);
+    assert.equal(new Set([colors.toggleMenuNotes, colors.businessDayButton, colors.notes]).size, 3);
+  }
   const down = await openPage("downtown");
   assert.ok(await down.isHidden("#businessDayButton"));
   await down.click('[data-queen-tab="reservation"]');
@@ -80,7 +99,7 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
   });
   await down.click('[data-queen-tab="notes"]');
   assert.equal(await down.innerText("#businessDayAction"), "오픈");
-  assert.ok(await down.isHidden("#closingNotesPanel"));
+  assert.equal(await down.locator("[data-note-key]:visible").count(), 0);
   assert.equal(await down.innerText("#soldOutCount"), "1");
   assert.ok(await down.isHidden("#menuNotesPanel"));
   await down.click("#toggleMenuNotes");
@@ -105,6 +124,7 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
   assert.deepEqual(Object.values(writes[0].p_menu_available), [false, false]);
   assert.deepEqual(writes[0].p_payments, { "11": "card", "12": "cash" });
   await down.click(".queen-message .is-primary");
+  await checkOperations(down, 1024, 640);
   await down.click("#businessDayButton");
   const emptySummary = down.locator(".queen-close .qc-summary-text");
   assert.match(await emptySummary.textContent(), /^\d+\/\d+ .요일\n\n- 보이드\n없음$/);
@@ -119,6 +139,8 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
     } });
   });
   await page.click('[data-queen-tab="notes"]');
+  await checkOperations(page, 320, 568);
+  await checkOperations(page, 364, 720);
   let revision = 0;
   async function saveDraft() {
     await page.click(".queen-close [data-save]");
@@ -329,7 +351,7 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
   await setTime("[data-end]", 23, 0);
   await page.click("[data-final]");
   await page.waitForSelector('#businessDayButton[data-state="closed"]');
-  assert.ok(await page.isHidden("#closingNotesPanel"));
+  assert.equal(await page.locator("[data-note-key]:visible").count(), 0);
   assert.equal(writes.length, 2 + revision);
   assert.equal(writes.at(-1).p_finalize, true);
   assert.equal(writes.at(-1).p_revision, revision);
