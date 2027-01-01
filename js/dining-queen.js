@@ -2691,6 +2691,11 @@ const businessDayButton = document.getElementById("businessDayButton");
 let businessDayRefreshId = 0;
 let businessDayBusy = false;
 
+function canPrepareClosing(day) {
+  return day?.status === "OPEN" && day.can_seat === true && day.can_manage === true
+    && day.can_open === false && day.business_date === day.target_date && Number.isSafeInteger(day.id) && day.id > 0;
+}
+
 function displayBusinessDay(day) {
   const status = document.getElementById("businessDayStatus");
   const action = document.getElementById("businessDayAction");
@@ -2711,8 +2716,9 @@ function displayBusinessDay(day) {
   businessDayButton.dataset.state = open ? "open" : day.can_open ? "ready" : "closed";
   const label = open ? "Open" : day.can_open ? "Not open" : "Closed";
   status.textContent = `${label} · ${day.can_open ? day.target_date : day.business_date}`;
-  action.hidden = !day.can_open;
-  action.textContent = day.can_manage ? "Open day" : "Details";
+  action.hidden = !day.can_open && !canPrepareClosing(day);
+  action.textContent = day.can_open ? (day.can_manage ? "Open day · 오픈" : "Details")
+    : day.has_draft ? "Resume · 마감 계속" : "Close day · 마감 준비";
 
   if ((!open || (previousId && previousId !== day.id)) && !state.partySetupSaving) {
     if (guestDialog.open && !guestStep?.partyId) guestDialog.close();
@@ -2756,8 +2762,9 @@ let openingReviewDate = "";
 let floorReady = false;
 
 function canShowOpeningReview() {
+  const gate = document.getElementById("shiftStartGate");
   return floorReady && !staffLocked && !document.hidden && navigator.onLine !== false
-    && document.getElementById("shiftStartGate").hidden
+    && (gate.hidden || (!gate.disabled && !gate.dataset.visualOnly))
     && !document.querySelector("dialog[open], [aria-hidden='false'].is-open, input:focus, textarea:focus");
 }
 
@@ -2784,8 +2791,10 @@ function businessDayPrompt(day) {
       day.sold_out.some(item => !Number.isSafeInteger(item?.id) || item.id < 1))) return {
     title: heading, message: "Could not verify the sold-out menu. Refresh Queen and try again."
   };
-  if (!Array.isArray(day.previous_days) || day.previous_days.some(previous =>
-      !Array.isArray(previous?.parties) || !Number.isFinite(previous.total) || !Number.isFinite(previous.paid)
+  if (day.can_seat || (day.status === "OPEN" && day.business_date >= date)
+    || !Array.isArray(day.previous_days) || day.previous_days.some(previous =>
+      !Array.isArray(previous?.parties) || !/^\d{4}-\d{2}-\d{2}$/.test(previous.business_date)
+      || previous.business_date >= date || !Number.isFinite(previous.total) || !Number.isFinite(previous.paid)
       || previous.parties.some(party => !Array.isArray(party?.tables) || !Number.isFinite(party.remaining)
         || !Number.isSafeInteger(party.id) || party.id < 1))) return {
     title: heading, message: "Could not verify the previous tables. Refresh Queen and try again."
@@ -2793,31 +2802,48 @@ function businessDayPrompt(day) {
 
   const parties = day.previous_days.flatMap(previous => previous.parties);
   const tableCount = parties.reduce((sum, party) => sum + party.tables.length, 0);
-  const unpaid = parties.some(party => party.remaining !== 0)
-    || day.previous_days.some(previous => previous.total !== previous.paid);
+  const due = parties.filter(party => party.remaining > 0);
+  const cents = amount => Math.round(amount * 100);
+  const mismatch = previous => previous.parties.some(party => party.remaining < 0)
+    || cents(previous.total) - cents(previous.paid) !== previous.parties.reduce(
+      (sum, party) => sum + cents(party.remaining), 0);
+  const blocked = day.previous_days.some(mismatch);
   const review = document.createElement("section");
   review.className = "opening-review";
   const groups = day.previous_days.map(previous => {
     const rows = previous.parties.map(party => {
       const code = party.tables.join(" + ");
       const label = code ? `Table ${escapeHtml(code)}` : `Party #${party.id}`;
-      const due = party.remaining !== 0;
-      const balance = due ? `${formatRequestMoney(party.remaining)} due` : "No balance";
+      const balance = party.remaining !== 0 ? `${formatRequestMoney(party.remaining)} due` : "No balance";
+      const payment = party.remaining > 0 && day.can_manage && !blocked ? `
+        <select data-review-payment="${party.id}" autocomplete="off" aria-label="${label} · Payment already received">
+          <option value="">미선택 · Select if paid</option>
+          <option value="card">카드로 받음 · Card</option>
+          <option value="cash">현금으로 받음 · Cash</option>
+        </select>` : "";
       return `<li><button type="button" data-review-party="${party.id}" ${code ? "" : "disabled"}
-        class="${due ? "has-balance" : ""}"><strong>${label}</strong><span>${balance}</span></button></li>`;
+        class="${party.remaining !== 0 ? "has-balance" : ""}"><strong>${label}</strong><span>${balance}</span></button>${payment}</li>`;
     });
-    const mismatch = previous.total !== previous.paid && !previous.parties.some(party => party.remaining !== 0);
-    if (!rows.length && !mismatch) return "";
+    const inconsistent = mismatch(previous);
+    if (!rows.length && !inconsistent) return "";
     return `<div class="opening-group"><time>${escapeHtml(previous.business_date)}</time>
-      <ul>${rows.join("")}</ul>${mismatch ? '<p class="has-balance">Payments still need to be reconciled for this date.</p>' : ""}
+      <ul>${rows.join("")}</ul>${inconsistent ? '<p class="has-balance">Payments still need to be reconciled for this date.</p>' : ""}
     </div>`;
   }).join("");
-  const note = unpaid ? "Settle outstanding bills in Tables, then tap Open day again."
-    : !day.can_manage ? "Ask a manager to open the business day."
-    : parties.length ? "Opening closes all tables listed here and releases their QR cards."
+  const note = !day.can_manage ? "Ask a manager to open the business day."
+    : blocked ? "결제 내역을 먼저 확인해 주세요. Review outstanding bills in Tables."
+    : due.length ? "이미 잔액 전부를 받은 경우에만 결제 수단을 선택하세요. 미결제나 분할 결제는 테이블을 눌러 확인하세요.\nOnly record payments already received in full. Tap a table for unpaid or split bills."
+    : parties.length ? "오픈하면 아래 테이블이 모두 종료되고 QR이 해제됩니다."
     : "No open tables from previous days.";
+  const handover = day.handover;
+  const notes = handover && handover.business_date < date && (handover.needs || handover.notes) ? `
+    <section class="opening-handover">
+      <h4>인수인계 · ${escapeHtml(handover.business_date)}</h4>
+      ${handover.needs ? `<strong>필요한 것 · Restock</strong><p>${escapeHtml(handover.needs)}</p>` : ""}
+      ${handover.notes ? `<strong>특이사항 · Notes</strong><p>${escapeHtml(handover.notes)}</p>` : ""}
+    </section>` : "";
   review.innerHTML = `<h4>Previous tables · 이전 테이블 <b>${tableCount}</b></h4>
-    <p class="${unpaid ? "has-balance" : ""}">${note}</p>${groups}`;
+    <p class="${blocked || due.length ? "has-balance" : ""}">${note}</p>${groups}${notes}`;
   // Viewing a bill dismisses the review. Reopening always fetches fresh balances.
   review.addEventListener("click", event => {
     const button = event.target.closest("[data-review-party]");
@@ -2829,18 +2855,67 @@ function businessDayPrompt(day) {
     if (code && getDiningTableRecord(code)?.current_party_id === party.id) openTableOrderHistoryModal(code);
     else void refreshDiningRequests();
   });
-  if (unpaid || !day.can_manage) return {
-    title: unpaid ? "Settle bills · 미결제 확인" : "Manager required", message: heading, review
-  };
-  if (day.sold_out?.length) review.append(queenMenuNotes.openingReview(day.sold_out));
+  if (!day.can_manage) return { title: "Manager required", message: heading, review };
+  if (!blocked && day.sold_out?.length) review.append(queenMenuNotes.openingReview(day.sold_out));
   return {
-    title: "Open day · 영업 시작", message: heading, date, review,
-    action: parties.length ? "Close all & open" : "Open day"
+    title: "Open day · 영업 시작", message: heading, date, review, due, blocked,
+    action: parties.length ? "Close all & open\n전날 테이블 종료 후 오픈" : "Open day · 오픈하기"
   };
+}
+
+function reviewedOpeningPayments(prompt) {
+  if (prompt.blocked || !prompt.action) return null;
+  const payments = {};
+  for (const party of prompt.due) {
+    const method = prompt.review.querySelector(`[data-review-payment="${party.id}"]`)?.value;
+    if (method !== "card" && method !== "cash") return null;
+    payments[party.id] = method;
+  }
+  return payments;
+}
+
+async function confirmOpening(prompt) {
+  const { review, due } = prompt;
+  while (!staffLocked) {
+    const result = queenMessage(prompt.title, prompt.message, prompt.action, review);
+    const dialog = review?.closest("dialog");
+    dialog?.classList.add("queen-opening");
+    if (dialog && prompt.action) {
+      dialog.querySelector("[data-dismiss]").textContent = "Later · 나중에";
+      const button = dialog.querySelector(".is-primary");
+      const update = () => {
+        button.disabled = !reviewedOpeningPayments(prompt);
+        button.textContent = due.length && !button.disabled
+          ? "결제 기록 · 모두 닫고 오픈\nRecord payments & open" : prompt.action;
+      };
+      update();
+      dialog.addEventListener("change", update);
+      // This review can be the first screen. Use an actual tap to unlock
+      // sound, keeping the normal shift screen as the fallback on failure.
+      if (!document.getElementById("shiftStartGate").hidden) {
+        dialog.addEventListener("click", startQueenShift, { capture: true, once: true });
+      }
+    }
+    if (!await result || staffLocked) return null;
+    const payments = reviewedOpeningPayments(prompt);
+    if (!payments || !due.length) return payments;
+    const lines = due.map(party => {
+      const table = party.tables.length ? `Table ${party.tables.join(" + ")}` : `Party #${party.id}`;
+      const method = payments[party.id] === "card" ? "Card · 카드" : "Cash · 현금";
+      return `${table}   ${formatRequestMoney(party.remaining)}   ${method}`;
+    });
+    if (await queenMessage("결제 기록 확인 · Confirm payments",
+      [prompt.message, "", ...lines, "", "이미 받은 결제로 기록하고 이전 테이블을 모두 종료합니다.",
+        "Record these payments as received, close all previous tables and open the day?"].join("\n"),
+      "기록 후 오픈 · Confirm")) return payments;
+    // Back to the review with selections intact. Nothing has been written.
+  }
+  return null;
 }
 
 async function manageBusinessDay({ automaticDate } = {}) {
   if (businessDayBusy || staffLocked) return;
+  const closingId = canPrepareClosing(state.businessDay) ? state.businessDay.id : null;
   businessDayBusy = true;
   businessDayButton.disabled = true;
   try {
@@ -2850,16 +2925,20 @@ async function manageBusinessDay({ automaticDate } = {}) {
     // Another device may already have opened, or staff may have started a payment.
     if (automaticDate && (!day.can_open || !day.can_manage || day.target_date !== automaticDate
         || !canShowOpeningReview())) return;
+    // Tapping "Open day" cannot become a close action after another tablet opens.
+    if (!automaticDate && day.id === closingId && canPrepareClosing(day)) return await QueenClosing.show(day);
     const prompt = businessDayPrompt(day);
     const review = prompt.review;
     if (review && automaticDate) openingReviewDate = automaticDate;
-    const confirmed = await queenMessage(prompt.title, prompt.message, prompt.action, review);
-    if (!confirmed || !prompt.action || staffLocked) return;
+    const payments = await confirmOpening(prompt);
+    if (!payments || staffLocked) return;
     const available = day.sold_out?.length && Object.fromEntries(Array.from(review.querySelectorAll("input:checked"),
       input => [input.name, input.value === "yes"]));
-    const result = await callQueenDiningRpc("open_dining_business_day", {
+    const withPayments = prompt.due.length > 0;
+    const result = await callQueenDiningRpc(withPayments ? "open_dining_day_with_payments" : "open_dining_business_day", {
       p_branch: QR_STORE, p_business_date: prompt.date, p_previous_days: day.previous_days,
-      ...(available && { p_menu_available: available })
+      ...(withPayments ? { p_payments: payments, p_menu_available: available || {} }
+        : available && { p_menu_available: available })
     });
     if (result?.business_date !== prompt.date || result.status !== "OPEN") {
       throw new Error("Unexpected business day response");
@@ -2871,6 +2950,8 @@ async function manageBusinessDay({ automaticDate } = {}) {
     await refreshBusinessDay();
     if (staffLocked) return;
     const message = /BALANCE_REMAINING/.test(error.message) ? "Settle unpaid tables, then try opening again."
+      : /BUSINESS_DAY_PAYMENT_REVIEW/.test(error.message) ? "Check the payment method for each outstanding table and try again."
+      : /BUSINESS_DAY_PAYMENT_SPLIT/.test(error.message) ? "A bill has over 100 items. Use Split bill in Tables, then reopen the review."
       : /BUSINESS_DAY_MENU_CHANGED/.test(error.message) ? "The sold-out menu changed. Review it and try opening again."
       : /BUSINESS_DAY_TABLES_ACTIVE/.test(error.message) ? "All tables and QR sessions must be closed before opening."
       : /BUSINESS_DATE_CHANGED|BUSINESS_DAY_ALREADY_OPEN|BUSINESS_DAY_TABLES_CHANGED/.test(error.message)
@@ -6732,8 +6813,9 @@ function bindServiceQueue(queue) {
 
 bindServiceQueue(document.getElementById("requestQueue"));
 
-document.getElementById("shiftStartGate").addEventListener("click", async (event) => {
-  const gate = event.currentTarget;
+async function startQueenShift() {
+  const gate = document.getElementById("shiftStartGate");
+  if (staffLocked || gate.hidden || gate.disabled) return;
   const message = document.getElementById("shiftStartMessage");
   if (!state.orderSoundEnabled || gate.dataset.visualOnly) {
     gate.hidden = true;
@@ -6758,7 +6840,8 @@ document.getElementById("shiftStartGate").addEventListener("click", async (event
   const fallback = "Sound unavailable. Tap to continue with visual alerts only.";
   gate.setAttribute("aria-label", fallback);
   if (message) message.textContent = fallback;
-});
+}
+document.getElementById("shiftStartGate").addEventListener("click", startQueenShift);
 const openRequestQueue = (requestId = null) => {
   document.querySelector('[data-queen-tab="online"]')?.click();
   if (requestId && state.orderEditMode) setOrderEditMode(false);

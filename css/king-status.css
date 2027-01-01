@@ -230,6 +230,7 @@
 .status-branch summary {
   cursor: pointer;
   min-height: 44px;
+  padding-right: 3px;
   font-weight: 700;
   font-size: .87rem;
 }
@@ -244,6 +245,34 @@
   overflow-wrap: anywhere;
 }
 .status-branch li b { white-space: nowrap; }
+.status-products p {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: .8rem;
+  word-break: keep-all;
+}
+.status-branch .status-group {
+  border: none;
+  background: #7b1f2f0d;
+  color: var(--wine);
+  font-weight: 700;
+  border-radius: 9px;
+  padding: 7px 9px;
+  font-size: .83rem;
+}
+.status-branch .status-group + li { border-top: none; }
+.status-branch .status-product {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 5.7em;
+  padding-inline: 9px;
+}
+.status-product b { color: var(--wine); }
+.status-product span:last-child { text-align: right; }
+.status-closing li { flex-wrap: wrap; }
+.status-branch .status-note { display: block; }
+.status-note span { font-size: .8rem; color: var(--muted); }
+.status-branch .status-note b { display: block; font-weight: 500; white-space: pre-wrap; }
+.status-branch summary:focus-visible { outline: 2px solid var(--wine); outline-offset: 2px; }
 .status-foot {
   display: flex;
   justify-content: space-between;

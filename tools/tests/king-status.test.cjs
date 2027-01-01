@@ -111,3 +111,31 @@ test("day navigation uses calendar dates through DST, leap days and year boundar
   assert.equal(stepDate("2024-03-01", -1), "2024-02-29");
   assert.equal(stepDate("2027-01-01", -1), "2026-12-31");
 });
+
+test("branch details keep bottles, shots, other drinks and food separate after adjustments", () => {
+  const { productGroups } = require("../../js/king-status");
+  const products = [
+    { name: "제로 콜라", category: "Drink", unit: "개", quantity: 1, amount: 2.26 },
+    { name: "제임슨", category: "Drink", unit: "샷", quantity: 7, amount: 55.37 },
+    { name: "제임슨 375ml", category: "Drink", unit: "병", quantity: 1, amount: 45.2 },
+    { name: "참이슬", category: "Beverages", unit: "병", quantity: 4, amount: 67.8 },
+    { name: "맥주 피처", category: "Drink", unit: "피처", quantity: 2, amount: 50.85 },
+    { name: "파전", category: "Mains", unit: "개", quantity: 2, amount: 29.38 },
+    { name: "미분류", category: "Unassigned", unit: "개", quantity: 1, amount: 1.13 }
+  ];
+  const groups = productGroups(products);
+  assert.deepEqual(groups.map(g => [g.title, g.quantity, g.cents]), [
+    ["병 단위 주류", 5, 11300], ["샷", 7, 5537], ["기타 주류·음료", 3, 5311], ["음식", 2, 2938], ["미분류", 1, 113]
+  ]);
+  assert.deepEqual(groups[0].items.map(item => item.name), ["참이슬", "제임슨 375ml"]);
+  assert.deepEqual(groups[2].items.map(item => item.unit), ["피처", "개"]);
+  assert.deepEqual(productGroups([]), []);
+});
+
+test("Toronto shifts distinguish an overnight close, daylight saving and a partial draft", () => {
+  const { shiftTime } = require("../../js/king-status");
+  assert.equal(shiftTime("2026-12-31T22:00:00Z", "2026-12-31"), "17:00");
+  assert.equal(shiftTime("2027-01-01T05:15:00Z", "2026-12-31"), "익일 00:15");
+  assert.equal(shiftTime("2026-03-08T07:30:00Z", "2026-03-07"), "익일 03:30");
+  assert.equal(shiftTime(null, "2027-01-01"), "미입력");
+});
