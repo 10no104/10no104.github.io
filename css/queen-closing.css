@@ -1,5 +1,5 @@
 /* The actions stay in reach while long handovers and void lists scroll. */
-.queen-close, .qc-clock {
+.queen-close, .qc-clock, .qc-roster {
   width: min(670px, 100% - 20px);
   max-width: none;
   top: var(--queen-top, 0px);
@@ -18,12 +18,12 @@
   box-shadow: 0 0 0 1px #ffe1a944, 0 22px 64px #170b0b80;
 }
 body:has(.queen-close[open]) { overflow: hidden; }
-.queen-close[open], .qc-clock[open] { display: flex; flex-direction: column; }
+.queen-close[open], .qc-clock[open], .qc-roster[open] { display: flex; flex-direction: column; }
 .queen-close::backdrop { background: rgba(26, 12, 12, .79); }
-.qc-clock::backdrop { background: #1c090eb3; backdrop-filter: blur(3px); }
-:is(.queen-close,.qc-clock) [hidden] { display: none !important; }
-:is(.queen-close,.qc-clock) :is(h2,h3,p,ul) { margin: 0; padding: 0; color: inherit; }
-.queen-close button, .queen-close input, .queen-close textarea, .qc-clock button {
+.qc-clock::backdrop, .qc-roster::backdrop { background: #1c090eb3; backdrop-filter: blur(3px); }
+:is(.queen-close,.qc-clock,.qc-roster) [hidden] { display: none !important; }
+:is(.queen-close,.qc-clock,.qc-roster) :is(h2,h3,p,ul) { margin: 0; padding: 0; color: inherit; }
+.queen-close button, .queen-close input, .queen-close textarea, .qc-clock button, .qc-roster button {
   background: #fff;
   color: var(--ink);
   border: 1px solid #dacabd;
@@ -34,24 +34,24 @@ body:has(.queen-close[open]) { overflow: hidden; }
   border-radius: 11px;
 }
 .queen-close :is(input,textarea) { width: 100%; font-size: 16px; font-weight: 500; }
-:is(.queen-close,.qc-clock) :is(input,textarea,button,summary):focus-visible { outline: 2px solid #b98734; outline-offset: 1px; }
+:is(.queen-close,.qc-clock,.qc-roster) :is(input,textarea,button,summary):focus-visible { outline: 2px solid #b98734; outline-offset: 1px; }
 .queen-close textarea { resize: vertical; min-height: 66px; }
-:is(.queen-close,.qc-clock) button { font-weight: 700; cursor: pointer; color: var(--wine); touch-action: manipulation; }
-:is(.queen-close,.qc-clock) button:disabled { cursor: default; background: #e7e1da; color: #72685f; border-color: transparent; }
-:is(.queen-close,.qc-clock) header, .queen-close .qc-line, .queen-close .qc-floor {
+:is(.queen-close,.qc-clock,.qc-roster) button { font-weight: 700; cursor: pointer; color: var(--wine); touch-action: manipulation; }
+:is(.queen-close,.qc-clock,.qc-roster) button:disabled { cursor: default; background: #e7e1da; color: #72685f; border-color: transparent; }
+:is(.queen-close,.qc-clock,.qc-roster) header, .queen-close .qc-line, .queen-close .qc-floor {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
 }
-:is(.queen-close,.qc-clock) header {
+:is(.queen-close,.qc-clock,.qc-roster) header {
   padding: 13px 20px;
   background: linear-gradient(120deg, #61182a, var(--wine));
   color: #fffaf0;
   border-bottom: 2px solid #e3c08b;
   flex: none;
 }
-:is(.queen-close,.qc-clock) header small { color: #f5daaa; font-size: 13px; font-weight: 700; }
-:is(.queen-close,.qc-clock) h2 { font-size: 21px; outline: none; }
+:is(.queen-close,.qc-clock,.qc-roster) header small { color: #f5daaa; font-size: 13px; font-weight: 700; }
+:is(.queen-close,.qc-clock,.qc-roster) h2 { font-size: 21px; outline: none; }
 .queen-close h3 { font-size: 16px; }
-:is(.queen-close,.qc-clock) header button { background: #fff2; color: white; border-color: #ffe2b35e; flex: none; }
+:is(.queen-close,.qc-clock,.qc-roster) header button { background: #fff2; color: white; border-color: #ffe2b35e; flex: none; }
 .queen-close :is([data-back],[data-remove]) { width: 42px; font-size: 22px; padding: 0; }
 .queen-close .qc-body {
   padding: 14px 20px 18px; display: grid; gap: 16px;
@@ -71,6 +71,25 @@ body:has(.queen-close[open]) { overflow: hidden; }
   display: grid; gap: 8px; margin-top: 10px; align-items: end;
   grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr)) 42px;
 }
+.queen-close [data-name] {
+  display: flex; align-items: center; justify-content: space-between;
+  text-align: left; font-size: 16px; gap: 6px; overflow-wrap: anywhere;
+}
+.queen-close [data-name][value=""] { color: var(--muted); font-size: 14px; font-weight: 500; }
+.queen-close [data-name]::after {
+  content: ""; width: 7px; height: 7px; border: solid var(--wine); border-width: 0 2px 2px 0;
+  transform: rotate(45deg); flex: none; margin: 0 4px 4px;
+}
+.qc-roster { width: min(410px, 100% - 20px); }
+.qc-roster h2 { font-size: 19px; }
+.qc-server-list {
+  display: grid; grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: 9px; padding: 16px; overflow-y: auto; overscroll-behavior: contain;
+}
+.qc-server-list [data-server] {
+  min-height: 54px; font-size: 17px; color: var(--ink); overflow-wrap: anywhere;
+}
+.qc-server-list [aria-pressed="true"] { color: white; background: var(--wine); border-color: var(--wine); }
 .queen-close .qc-time-field {
   display: flex; align-items: center; justify-content: center; gap: 6px;
   padding-inline: 5px; font-size: 16px; white-space: nowrap;
@@ -95,7 +114,7 @@ body:has(.queen-close[open]) { overflow: hidden; }
 }
 .queen-close li { display: grid; gap: 2px; }
 .queen-close li small { color: var(--muted); }
-:is(.queen-close,.qc-clock) footer {
+:is(.queen-close,.qc-clock,.qc-roster) footer {
   padding: 10px 20px calc(14px + env(safe-area-inset-bottom, 0px));
   background: #fffdfa; border-top: 1px solid var(--paper-line);
   box-shadow: 0 -5px 18px #3d1d1208; flex: none;
@@ -155,13 +174,16 @@ body:has(.queen-close[open]) { overflow: hidden; }
 :is(.qc-hours,.qc-minutes) button[aria-pressed="true"], .qc-clock [data-clock-apply] {
   background: var(--wine); color: #fff; border-color: var(--wine);
 }
-.qc-clock footer { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 7px; }
+.qc-clock footer { display: grid; grid-template-columns: 1.45fr 1fr 1fr 1.2fr; gap: 6px; }
+.qc-clock [data-clock-range] { font-size: 14px; background: #fbefdb; border-color: transparent; }
+.qc-clock .qc-minutes button:disabled { color: #91867b; background: #f2ede8; box-shadow: none; }
 .qc-clock footer button { min-height: 48px; padding-inline: 4px; }
 .qc-clock [data-clock-clear] { background: transparent; color: var(--muted); border-color: transparent; }
 .qc-clock [data-clock-clear]:disabled { background: transparent; opacity: .55; }
-:is(.queen-close,.qc-clock) button:enabled:active { filter: brightness(.91); }
+:is(.queen-close,.qc-clock,.qc-roster) button:enabled:active { filter: brightness(.91); }
 @media (max-width: 380px) {
-  .qc-clock header, .qc-clock footer { padding-inline: 13px; }
+  .qc-clock header, .qc-clock footer { padding-inline: 10px; }
+  .qc-clock footer button { font-size: 14px; }
   .qc-clock-body { padding-inline: 10px; }
   .qc-hours, .qc-minutes { gap: 4px; }
   .queen-close .qc-time-field { gap: 4px; }

@@ -127,7 +127,20 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
   }
   await page.fill("[data-needs]", "얼음 2봉\n냅킨");
   await page.fill("[data-notes]", "창가 분실물 <img src=x>");
-  await page.fill("[data-name]", "Lee");
+  const names = page.locator(".queen-close button[data-name]");
+  const roster = page.locator(".qc-roster[open]");
+  async function chooseServer(name) {
+    await roster.locator("button[data-server]").filter({ hasText: new RegExp("^" + name + "$") }).click();
+    await roster.waitFor({ state: "hidden" });
+    await page.waitForFunction(expected =>
+      [...document.querySelectorAll(".queen-close button[data-name]")].at(-1).value === expected, name);
+  }
+  await names.first().click();
+  await roster.waitFor();
+  const available = await roster.locator("button[data-server]").allInnerTexts();
+  assert.ok(available.includes("Lee") && available.includes("Kim"));
+  assert.doesNotMatch(await roster.innerText(), /Park|Chef/, "Only Uptown servers can be selected");
+  await chooseServer("Lee");
   async function setTime(selector, hour, minute) {
     const field = page.locator(selector).last();
     await field.click();
@@ -138,6 +151,9 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
     await page.waitForFunction(([s,v]) => [...document.querySelectorAll(s)].at(-1).value === v, [selector, value]);
   }
   await page.click("[data-start]");
+  assert.deepEqual(await page.locator(".qc-hours button:visible").allInnerTexts(),
+    ["17","18","19","20","21","22","23","00","01","02","03","04"]);
+  assert.deepEqual(await page.locator(".qc-clock-display b").allInnerTexts(), ["17","30"]);
   for (const [width,height] of [[320,568],[360,640],[640,300],[1024,600],[1280,800]]) {
     await page.setViewportSize({ width, height });
     for (const unit of ["hour","minute"]) {
@@ -148,6 +164,24 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
         "Time picker " + unit + " at " + width + "×" + height);
     }
   }
+  assert.deepEqual(await page.locator("[data-minute]:visible").allInnerTexts(), ["00","15","30","45"]);
+  assert.ok(await page.isDisabled('[data-minute="0"]'));
+  await page.click('[data-unit="hour"]');
+  await page.click('[data-hour="4"]');
+  assert.deepEqual(await page.locator(".qc-clock-display b").allInnerTexts(), ["04","00"]);
+  assert.ok(await page.isDisabled('[data-clock-step="1"]'));
+  await page.click("[data-clock-range]");
+  await page.click('[data-unit="hour"]');
+  assert.equal(await page.locator(".qc-hours button:visible").count(), 24);
+  await page.click('[data-hour="16"]');
+  await page.click('[data-minute="55"]');
+  await page.click("[data-clock-apply]");
+  await page.waitForSelector('[data-start][value="16:55"]');
+  await page.click("[data-start]");
+  assert.ok(await page.isVisible('[data-hour="16"]'));
+  await page.click("[data-clock-clear]");
+  await page.waitForSelector('[data-start][value=""]');
+  await page.click("[data-start]");
   await page.click("[data-clock-now]");
   await page.click("[data-clock-cancel]");
   assert.equal(await page.locator("[data-start]").evaluate(el => el.value), "");
@@ -170,13 +204,15 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
   await page.click("[data-start]");
   await page.click("[data-clock-clear]");
   await page.waitForSelector('[data-start][value=""]');
-  await setTime("[data-start]", 17, 0);
+  await setTime("[data-start]", 17, 30);
   await page.click("[data-save]");
   await page.waitForSelector("#businessDayAction:has-text('마감 계속')");
   assert.equal(writes.at(-1).p_finalize, false);
+  assert.equal(writes.at(-1).p_report.shifts[0].name, "Lee");
   await page.click("#businessDayButton");
   assert.equal(await page.inputValue("[data-notes]"), "창가 분실물 <img src=x>");
-  assert.equal(await page.locator("[data-start]").evaluate(el => el.value), "17:00");
+  assert.equal(await names.first().evaluate(el => el.value), "Lee");
+  assert.equal(await page.locator("[data-start]").evaluate(el => el.value), "17:30");
   await page.fill("[data-needs]", "냅킨만 필요");
   await db.exec(`reset role;
     select private.dining_record_payment('uptown',21,null,'card',gen_random_uuid(),
@@ -189,8 +225,24 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
   assert.equal(writes.length, 2, "incomplete shifts cannot finalize");
   await setTime("[data-end]", 1, 15);
   await setTime("[data-close]", 1, 30);
+  await names.first().click();
+  await roster.locator("[data-roster-cancel]").click();
+  await roster.waitFor({ state: "hidden" });
+  assert.equal(await names.first().evaluate(el => el.value), "Lee");
+  for (const name of ["Kim", "Lee"]) {
+    await names.first().click();
+    await chooseServer(name);
+    assert.equal(await page.locator("[data-start]").evaluate(el => el.value), "17:30");
+    assert.equal(await page.locator("[data-end]").evaluate(el => el.value), "01:15");
+  }
   await page.click("[data-add]");
-  await page.locator("[data-name]").last().fill("Kim");
+  await roster.waitFor();
+  assert.equal(await names.count(), 2);
+  assert.equal(await names.last().evaluate(el => el.value), "");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => document.querySelectorAll(".qc-shift").length === 1);
+  await page.click("[data-add]");
+  await chooseServer("Kim");
   await setTime("[data-start]", 18, 0);
   await setTime("[data-end]", 23, 0);
   await page.click("[data-final]");
@@ -202,6 +254,7 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
   const up = (await db.query("select public.king_branch_status(null::date) as data")).rows[0].data[1];
   assert.equal(up.closing.needs, "냅킨만 필요");
   assert.equal(up.closing.shifts.length, 2);
+  assert.deepEqual(up.closing.shifts.map(shift => shift.name), ["Lee", "Kim"]);
   const nextDay = new Date(up.business_date + "T00:00:00Z");
   nextDay.setUTCDate(nextDay.getUTCDate() + 1);
   const local = new Intl.DateTimeFormat("en-CA", {
