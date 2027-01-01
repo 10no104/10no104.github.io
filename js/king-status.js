@@ -200,7 +200,7 @@ const KingStatus = (() => {
       summary.textContent = "";
       return;
     }
-    const { closed_at, recorded_at, updated_at, needs, notes, shifts = [] } = closing;
+    const { closed_at, recorded_at, updated_at, shifts = [] } = closing;
     const close = shiftTime(closed_at, business_date);
     summary.textContent = (recorded_at ? close + " 마감" : "임시 저장") + " · 서버 " + shifts.length + "명";
     const saved = recorded_at || updated_at ? new Date(recorded_at || updated_at) : null;
@@ -214,10 +214,13 @@ const KingStatus = (() => {
         list.append(detailRow(name || "이름 미입력", shiftTime(start, business_date) + " → " + shiftTime(end, business_date)));
       }
     }
-    list.append(
-      detailRow("재고 부족·필요한 것", needs || "—", "status-note"),
-      detailRow("특이사항·인수인계", notes || "—", "status-note")
-    );
+    // Older closing reports only have needs and notes.
+    for (const [key, label] of [
+      ["void_notes", "보이드 메모"], ["missing", "없는 것"], ["restocked", "채운 것"],
+      ["needs", "더 있으면 좋은 것"], ["notes", "특이사항"]
+    ]) {
+      if (Object.hasOwn(closing, key)) list.append(detailRow(label, closing[key] || "—", "status-note"));
+    }
   }
 
   function renderStats(element, stats, past) {
