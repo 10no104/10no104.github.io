@@ -2686,6 +2686,22 @@ async function callQueenDiningRpc(functionName, payload) {
 }
 
 const businessDayButton = document.getElementById("businessDayButton");
+const closingNotesPanel = document.getElementById("closingNotesPanel");
+const closingNoteTitles = {
+  void_notes: "보이드", missing: "없는 것", restocked: "채운 것",
+  needs: "더 있으면 좋은 것", notes: "특이사항"
+};
+if (closingNotesPanel) {
+  closingNotesPanel.querySelector(".qc-note-list").innerHTML = Object.entries(closingNoteTitles)
+    .map(([key, title]) => `<button type="button" data-note-key="${key}" aria-haspopup="dialog">
+      ${title}<svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M15 5l4 4M4 20l4.8-1L21 6.8a2 2 0 0 0 0-2.8l-1-1a2 2 0 0 0-2.8 0L5 15.2 4 20Z"/>
+      </svg></button>`).join("");
+  closingNotesPanel.addEventListener("click", event => {
+    const button = event.target.closest("[data-note-key]");
+    if (button && canPrepareClosing(state.businessDay)) manageBusinessDay({ noteKey: button.dataset.noteKey });
+  });
+}
 const dayBranch = QR_STORE === "uptown" ? "업타운" : "다운타운";
 let businessDayRefreshId = 0;
 let businessDayBusy = false;
@@ -2699,6 +2715,7 @@ function displayBusinessDay(day) {
   const status = document.getElementById("businessDayStatus");
   const action = document.getElementById("businessDayAction");
   businessDayButton.disabled = businessDayBusy;
+  if (closingNotesPanel) closingNotesPanel.hidden = !canPrepareClosing(day);
   if (!day) {
     state.businessDay = null;
     businessDayButton.dataset.state = "unknown";
@@ -2715,7 +2732,7 @@ function displayBusinessDay(day) {
   const label = open ? "영업 중" : day.can_open ? "오픈 전" : "마감";
   status.textContent = `${label} · ${day.can_open ? day.target_date : day.business_date}`;
   action.textContent = day.can_open && day.can_manage ? "오픈"
-    : canPrepareClosing(day) ? (day.has_draft ? "마감 계속" : "마감 준비")
+    : canPrepareClosing(day) ? "마감 준비"
     : "영업 정보";
 
   if ((!open || (previousId && previousId !== day.id)) && !state.partySetupSaving) {
@@ -2833,11 +2850,12 @@ function businessDayPrompt(day) {
     : parties.length ? "모두 닫으면 QR도 해제됩니다."
     : "열린 테이블 없음";
   const handover = day.handover;
-  const notes = handover && handover.business_date < date && (handover.needs || handover.notes) ? `
+  const handoverItems = handover && handover.business_date < date
+    ? Object.keys(closingNoteTitles).filter(key => key !== "void_notes" && handover[key]) : [];
+  const notes = handoverItems.length ? `
     <section class="opening-handover">
       <h4>인수인계 · ${escapeHtml(handover.business_date)}</h4>
-      ${handover.needs ? `<strong>필요한 것</strong><p>${escapeHtml(handover.needs)}</p>` : ""}
-      ${handover.notes ? `<strong>특이사항</strong><p>${escapeHtml(handover.notes)}</p>` : ""}
+      ${handoverItems.map(key => `<strong>${closingNoteTitles[key]}</strong><p>${escapeHtml(handover[key])}</p>`).join("")}
     </section>` : "";
   review.innerHTML = `<h4>전날 테이블 <b>${tableCount}</b></h4>
     <p class="${blocked || due.length ? "has-balance" : ""}">${note}</p>${groups}${notes}`;
@@ -2909,11 +2927,12 @@ async function confirmOpening(prompt) {
   return null;
 }
 
-async function manageBusinessDay({ automaticDate } = {}) {
+async function manageBusinessDay({ automaticDate, noteKey } = {}) {
   if (businessDayBusy || staffLocked) return;
   const closingId = canPrepareClosing(state.businessDay) ? state.businessDay.id : null;
   businessDayBusy = true;
   businessDayButton.disabled = true;
+  if (closingNotesPanel) closingNotesPanel.inert = true;
   try {
     const day = await refreshBusinessDay({ review: true });
     if (staffLocked) return;
@@ -2922,7 +2941,8 @@ async function manageBusinessDay({ automaticDate } = {}) {
     if (automaticDate && (!day.can_open || !day.can_manage || day.target_date !== automaticDate
         || !canShowOpeningReview())) return;
     // Tapping "Open day" cannot become a close action after another tablet opens.
-    if (!automaticDate && day.id === closingId && canPrepareClosing(day)) return await QueenClosing.show(day);
+    if (!automaticDate && day.id === closingId && canPrepareClosing(day)) return await QueenClosing.show(day, noteKey);
+    if (noteKey) return await queenMessage("영업일 변경", "영업 상태를 확인하세요.");
     const prompt = businessDayPrompt(day);
     const review = prompt.review;
     if (review && automaticDate) openingReviewDate = automaticDate;
@@ -2958,6 +2978,7 @@ async function manageBusinessDay({ automaticDate } = {}) {
   } finally {
     businessDayBusy = false;
     businessDayButton.disabled = false;
+    if (closingNotesPanel) closingNotesPanel.inert = false;
   }
 }
 

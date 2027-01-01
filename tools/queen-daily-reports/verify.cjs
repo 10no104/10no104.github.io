@@ -69,7 +69,7 @@ async function setup(db) {
     menu.slice(menu.indexOf('create function private.queen_menu_items')),
     section(migration('queen_merge_tables'), 'create table private.queen_table_merges', 'create index queen_table_merges_target_idx'),
     migration('king_branch_history'), migration('king_status_totals'), migration('queen_daily_reports'),
-    migration('queen_closing_servers'),
+    migration('queen_closing_servers'), migration('queen_closing_notes'),
     'commit;'
   ].join('\n'));
 }
@@ -127,6 +127,8 @@ if (require.main === module) test('Queen day opening, draft and final closing; K
   const review = branch => read('public.review_dining_business_day($1)', branch);
   const king = date => read('public.king_branch_status($1::date)', date);
   const draft = { needs: '탄산수', notes: '분실물 보관', shifts: [{name: 'Sam', start: '17:00', end: ''}] };
+  const extra = { void_notes: '테이블 A 주문 정정', missing: '콜라', restocked: '냅킨\n물티슈' };
+  const extraNotes = ({ void_notes, missing, restocked }) => ({ void_notes, missing, restocked });
   const final = { ...draft, closed_at: '04:27', shifts: [{name: 'Sam', start: '17:00', end: '01:30'},
     {name: 'Kim', start: '22:00', end: '04:30'}] };
   const save = (revision, data, finalize = false) =>
@@ -198,11 +200,34 @@ if (require.main === module) test('Queen day opening, draft and final closing; K
       set role authenticated;`);
     equal((await review('uptown')).close_review.servers,['Alex','Kim']);
   });
+  await t.test('each note is independent, text-only and bounded; older clients keep omitted fields', async () => {
+    const limit = '가'.repeat(4000);
+    for (const key of ['needs','notes',...Object.keys(extra)]) {
+      await rejects(save(0,{...draft,[key]:limit+'나'}),/INVALID_DAY_REPORT/);
+      await rejects(save(0,{...draft,[key]:null}),/INVALID_DAY_REPORT/);
+      await rejects(save(0,{...draft,[key]:[]}),/INVALID_DAY_REPORT/);
+    }
+    await db.exec('begin');
+    try {
+      const first = await save(0,{...draft,...extra,void_notes:limit});
+      equal(first.void_notes,limit);
+      const edit = await save(1,{...draft,void_notes:extra.void_notes,missing:''});
+      equal(extraNotes(edit),{...extra,missing:''});
+      const legacy = await save(2,{...draft,notes:'새 메모'});
+      equal(extraNotes(legacy),extraNotes(edit));
+      equal(legacy.notes,'새 메모');
+      equal((await review('uptown')).close_review.voids.length,1);
+    } finally {
+      await db.exec('rollback');
+    }
+  });
   await t.test('draft survives multiple edits while occupied; stale devices and active tables cannot finalize', async () => {
     const first = await save(0,draft);
     equal([first.revision,first.recorded_at,first.shifts[0].end],[1,null,null]);
+    equal(extraNotes(first),{void_notes:'',missing:'',restocked:''});
     equal(first.shifts[0].name,'Sam'); // Existing manual names survive changes to the roster.
-    const next = await save(1,{...draft,needs:'탄산수, 얼음'});
+    const next = await save(1,{...draft,...extra,needs:'탄산수, 얼음'});
+    equal(extraNotes(next),extra);
     await rejects(save(1,draft),/DAY_REPORT_CHANGED/);
     await rejects(save(2,final,true),/BUSINESS_DAY_TABLES_ACTIVE/);
     const status = await review('uptown');
@@ -236,6 +261,7 @@ if (require.main === module) test('Queen day opening, draft and final closing; K
     await rejects(save(2,{...final,closed_at:'25:00'},true),/INVALID_SHIFT_TIME/);
     const report = await save(2,final,true);
     equal([report.revision,report.shifts.length,report.notes],[3,2,'분실물 보관']);
+    equal(extraNotes(report),extra); // A legacy final save must preserve the new draft fields.
     equal(report.shifts.map(shift=>shift.name),['Sam','Kim']);
     ok(report.recorded_at && report.updated_at && !('updated_by' in report));
     equal((await review('uptown')).status,'CLOSED');
@@ -253,7 +279,9 @@ if (require.main === module) test('Queen day opening, draft and final closing; K
     await db.exec(`update dining_business_days set business_date=business_date-1 where id=20;
       set role authenticated;`);
     const handoff = await review('uptown');
-    equal(handoff.handover,{business_date:days[0].business_date,needs:final.needs,notes:final.notes});
+    equal(handoff.handover,{business_date:days[0].business_date,needs:final.needs,notes:final.notes,
+      missing:extra.missing,restocked:extra.restocked});
+    ok(!JSON.stringify(handoff).includes(extra.void_notes));
     await db.exec("set test.role='floor'");
     equal((await review('uptown')).handover,undefined);
     await db.exec(`reset role;

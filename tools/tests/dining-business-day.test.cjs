@@ -297,14 +297,16 @@ test("never batch close today's parties, inconsistent amounts, or a negative bal
 });
 
 test("previous notes are escaped and only authorized operators can resume a close draft", async () => {
-  const q = queen({ ...closed, handover: { business_date: yesterday, needs: "Bottles\nTea", notes: "<img>" } });
+  const q = queen({ ...closed, handover: { business_date: yesterday, needs: "Bottles\nTea", notes: "<img>",
+    missing: "<fork>", restocked: "콜라", void_notes: "private void" } });
   q.confirm = false;
   await q.manageBusinessDay();
-  assert.match(q.prompts[0].fields.innerHTML, /Bottles\nTea.*&lt;img&gt;/s);
+  assert.match(q.prompts[0].fields.innerHTML, /없는 것.*&lt;fork&gt;.*채운 것.*콜라.*Bottles\nTea.*&lt;img&gt;/s);
+  assert.doesNotMatch(q.prompts[0].fields.innerHTML, /private void/);
   q.day = { ...pending, can_seat: true, can_open: false, business_date: today, has_draft: true };
   // A stale open button becomes a close button but never launches that other action.
   await q.elements.businessDayButton.click();
-  assert.match(q.elements.businessDayAction.textContent, /마감 계속/);
+  assert.equal(q.elements.businessDayAction.textContent, "마감 준비");
   assert.deepEqual(q.closing, []);
   await q.elements.businessDayButton.click();
   assert.deepEqual(q.closing, [40]);

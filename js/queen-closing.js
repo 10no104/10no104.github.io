@@ -249,30 +249,71 @@ const QueenClosing = (() => {
           && !review.report.recorded_at && Array.isArray(review.report.shifts)));
   }
 
-  async function show(day) {
+  const hints = {
+    void_notes: "추가 보이드 · 사유", missing: "물품 · 남은 수량", restocked: "채운 물품",
+    needs: "물품 · 수량", notes: "분실물 · 인수인계"
+  };
+
+  function voidLines(voids) {
+    return voids.map(entry => {
+      const item = entry.name_ko?.trim() || entry.name_en?.trim() || "메뉴";
+      const count = Number(entry.quantity) > 1 ? " x" + Number(entry.quantity) : "";
+      const reason = entry.reason?.trim();
+      return [entry.table, item + count, reason && "(" + reason + ")"].filter(Boolean).join(" ");
+    }).join("\n");
+  }
+
+  function noteSections(values) {
+    return Object.entries(closingNoteTitles)
+      .filter(([key]) => values[key]?.trim())
+      .map(([key, title]) => "- " + title + "\n" + values[key].trim()).join("\n\n");
+  }
+
+  // Use the ledger date even after midnight or on a device in another time zone.
+  // Build the shared text from an explicit list, never from the entire closing sheet.
+  function summaryText(businessDate, voids, values) {
+    const date = new Date(businessDate + "T00:00:00Z");
+    const weekday = "일월화수목금토"[date.getUTCDay()] + "요일";
+    const stamp = (date.getUTCMonth() + 1) + "/" + date.getUTCDate() + " " + weekday;
+    const combined = [voidLines(voids), values.void_notes.trim()].filter(Boolean).join("\n");
+    return stamp + "\n\n" + noteSections({ ...values, void_notes: combined || "없음" });
+  }
+
+  async function show(day, noteKey) {
     let review = day.close_review;
-    if (!canPrepareClosing(day) || !validReview(review)) {
+    if (!canPrepareClosing(day) || !validReview(review) || (noteKey && !Object.hasOwn(closingNoteTitles, noteKey))) {
       return queenMessage("마감 조회 실패", "새로고침해 주세요.");
     }
     const dialog = document.createElement("dialog");
-    dialog.className = "queen-close";
+    dialog.className = noteKey ? "queen-close qc-editor" : "queen-close";
     dialog.lang = "ko";
     dialog.setAttribute("aria-labelledby", "qc-title");
+    const keys = Object.keys(closingNoteTitles);
+    const fields = keys.map(key => `
+      <label ${noteKey && noteKey !== key ? "hidden" : ""}>
+        ${noteKey ? "" : key === "void_notes" ? "추가 보이드" : closingNoteTitles[key]}
+        <textarea data-${key.replace("_", "-")} name="${key}" rows="${noteKey ? 6 : 2}" maxlength="4000"
+          aria-label="${closingNoteTitles[key]}" placeholder="${hints[key]}"></textarea>
+      </label>`).join("");
     dialog.innerHTML = `
       <header>
-        <div><small></small><h2 id="qc-title" tabindex="-1" autofocus>마감 준비</h2></div>
+        <div><small></small><h2 id="qc-title" tabindex="-1" autofocus>${noteKey ? closingNoteTitles[noteKey] : "마감 준비"}</h2></div>
         <button type="button" data-back aria-label="돌아가기">×</button>
       </header>
       <div class="qc-body">
-        <div class="qc-floor"><strong></strong><button type="button" data-refresh>새로고침</button></div>
-        <details class="qc-handover" hidden><summary>이전 인수인계</summary><p></p></details>
-        <div class="qc-notes">
-          <label>필요한 것<textarea data-needs rows="3" maxlength="4000"
-            placeholder="물품 · 수량"></textarea></label>
-          <label>특이사항<textarea data-notes rows="3" maxlength="4000"
-            placeholder="분실물 · 인수인계"></textarea></label>
+        <div class="qc-floor" ${noteKey ? "hidden" : ""}><strong></strong>
+          ${noteKey ? "" : '<button type="button" data-refresh>새로고침</button>'}</div>
+        <div class="qc-summary" ${noteKey ? "hidden" : ""}>
+          <div class="qc-line">
+            <h3>마감 요약</h3>
+            <button type="button" data-edit-notes aria-controls="qc-fields" aria-expanded="false">메모 수정</button>
+            <button type="button" data-copy aria-live="polite">복사</button>
+          </div>
+          <pre class="qc-summary-text" tabindex="0" aria-label="복사할 내용"></pre>
         </div>
-        <section>
+        <div class="qc-notes" id="qc-fields" ${noteKey ? "" : "hidden"}>${fields}</div>
+        <details class="qc-handover" hidden><summary>이전 인수인계</summary><p></p></details>
+        <section ${noteKey ? "hidden" : ""}>
           <div class="qc-line"><h3>근무 서버</h3><button type="button" data-add aria-haspopup="dialog">＋ 서버 추가</button></div>
           <div class="qc-shifts"></div>
           <div class="qc-time">
@@ -286,13 +327,17 @@ const QueenClosing = (() => {
       <footer>
         <p role="status" aria-live="polite"></p>
         <div class="qc-actions">
-          <button type="button" data-save>임시 저장</button>
-          <button type="button" data-final>마감 확정</button>
+          ${noteKey ? '<button type="button" data-refresh>새로고침</button>' : ""}
+          <button type="button" data-save>${noteKey ? "저장" : "임시 저장"}</button>
+          <button type="button" data-final ${noteKey ? "hidden" : ""}>마감 확정</button>
         </div>
       </footer>`;
     const el = selector => dialog.querySelector(selector);
-    const needs = el("[data-needs]");
-    const notes = el("[data-notes]");
+    const inputs = Object.fromEntries(keys.map(key => [key, el(`textarea[name="${key}"]`)]));
+    const values = () => Object.fromEntries(keys.map(key => [key, inputs[key].value]));
+    const preview = el(".qc-summary-text");
+    const copy = el("[data-copy]");
+    const edit = el("[data-edit-notes]");
     const time = el("[data-close]");
     const shifts = el(".qc-shifts");
     const status = el("[role=status]");
@@ -311,31 +356,68 @@ const QueenClosing = (() => {
       el(".qc-body").inert = busy;
       el("[data-back]").disabled = busy;
       el("[data-add]").disabled = shifts.children.length >= 50;
-      final.disabled = busy || conflict || !review.clear_floor;
+      final.disabled = !!noteKey || busy || conflict || !review.clear_floor;
       save.disabled = busy || conflict;
+      refresh.disabled = busy;
     }
+    function renderPreview() {
+      if (noteKey) return;
+      preview.textContent = summaryText(day.business_date, review.voids, values());
+      copy.textContent = "복사";
+    }
+    edit.onclick = () => {
+      const fields = el(".qc-notes");
+      fields.hidden = !fields.hidden;
+      edit.setAttribute("aria-expanded", String(!fields.hidden));
+      edit.textContent = fields.hidden ? "메모 수정" : "접기";
+      if (!fields.hidden) fields.scrollIntoView({ block: "nearest" });
+    };
+    copy.onclick = async () => {
+      if (busy || staffLocked) return;
+      const text = preview.textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+        if (dialog.open && preview.textContent === text) copy.textContent = "복사됨";
+      } catch {
+        if (!dialog.open || staffLocked) return;
+        preview.focus();
+        window.getSelection().selectAllChildren(preview);
+        let copied = false;
+        try { copied = document.execCommand?.("copy"); } catch { /* Leave the text selected for manual copy. */ }
+        if (copied) {
+          window.getSelection().removeAllRanges();
+          copy.textContent = "복사됨";
+        } else {
+          message("선택된 내용을 길게 눌러 복사하세요.", true);
+        }
+      }
+    };
     function displayReview() {
+      renderPreview();
       el(".qc-floor").classList.toggle("qc-blocked", !review.clear_floor);
       const where = review.tables.join(", ") || "테이블 또는 QR";
       el(".qc-floor strong").textContent = review.clear_floor ? "전체 테이블 종료"
         : where + " 종료 필요";
       el(".qc-review").innerHTML = `
-        <details ${review.voids.length ? "open" : ""}>
-          <summary>Void <b>${review.voids.length}건</b></summary>
+        <details ${noteKey === "void_notes" ? "open" : ""}>
+          <summary>보이드 내역 <b>${review.voids.length}건</b></summary>
           ${review.voids.length ? `<ul>${review.voids.map(entry => `
             <li><small>${clock(entry.at)} · ${escapeHtml(entry.table || "—")}</small>
               <strong>${escapeHtml(queenMenuName(entry))} × ${Number(entry.quantity)}</strong>
               <span>${escapeHtml(entry.reason || "사유 미기재")}</span></li>`).join("")}</ul>` : "<p>내역 없음</p>"}
         </details>
-        <details ${review.sold_out.length ? "open" : ""}>
+        <details ${noteKey === "missing" ? "open" : ""}>
           <summary>품절 <b>${review.sold_out.length}개</b></summary>
           <p>${review.sold_out.map(item => escapeHtml(queenMenuName(item))).join(" · ") || "품절 없음"}</p>
         </details>`;
+      const reference = el(".qc-review");
+      reference.hidden = !!noteKey && !["void_notes", "missing"].includes(noteKey);
+      reference.firstElementChild.hidden = noteKey === "missing";
+      reference.lastElementChild.hidden = noteKey === "void_notes";
     }
     function fill() {
       const report = review.report;
-      needs.value = report?.needs || "";
-      notes.value = report?.notes || "";
+      for (const key of keys) inputs[key].value = report?.[key] || "";
       setTime(time, clock(report?.closed_at));
       const rows = report?.shifts.length ? report.shifts : [{}];
       shifts.replaceChildren(...rows.map(shiftRow));
@@ -344,23 +426,25 @@ const QueenClosing = (() => {
       message(report ? clock(report.updated_at) + " 임시 저장" : "");
     }
     const prior = day.handover;
-    if (prior?.needs || prior?.notes) {
+    if (!noteKey && prior && noteSections(prior)) {
       el(".qc-handover").hidden = false;
       el(".qc-handover summary").textContent += " · " + prior.business_date;
-      el(".qc-handover p").textContent = [prior.needs && "필요한 것\n" + prior.needs,
-        prior.notes && "특이사항\n" + prior.notes].filter(Boolean).join("\n\n");
+      el(".qc-handover p").textContent = noteSections(prior);
     }
     const caption = dayBranch + " · " + day.business_date;
     el("header small").textContent = caption;
-    displayReview();
     fill();
+    displayReview();
     updateControls();
 
     function changed() {
       dirty = true;
       if (!conflict) message("저장 전");
     }
-    dialog.addEventListener("input", changed);
+    dialog.addEventListener("input", event => {
+      if (event.target.matches("textarea")) renderPreview();
+      changed();
+    });
     dialog.addEventListener("click", event => {
       const field = event.target.closest(".qc-time-field");
       if (field && !busy && !staffLocked) pickTime(field, day.business_date);
@@ -446,7 +530,7 @@ const QueenClosing = (() => {
       }
     };
     async function submit(finalize) {
-      if (busy || staffLocked || conflict || (finalize && !review.clear_floor)) return;
+      if (busy || staffLocked || conflict || (finalize && (noteKey || !review.clear_floor))) return;
       const rows = readShifts(shifts, finalize);
       if (!rows) return message("이름과 출퇴근 시간을 확인하세요.", true);
       busy = true;
@@ -456,7 +540,7 @@ const QueenClosing = (() => {
       try {
         const result = await callQueenDiningRpc("save_queen_closing", {
           p_branch: QR_STORE, p_business_day_id: day.id, p_revision: revision, p_finalize: finalize,
-          p_report: { needs: needs.value, notes: notes.value, closed_at: time.value, shifts: rows }
+          p_report: { ...values(), closed_at: time.value, shifts: rows }
         });
         if (staffLocked) return;
         if (result?.business_day_id !== day.id || result.revision !== revision + 1
