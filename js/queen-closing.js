@@ -10,24 +10,151 @@ const QueenClosing = (() => {
     return (hour < 6 ? hour + 24 : hour) * 60 + min;
   };
 
+  const digits = value => String(value).padStart(2, "0");
+  function timeField(key, label) {
+    return `<label>${label}<button type="button" class="qc-time-field" data-${key}
+      data-label="${label}" aria-haspopup="dialog">
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="10" cy="10" r="8"/><path d="M10 5v5l3 2" stroke-linecap="round"/>
+      </svg><span></span><small>익일</small></button></label>`;
+  }
+
+  function setTime(field, value) {
+    const next = value && minute(value) >= 1440;
+    field.value = value;
+    field.querySelector("span").textContent = value || "선택";
+    field.querySelector("small").hidden = !next;
+    field.setAttribute("aria-label", [field.dataset.label, next ? "다음 날" : "", value || "선택"].filter(Boolean).join(" "));
+  }
+
+  // Keep edits inside the picker until the operator explicitly applies or clears them.
+  function pickTime(field, businessDate) {
+    const picker = document.createElement("dialog");
+    picker.className = "qc-clock";
+    picker.lang = "ko";
+    picker.setAttribute("aria-labelledby", "qc-clock-title");
+    const name = field.closest(".qc-shift")?.querySelector("[data-name]").value.trim();
+    const hours = Array.from({ length: 24 }, (_, index) => (index + 6) % 24);
+    const minutes = Array.from({ length: 12 }, (_, index) => index * 5);
+    picker.innerHTML = `
+      <header>
+        <div><h2 id="qc-clock-title" tabindex="-1" autofocus></h2>
+          <small aria-live="polite"></small></div>
+        <button type="button" data-clock-now>지금</button>
+      </header>
+      <div class="qc-clock-body">
+        <div class="qc-clock-display" aria-live="polite" aria-atomic="true">
+          <button type="button" data-unit="hour"><b></b>시</button>
+          <span aria-hidden="true">:</span>
+          <button type="button" data-unit="minute"><b></b>분</button>
+        </div>
+        <div class="qc-hours" role="group" aria-label="시 선택">
+          ${hours.map(h => `<button type="button" data-hour="${h}"
+            aria-label="${h < 6 ? "다음 날 " : ""}${h}시">${digits(h)}</button>`).join("")}
+        </div>
+        <div class="qc-minutes" role="group" aria-label="분 선택" hidden>
+          ${minutes.map(m => `<button type="button" data-minute="${m}" aria-label="${m}분">${digits(m)}</button>`).join("")}
+          <button type="button" data-clock-step="-1" aria-label="1분 빼기">− 1분</button>
+          <button type="button" data-clock-step="1" aria-label="1분 더하기">＋ 1분</button>
+        </div>
+      </div>
+      <footer>
+        <button type="button" data-clock-clear>지우기</button>
+        <button type="button" data-clock-cancel>취소</button>
+        <button type="button" data-clock-apply>적용</button>
+      </footer>`;
+    const el = selector => picker.querySelector(selector);
+    el("h2").textContent = field.dataset.label + (name ? " · " + name : "");
+    el("[data-clock-clear]").disabled = !field.value;
+    let [hour, min] = (field.value || clock(Date.now()).slice(0, 2) + ":00").split(":").map(Number);
+    let unit = "hour";
+    function render() {
+      const date = new Date(businessDate + "T00:00:00Z");
+      if (hour < 6) date.setUTCDate(date.getUTCDate() + 1);
+      el("small").textContent = date.toISOString().slice(0, 10) + (hour < 6 ? " · 다음 날" : "") + " · 토론토";
+      el('[data-unit="hour"] b').textContent = digits(hour);
+      el('[data-unit="minute"] b').textContent = digits(min);
+      el(".qc-hours").hidden = unit !== "hour";
+      el(".qc-minutes").hidden = unit !== "minute";
+      for (const button of picker.querySelectorAll("[data-unit],[data-hour],[data-minute]")) {
+        const data = button.dataset;
+        const selected = data.unit === unit || Number(data.hour) === hour || Number(data.minute) === min;
+        button.setAttribute("aria-pressed", String(selected));
+        if (!data.unit) button.tabIndex = selected || Number(data.minute) === min - min % 5 ? 0 : -1;
+      }
+    }
+    // One tab stop per grid. Move focus without changing the time until Enter or Space.
+    picker.onkeydown = event => {
+      const cell = event.target.closest("[data-hour],[data-minute]");
+      if (!cell) return;
+      const columns = cell.hasAttribute("data-hour") ? 6 : 4;
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      const cells = [...cell.parentElement.querySelectorAll("[data-hour],[data-minute]")];
+      const next = cells[(cells.indexOf(cell) + step + cells.length) % cells.length];
+      cell.tabIndex = -1;
+      next.tabIndex = 0;
+      next.focus();
+    };
+    picker.onclick = event => {
+      if (event.target === picker) {
+        const box = picker.getBoundingClientRect();
+        if (event.clientX < box.left || event.clientX > box.right ||
+            event.clientY < box.top || event.clientY > box.bottom) picker.close();
+        return;
+      }
+      const data = event.target.closest("button")?.dataset;
+      if (!data || staffLocked) return;
+      if ("clockCancel" in data) return picker.close();
+      if ("clockClear" in data) return picker.close("clear");
+      if ("clockApply" in data) return picker.close("apply");
+      if ("clockNow" in data) [hour, min] = clock(Date.now()).split(":").map(Number);
+      if (data.unit) unit = data.unit;
+      if (data.hour) {
+        hour = Number(data.hour);
+        unit = "minute";
+      }
+      if (data.minute) min = Number(data.minute);
+      if (data.clockStep) {
+        const total = (hour * 60 + min + Number(data.clockStep) + 1440) % 1440;
+        hour = Math.floor(total / 60);
+        min = total % 60;
+      }
+      render();
+      if (data.hour) el('[data-unit="minute"]').focus({ preventScroll: true });
+    };
+    picker.onclose = () => {
+      picker.remove();
+      if (staffLocked || !field.isConnected || !picker.returnValue) return;
+      const next = picker.returnValue === "clear" ? "" : digits(hour) + ":" + digits(min);
+      if (field.value === next) return;
+      setTime(field, next);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    render();
+    document.body.append(picker);
+    picker.showModal();
+  }
+
   function shiftRow(shift = {}) {
     const row = document.createElement("div");
     row.className = "qc-shift";
     row.innerHTML = `
-      <label>서버 이름<input type="text" data-name maxlength="80" autocomplete="off" placeholder="Server"></label>
-      <label>출근<input type="time" data-start></label>
-      <label>퇴근<input type="time" data-end></label>
+      <label>이름<input type="text" data-name maxlength="80" autocomplete="off"></label>
+      ${timeField("start", "출근")}
+      ${timeField("end", "퇴근")}
       <button type="button" data-remove aria-label="근무자 삭제">×</button>`;
     row.querySelector("[data-name]").value = shift.name || "";
-    row.querySelector("[data-start]").value = clock(shift.start);
-    row.querySelector("[data-end]").value = clock(shift.end);
+    setTime(row.querySelector("[data-start]"), clock(shift.start));
+    setTime(row.querySelector("[data-end]"), clock(shift.end));
     return row;
   }
 
   function readShifts(container, final) {
     const rows = [];
     for (const row of container.children) {
-      const [who, from, to] = row.querySelectorAll("input");
+      const [who, from, to] = row.querySelectorAll("[data-name],[data-start],[data-end]");
       const [name, start, end] = [who.value.trim(), from.value, to.value];
       if (!name && !start && !end) continue;
       if (final && (!name || !start || !end || minute(end) <= minute(start))) {
@@ -49,32 +176,33 @@ const QueenClosing = (() => {
   async function show(day) {
     let review = day.close_review;
     if (!canPrepareClosing(day) || !validReview(review)) {
-      return queenMessage("마감 정보를 불러오지 못했습니다", "새로고침 후 다시 시도해 주세요.");
+      return queenMessage("마감 조회 실패", "새로고침해 주세요.");
     }
     const dialog = document.createElement("dialog");
     dialog.className = "queen-close";
+    dialog.lang = "ko";
     dialog.setAttribute("aria-labelledby", "qc-title");
     dialog.innerHTML = `
       <header>
-        <div><small></small><h2 id="qc-title" tabindex="-1" autofocus>마감 준비 · Close day</h2></div>
+        <div><small></small><h2 id="qc-title" tabindex="-1" autofocus>마감 준비</h2></div>
         <button type="button" data-back aria-label="돌아가기">×</button>
       </header>
       <div class="qc-body">
         <div class="qc-floor"><strong></strong><button type="button" data-refresh>새로고침</button></div>
-        <details class="qc-handover" hidden><summary>지난 근무 인수인계</summary><p></p></details>
+        <details class="qc-handover" hidden><summary>이전 인수인계</summary><p></p></details>
         <div class="qc-notes">
-          <label>필요한 것 · Restock<textarea data-needs rows="3" maxlength="4000"
-            placeholder="부족한 재고, 발주할 물품과 수량"></textarea></label>
-          <label>특이사항 · 인수인계<textarea data-notes rows="3" maxlength="4000"
-            placeholder="분실물, 다음 서버에게 전할 내용"></textarea></label>
+          <label>필요한 것<textarea data-needs rows="3" maxlength="4000"
+            placeholder="물품 · 수량"></textarea></label>
+          <label>특이사항<textarea data-notes rows="3" maxlength="4000"
+            placeholder="분실물 · 인수인계"></textarea></label>
         </div>
         <section>
           <div class="qc-line"><h3>근무 서버</h3><button type="button" data-add>＋ 서버 추가</button></div>
           <div class="qc-shifts"></div>
           <div class="qc-time">
-            <label>마감 시간<input type="time" data-close></label>
+            ${timeField("close", "마감 시간")}
             <button type="button" data-now>지금</button>
-            <p>비워 두면 마감 확정 시각으로 기록돼요.<br>토론토 기준 00:00~05:59는 다음 날이에요.</p>
+            <p>미입력 시 확정 시각</p>
           </div>
         </section>
         <div class="qc-review"></div>
@@ -113,32 +241,31 @@ const QueenClosing = (() => {
     function displayReview() {
       el(".qc-floor").classList.toggle("qc-blocked", !review.clear_floor);
       const where = review.tables.join(", ") || "테이블 또는 QR";
-      el(".qc-floor strong").textContent = review.clear_floor ? "모든 테이블 종료 완료"
-        : where + " 사용 중 · 종료 후 마감 가능";
+      el(".qc-floor strong").textContent = review.clear_floor ? "전체 테이블 종료"
+        : where + " 종료 필요";
       el(".qc-review").innerHTML = `
         <details ${review.voids.length ? "open" : ""}>
-          <summary>오늘 Void <b>${review.voids.length}건</b></summary>
+          <summary>Void <b>${review.voids.length}건</b></summary>
           ${review.voids.length ? `<ul>${review.voids.map(entry => `
             <li><small>${clock(entry.at)} · ${escapeHtml(entry.table || "—")}</small>
               <strong>${escapeHtml(queenMenuName(entry))} × ${Number(entry.quantity)}</strong>
-              <span>${escapeHtml(entry.reason || "사유 미기재")}</span></li>`).join("")}</ul>` : "<p>Void 내역이 없습니다.</p>"}
+              <span>${escapeHtml(entry.reason || "사유 미기재")}</span></li>`).join("")}</ul>` : "<p>내역 없음</p>"}
         </details>
         <details ${review.sold_out.length ? "open" : ""}>
-          <summary>현재 품절 <b>${review.sold_out.length}개</b></summary>
-          <p>${review.sold_out.map(item => escapeHtml(queenMenuName(item))).join(" · ") || "품절 메뉴가 없습니다."}</p>
+          <summary>품절 <b>${review.sold_out.length}개</b></summary>
+          <p>${review.sold_out.map(item => escapeHtml(queenMenuName(item))).join(" · ") || "품절 없음"}</p>
         </details>`;
     }
     function fill() {
       const report = review.report;
       needs.value = report?.needs || "";
       notes.value = report?.notes || "";
-      time.value = clock(report?.closed_at);
+      setTime(time, clock(report?.closed_at));
       const rows = report?.shifts.length ? report.shifts : [{}];
       shifts.replaceChildren(...rows.map(shiftRow));
       dirty = conflict = false;
       refresh.textContent = "새로고침";
-      message(report ? clock(report.updated_at) + " 임시 저장됨 · 이어서 수정할 수 있어요."
-        : "임시 저장하면 영업 중에도 다시 열어 수정할 수 있어요.");
+      message(report ? clock(report.updated_at) + " 임시 저장" : "");
     }
     const prior = day.handover;
     if (prior?.needs || prior?.notes) {
@@ -147,16 +274,21 @@ const QueenClosing = (() => {
       el(".qc-handover p").textContent = [prior.needs && "필요한 것\n" + prior.needs,
         prior.notes && "특이사항\n" + prior.notes].filter(Boolean).join("\n\n");
     }
-    el("header small").textContent = branchLabel + " · " + day.business_date;
+    const caption = dayBranch + " · " + day.business_date;
+    el("header small").textContent = caption;
     displayReview();
     fill();
     updateControls();
 
     function changed() {
       dirty = true;
-      if (!conflict) message("저장 전 · 계속 영업하려면 임시 저장을 눌러 주세요.");
+      if (!conflict) message("저장 전");
     }
     dialog.addEventListener("input", changed);
+    dialog.addEventListener("click", event => {
+      const field = event.target.closest(".qc-time-field");
+      if (field && !busy && !staffLocked) pickTime(field, day.business_date);
+    });
     el("[data-add]").onclick = () => {
       if (shifts.children.length >= 50) return;
       const row = shiftRow();
@@ -171,12 +303,12 @@ const QueenClosing = (() => {
       updateControls();
     };
     el("[data-now]").onclick = () => {
-      time.value = clock(Date.now());
+      setTime(time, clock(Date.now()));
       changed();
     };
     async function dismiss() {
       if (busy || staffLocked) return;
-      if (!dirty || await queenMessage("작성한 내용을 지울까요?", "저장하려면 취소하고 임시 저장을 눌러 주세요.", "저장 없이 나가기")) dialog.close();
+      if (!dirty || await queenMessage("저장 없이 나갈까요?", "수정 내용이 사라집니다.", "나가기")) dialog.close();
     }
     el("[data-back]").onclick = dismiss;
     dialog.oncancel = event => { event.preventDefault(); void dismiss(); };
@@ -186,21 +318,21 @@ const QueenClosing = (() => {
       if (/DAY_REPORT_CHANGED/.test(reason)) {
         conflict = true;
         refresh.textContent = "최신본 열기";
-        message("다른 기기에서 저장했어요. 입력 내용은 남아 있어요. 필요한 내용을 복사한 뒤 최신본을 열어 주세요.", true);
+        message("다른 기기에서 변경됨. 복사 후 최신본을 여세요.", true);
       } else if (/BUSINESS_DAY_TABLES_(ACTIVE|CHANGED)/.test(reason)) {
         review.clear_floor = false;
         review.tables = [];
         displayReview();
-        message("열린 테이블이나 QR이 있어요. 임시 저장 후 테이블을 확인해 주세요.", true);
+        message("테이블과 QR을 먼저 종료하세요.", true);
       } else if (/BUSINESS_DAY_BALANCE_REMAINING/.test(reason)) {
-        message("결제 내역 확인이 필요합니다. 임시 저장 후 확인해 주세요.", true);
+        message("미결제 내역을 확인하세요.", true);
       } else if (/INVALID_SHIFT_TIME/.test(reason)) {
-        message("출퇴근 시간과 마감 시간을 확인해 주세요.", true);
+        message("근무·마감 시간 확인 필요", true);
       } else if (/BUSINESS_DATE_CHANGED/.test(reason)) {
         conflict = true;
-        message("영업일이 바뀌었거나 이미 마감됐어요. 입력 내용을 복사하고 영업일을 확인해 주세요.", true);
+        message("마감 또는 영업일 변경. 입력 내용을 복사하세요.", true);
       } else {
-        message("저장 상태를 확인할 수 없어요. 연결을 확인하고 새로고침해 주세요.", true);
+        message("저장 여부 불명. 새로고침해 주세요.", true);
       }
     }
     refresh.onclick = async () => {
@@ -215,12 +347,12 @@ const QueenClosing = (() => {
         if (!validReview(latest.close_review)) throw new Error("Unavailable");
         const newer = latest.close_review.report?.revision !== review.report?.revision;
         if (newer && dirty && !await queenMessage("최신 저장본을 열까요?",
-          "현재 입력한 내용은 다른 기기에서 저장한 내용으로 바뀝니다.", "최신본 열기")) {
+          "저장 전 내용이 사라집니다.", "최신본 열기")) {
           return failed(new Error("DAY_REPORT_CHANGED"));
         }
         review = latest.close_review;
         if (newer) fill();
-        else if (!conflict) message("테이블과 Void, 품절 목록을 새로고침했습니다.");
+        else if (!conflict) message("새로고침 완료");
         displayReview();
       } catch (error) {
         failed(error);
@@ -232,10 +364,7 @@ const QueenClosing = (() => {
     async function submit(finalize) {
       if (busy || staffLocked || conflict || (finalize && !review.clear_floor)) return;
       const rows = readShifts(shifts, finalize);
-      if (!rows) return message("서버 이름과 출퇴근 시간을 확인해 주세요. 퇴근은 출근보다 늦어야 해요.", true);
-      if (Array.from(dialog.querySelectorAll("input")).some(field => !field.validity.valid)) {
-        return message("입력한 시간을 확인해 주세요.", true);
-      }
+      if (!rows) return message("이름과 출퇴근 시간을 확인하세요.", true);
       busy = true;
       updateControls();
       message(finalize ? "마감 중…" : "임시 저장 중…");
@@ -267,7 +396,7 @@ const QueenClosing = (() => {
     if (staffLocked || !outcome) return;
     if (outcome === "closed") {
       await Promise.allSettled([refreshBusinessDay(), refreshDiningRequests()]);
-      if (!staffLocked) await queenMessage("마감 완료 · " + day.business_date, branchLabel + " 영업을 마감했습니다.");
+      if (!staffLocked) await queenMessage("마감 완료", caption);
     } else {
       await refreshBusinessDay();
     }

@@ -3038,7 +3038,7 @@
   <link rel="stylesheet" href="css/king-menu.css?v=20261226-names1" />
   <link rel="stylesheet" href="css/king-catalog.css?v=20261226-names1" />
   <link rel="stylesheet" href="css/king-flavors.css?v=20261226-names1" />
-  <link rel="stylesheet" href="css/king-status.css?v=20270101-detail1" />
+  <link rel="stylesheet" href="css/king-status.css?v=20270101-detail2" />
   <link rel="stylesheet" href="css/king-access.css?v=20261226-stay1" />
 </head>
 <body>
@@ -3206,15 +3206,41 @@
       </section>
       <p id="branchStatusError" role="alert" hidden></p>
       <div id="branchStatusCards"></div>
+      <dialog id="branchStatusDetail" aria-labelledby="branchDetailTitle" aria-describedby="branchDetailDate">
+        <header>
+          <div>
+            <time id="branchDetailDate"></time>
+            <h3 id="branchDetailTitle"></h3>
+          </div>
+          <button type="button" data-close autofocus>닫기</button>
+        </header>
+        <nav aria-label="상세 항목 바로가기">
+          <button type="button" data-section="products">품목별 판매</button>
+          <button type="button" data-section="parties">테이블</button>
+          <button type="button" data-section="closing">마감 기록</button>
+          <button type="button" data-section="voids">Void</button>
+        </nav>
+        <div class="status-report status-detail-body"></div>
+      </dialog>
+      <template id="branchDetailParties">
+        <details class="status-parties">
+          <summary><strong>테이블별 인원</strong> <span></span></summary>
+          <ul></ul>
+        </details>
+      </template>
       <footer class="status-foot">
         <span>매출은 Void 차감 후 금액이며 세금과 미결제 금액을 포함해요.</span>
         <span id="branchStatusTime"></span>
       </footer>
       <template id="branchStatusTemplate">
-        <section class="panel status-branch">
+        <section class="panel status-branch status-report">
           <div class="status-heading">
-            <h3></h3>
-            <span class="status-badge">확인 중</span>
+            <div class="status-identity">
+              <h3></h3>
+              <span class="status-badge">확인 중</span>
+            </div>
+            <button type="button" class="pill-btn status-detail" aria-haspopup="dialog"
+              aria-controls="branchStatusDetail" disabled>Detail</button>
             <a class="pill-btn status-queen" target="_blank" rel="noopener">
               Queen
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"></path></svg>
@@ -3249,10 +3275,6 @@
             <ul></ul>
           </details>
           <div class="status-void-empty" hidden>Void <span>0건 · $0.00</span></div>
-          <details class="status-parties" hidden>
-            <summary><strong>테이블별 인원</strong> <span></span></summary>
-            <ul></ul>
-          </details>
         </section>
       </template>
     </main>
@@ -3958,7 +3980,7 @@
   <script src="js/king-common.js?v=20261226-names2"></script>
   <script src="js/king-flavors.js?v=20261226-names2"></script>
   <script src="js/king-catalog.js?v=20261226-names2"></script>
-  <script src="js/king-status.js?v=20270101-detail1"></script>
+  <script src="js/king-status.js?v=20270101-detail2"></script>
   <script src="js/king-access.js?v=20261226-stay1"></script>
   <script src="js/king-admin.js?v=20261230-sync1"></script>
 </body>

@@ -62,7 +62,7 @@ function lockStaffDashboard() {
   staffAppStarted = false;
   window.clearInterval(state.reservationRefreshHandle);
   document.getElementById("staffAuthGate").hidden = false;
-  document.getElementById("staffAuthStatus").textContent = "Staff access expired. Enter your PIN again.";
+  document.getElementById("staffAuthStatus").textContent = "로그인 만료 · PIN 재입력";
   document.getElementById("staffAuthPin").value = "";
   document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
   document.querySelector(".shell").inert = true;
@@ -1310,7 +1310,7 @@ function renderSavedTableMapPreviewZone(zone, layout) {
         <span class="store-map-zone-heading">
           <span class="store-map-zone-heading-copy">
             <strong>${escapeHtml(meta.label)}</strong>
-            <small>${layout ? "Tap to expand" : "No saved map"}</small>
+            <small>${layout ? "확대" : "저장된 배치도 없음"}</small>
           </span>
           <span class="table-map-zone-preview-stats">
             <strong>${activeCount} active</strong>
@@ -1346,7 +1346,6 @@ function renderSavedTableMapOverview(layouts) {
     <div class="saved-map-overview-shell">
       <div class="saved-map-overview-head">
         <strong>${activeCount} active · ${tableCount} tables</strong>
-        <span>Tap a table to open it or an area to expand</span>
       </div>
       <div class="table-map-overview" style="aspect-ratio:16 / 9">
         <div class="store-map-plan" aria-label="All saved restaurant areas">
@@ -1375,7 +1374,6 @@ function renderSavedFocusedTableMap(zone, layout) {
         >&larr; All Areas</button>
         <div class="table-map-focus-copy">
           <strong>${escapeHtml(meta.label)} · Expanded</strong>
-          <small>Tap an empty table to select it, or tap an active table to review.</small>
         </div>
         <span class="table-map-focus-badge">${activeCount} active · ${tableItems.length} tables</span>
       </div>
@@ -1564,7 +1562,7 @@ function renderActiveTableCount() {
   const count = state.partyArchitectureAvailable && !state.partyLoadError
     ? state.partySnapshot.tables.filter(t => t.current_party_id && getDiningParty(t.current_party_id)?.status === "ACTIVE").length
     : null;
-  document.getElementById("activeTableCount").textContent = `${count ?? "—"} active table${count === 1 ? "" : "s"}`;
+  document.getElementById("activeTableCount").textContent = `사용 중 테이블 ${count ?? "—"}`;
 }
 
 function renderTableMap() {
@@ -1607,7 +1605,7 @@ function renderTableMap() {
     const unavailable = zone === "overview" ? !layouts.size : zone !== "list" && !layouts.has(zone);
     const isActive = showList ? zone === "list" : zone === state.activeTableMapZone;
     button.disabled = unavailable;
-    button.title = unavailable ? "No saved map for this area yet" : "";
+    button.title = unavailable ? "저장된 배치도 없음" : "";
     button.classList.toggle("is-active", isActive);
     button.setAttribute("aria-pressed", isActive ? "true" : "false");
   });
@@ -1619,7 +1617,7 @@ function renderTableMap() {
     grid.classList.remove("is-zone-view");
     grid.removeAttribute("data-zone");
     const note = state.tableLayoutLoadError
-      ? '<p class="table-map-layout-note is-error">Could not load the floor plan. Select a table below.</p>'
+      ? '<p class="table-map-layout-note is-error">배치도 조회 실패 · 아래에서 테이블 선택</p>'
       : "";
     grid.innerHTML = showList ? note + renderFallbackTableCards(allTables) : renderSavedTableMapOverview(layouts);
     refreshMapMinutes();
@@ -1969,10 +1967,10 @@ function renderTableMove() {
   const grouping = move.action === "group";
   const stale = grouping && !move.partner && chosen.some(code =>
     !move.from.includes(code) && !isTableAvailableForPartySelection(code));
-  const hint = stale ? "A selected table is now in use. Tap it to remove it."
-    : merging ? `Select an occupied table. Only ${move.destination} stays open.`
-    : grouping ? "Add empty tables or one occupied group. All seats share one bill."
-    : "Select the new seats. The bill and QR codes move with the guests.";
+  const hint = stale ? "사용 중인 테이블을 제외하세요."
+    : merging ? `합칠 테이블 선택 · ${move.destination}만 유지`
+    : grouping ? "추가할 테이블 선택 · 합산 결제"
+    : "이동할 자리 선택 · 주문과 QR도 이동";
   const summary = merging ? `${move.partner?.codes.join(" + ") || "Select table"} → ${move.destination}`
     : grouping ? chosen.join(" + ") : `${move.from.join(" + ")} → ${chosen.join(" + ") || "Select seats"}`;
   panel.innerHTML = `
@@ -1998,7 +1996,7 @@ function renderTableMove() {
             ${label ? `<small>${label}</small>` : ""}
           </button>`;
         }).join("")}</div>`;
-    }).join("") || "<p>Floor plan unavailable. Refresh to try again.</p>"}</div>
+    }).join("") || "<p>배치도 조회 실패 · 새로고침 필요</p>"}</div>
     <div class="move-confirm">
       <span aria-live="polite"><b>${escapeHtml(summary)}</b></span>
       <button type="button" data-confirm-move ${busy || !canSubmitSeating(move) ? "disabled" : ""}>
@@ -2032,18 +2030,18 @@ async function confirmTableMerge(move, partyId) {
     const paid = DiningBill.cents(preview.paid) + DiningBill.cents(preview.other_paid);
     message = [
       ...[[move.from, preview.total, preview.paid], [partner.codes, preview.other_total, preview.other_paid]]
-        .map(([codes, amount, paid]) => `${label(codes)} · ${formatRequestMoney(amount)}${Number(paid) ? " · Paid " + formatRequestMoney(paid) : ""}`),
-      `${preview.guest_count + preview.other_guest_count} guests · Total ${displayCents(total)}`,
-      paid ? `Paid ${displayCents(paid)} · Remaining ${displayCents(total - paid)}` : "",
-      merging ? `Orders and QR codes move to ${move.destination}.\nRelease ${label([...move.selected].filter(code => code !== move.destination))}.`
-        : "All selected tables stay open on one bill.",
-      "Combined bills can’t be separated."
+        .map(([codes, amount, paid]) => `${label(codes)} · ${formatRequestMoney(amount)}${Number(paid) ? " · 결제 " + formatRequestMoney(paid) : ""}`),
+      `${preview.guest_count + preview.other_guest_count}명 · 합계 ${displayCents(total)}`,
+      paid ? `결제 ${displayCents(paid)} · 잔액 ${displayCents(total - paid)}` : "",
+      merging ? `주문·QR → ${move.destination}\n종료 테이블 ${label([...move.selected].filter(code => code !== move.destination))}`
+        : "모든 테이블 유지 · 합산 결제",
+      "합친 계산서는 다시 나눌 수 없습니다."
     ].filter(Boolean).join("\n");
   } else {
     const added = [...move.selected].filter(code => !move.from.includes(code));
-    message = `Add ${label(added)} to ${label(move.from)}?\nThe current order, bill, guest count and QR codes stay the same.`;
+    message = `${label(move.from)}에 ${label(added)} 추가\n주문·결제·인원·QR 유지`;
   }
-  const action = merging ? `Merge into ${move.destination}` : "Group tables";
+  const action = merging ? `${move.destination}에 합치기` : "테이블 묶기";
   if (!await queenMessage(action + "?", message, action)) return null;
   if (staffLocked || state.tableMove !== move || !canSubmitSeating(move)) throw new Error("PARTY_CHANGED");
   return { rpc, args };
@@ -2108,7 +2106,7 @@ async function moveDiningParty() {
     state.tableMoveSaving = false;
     renderDiningRequests();
     if (reload) {
-      queenMessage(move.action === "merge" ? "Tables merged" : move.action === "group" ? "Tables grouped" : "Table moved", "Saved. Refreshing the floor plan.");
+      queenMessage(move.action === "merge" ? "합치기 완료" : move.action === "group" ? "묶기 완료" : "이동 완료", "배치도 갱신 중…");
       closeTableOrderHistoryModal();
       refreshDiningRequests({ manual: true });
     }
@@ -2132,8 +2130,8 @@ function renderTender() {
   const tip = document.getElementById("paymentTip");
   tip.hidden = cash;
   tip.textContent = method === "card"
-    ? "Record only after the card terminal approves the payment."
-    : "Select a payment method.";
+    ? "단말기 승인 후 기록하세요."
+    : "결제 수단 선택";
   document.getElementById("cashPanel").hidden = !cash;
   const received = DiningBill.cashCents(cashInput.value);
   const short = received !== null && received < total;
@@ -2240,8 +2238,8 @@ shareDialog.addEventListener("submit", async event => {
   if (!sharing) return;
   const { plan, index, group, count } = sharing;
   if (plan !== state.tableSplit || state.partyPaymentSaving || count === group.owners.length) return;
-  if (group.owners.some(Boolean) && !await queenMessage("Change item split?",
-      "This item will be removed from its current bills. Assign its new shares again.", "Change split")) return;
+  if (group.owners.some(Boolean) && !await queenMessage("분할을 변경할까요?",
+      "기존 배정이 취소됩니다. 다시 배정해 주세요.", "변경")) return;
   if (!shareDialog.open || plan !== state.tableSplit || staffLocked) return;
   shareDialog.close();
   DiningBill.divide(group, count);
@@ -2259,7 +2257,7 @@ function renderSplitItems(plan, balance, requests) {
   const items = new Map(balance.items.map(item => [Number(item.order_item_id), item]));
   const sourceFor = billItemSources(requests);
   const active = plan.active + 1;
-  return `<div class="split-intro" data-bill-color="${billColor(active)}"><span>Tap to add or move to <b>Bill ${active}</b></span><small>Incl. tax</small></div>
+  return `<div class="split-intro" data-bill-color="${billColor(active)}"><span><b>Bill ${active}</b>에 추가·이동</span><small>세금 포함</small></div>
     ${plan.groups.map((group, index) => {
       if (group.owners.every(owner => owner < 0)) return "";
       const item = items.get(group.id);
@@ -2688,6 +2686,7 @@ async function callQueenDiningRpc(functionName, payload) {
 }
 
 const businessDayButton = document.getElementById("businessDayButton");
+const dayBranch = QR_STORE === "uptown" ? "업타운" : "다운타운";
 let businessDayRefreshId = 0;
 let businessDayBusy = false;
 
@@ -2700,12 +2699,11 @@ function displayBusinessDay(day) {
   const status = document.getElementById("businessDayStatus");
   const action = document.getElementById("businessDayAction");
   businessDayButton.disabled = businessDayBusy;
-  action.hidden = false;
   if (!day) {
     state.businessDay = null;
     businessDayButton.dataset.state = "unknown";
-    status.textContent = "Business Day unavailable";
-    action.textContent = "Retry";
+    status.textContent = "영업일 확인 실패";
+    action.textContent = "다시 시도";
     return;
   }
   const previous = state.businessDate;
@@ -2714,11 +2712,11 @@ function displayBusinessDay(day) {
   state.businessDate = day.business_date;
   const open = day.status === "OPEN" && day.can_seat;
   businessDayButton.dataset.state = open ? "open" : day.can_open ? "ready" : "closed";
-  const label = open ? "Open" : day.can_open ? "Not open" : "Closed";
+  const label = open ? "영업 중" : day.can_open ? "오픈 전" : "마감";
   status.textContent = `${label} · ${day.can_open ? day.target_date : day.business_date}`;
-  action.hidden = !day.can_open && !canPrepareClosing(day);
-  action.textContent = day.can_open ? (day.can_manage ? "Open day · 오픈" : "Details")
-    : day.has_draft ? "Resume · 마감 계속" : "Close day · 마감 준비";
+  action.textContent = day.can_open && day.can_manage ? "오픈"
+    : canPrepareClosing(day) ? (day.has_draft ? "마감 계속" : "마감 준비")
+    : "영업 정보";
 
   if ((!open || (previousId && previousId !== day.id)) && !state.partySetupSaving) {
     if (guestDialog.open && !guestStep?.partyId) guestDialog.close();
@@ -2779,17 +2777,17 @@ function offerBusinessDayOpening(now = new Date()) {
 
 function businessDayPrompt(day) {
   const date = day.target_date;
-  const weekday = new Intl.DateTimeFormat("en-CA", { weekday: "long", timeZone: "UTC" })
+  const weekday = new Intl.DateTimeFormat("ko-KR", { weekday: "short", timeZone: "UTC" })
     .format(new Date(date + "T00:00:00Z"));
-  const heading = `${branchLabel} · ${weekday}, ${date}`;
+  const heading = `${dayBranch} · ${date} (${weekday})`;
   if (!day.can_open) return {
     title: heading,
-    message: day.can_seat ? "This business day is already open."
-      : "This business day is closed. The next date starts at 6 AM Toronto time."
+    message: day.can_seat ? "이미 영업 중입니다."
+      : "마감했습니다. 다음 오픈은 오전 6시부터예요."
   };
   if (day.sold_out !== undefined && (!Array.isArray(day.sold_out) ||
       day.sold_out.some(item => !Number.isSafeInteger(item?.id) || item.id < 1))) return {
-    title: heading, message: "Could not verify the sold-out menu. Refresh Queen and try again."
+    title: heading, message: "품절 목록 확인 실패. 새로고침해 주세요."
   };
   if (day.can_seat || (day.status === "OPEN" && day.business_date >= date)
     || !Array.isArray(day.previous_days) || day.previous_days.some(previous =>
@@ -2797,7 +2795,7 @@ function businessDayPrompt(day) {
       || previous.business_date >= date || !Number.isFinite(previous.total) || !Number.isFinite(previous.paid)
       || previous.parties.some(party => !Array.isArray(party?.tables) || !Number.isFinite(party.remaining)
         || !Number.isSafeInteger(party.id) || party.id < 1))) return {
-    title: heading, message: "Could not verify the previous tables. Refresh Queen and try again."
+    title: heading, message: "전날 테이블 확인 실패. 새로고침해 주세요."
   };
 
   const parties = day.previous_days.flatMap(previous => previous.parties);
@@ -2813,36 +2811,35 @@ function businessDayPrompt(day) {
   const groups = day.previous_days.map(previous => {
     const rows = previous.parties.map(party => {
       const code = party.tables.join(" + ");
-      const label = code ? `Table ${escapeHtml(code)}` : `Party #${party.id}`;
-      const balance = party.remaining !== 0 ? `${formatRequestMoney(party.remaining)} due` : "No balance";
+      const label = code ? `테이블 ${escapeHtml(code)}` : `팀 #${party.id}`;
+      const balance = party.remaining !== 0 ? `잔액 ${formatRequestMoney(party.remaining)}` : "잔액 없음";
       const payment = party.remaining > 0 && day.can_manage && !blocked ? `
-        <select data-review-payment="${party.id}" autocomplete="off" aria-label="${label} · Payment already received">
-          <option value="">미선택 · Select if paid</option>
-          <option value="card">카드로 받음 · Card</option>
-          <option value="cash">현금으로 받음 · Cash</option>
-        </select>` : "";
+        <div role="group" data-review-payment="${party.id}" aria-label="${label} · 받은 결제 수단">
+          <label><input type="radio" name="payment-${party.id}" value="card" autocomplete="off" required>카드</label>
+          <label><input type="radio" name="payment-${party.id}" value="cash" autocomplete="off" required>현금</label>
+        </div>` : "";
       return `<li><button type="button" data-review-party="${party.id}" ${code ? "" : "disabled"}
         class="${party.remaining !== 0 ? "has-balance" : ""}"><strong>${label}</strong><span>${balance}</span></button>${payment}</li>`;
     });
     const inconsistent = mismatch(previous);
     if (!rows.length && !inconsistent) return "";
     return `<div class="opening-group"><time>${escapeHtml(previous.business_date)}</time>
-      <ul>${rows.join("")}</ul>${inconsistent ? '<p class="has-balance">Payments still need to be reconciled for this date.</p>' : ""}
+      <ul>${rows.join("")}</ul>${inconsistent ? '<p class="has-balance">결제 금액이 맞지 않습니다.</p>' : ""}
     </div>`;
   }).join("");
-  const note = !day.can_manage ? "Ask a manager to open the business day."
-    : blocked ? "결제 내역을 먼저 확인해 주세요. Review outstanding bills in Tables."
-    : due.length ? "이미 잔액 전부를 받은 경우에만 결제 수단을 선택하세요. 미결제나 분할 결제는 테이블을 눌러 확인하세요.\nOnly record payments already received in full. Tap a table for unpaid or split bills."
-    : parties.length ? "오픈하면 아래 테이블이 모두 종료되고 QR이 해제됩니다."
-    : "No open tables from previous days.";
+  const note = !day.can_manage ? "매니저만 오픈할 수 있습니다."
+    : blocked ? "테이블별 결제를 확인하세요."
+    : due.length ? "전액 받은 경우만 결제 수단을 선택하세요."
+    : parties.length ? "모두 닫으면 QR도 해제됩니다."
+    : "열린 테이블 없음";
   const handover = day.handover;
   const notes = handover && handover.business_date < date && (handover.needs || handover.notes) ? `
     <section class="opening-handover">
       <h4>인수인계 · ${escapeHtml(handover.business_date)}</h4>
-      ${handover.needs ? `<strong>필요한 것 · Restock</strong><p>${escapeHtml(handover.needs)}</p>` : ""}
-      ${handover.notes ? `<strong>특이사항 · Notes</strong><p>${escapeHtml(handover.notes)}</p>` : ""}
+      ${handover.needs ? `<strong>필요한 것</strong><p>${escapeHtml(handover.needs)}</p>` : ""}
+      ${handover.notes ? `<strong>특이사항</strong><p>${escapeHtml(handover.notes)}</p>` : ""}
     </section>` : "";
-  review.innerHTML = `<h4>Previous tables · 이전 테이블 <b>${tableCount}</b></h4>
+  review.innerHTML = `<h4>전날 테이블 <b>${tableCount}</b></h4>
     <p class="${blocked || due.length ? "has-balance" : ""}">${note}</p>${groups}${notes}`;
   // Viewing a bill dismisses the review. Reopening always fetches fresh balances.
   review.addEventListener("click", event => {
@@ -2855,11 +2852,11 @@ function businessDayPrompt(day) {
     if (code && getDiningTableRecord(code)?.current_party_id === party.id) openTableOrderHistoryModal(code);
     else void refreshDiningRequests();
   });
-  if (!day.can_manage) return { title: "Manager required", message: heading, review };
+  if (!day.can_manage) return { title: "권한 확인", message: heading, review };
   if (!blocked && day.sold_out?.length) review.append(queenMenuNotes.openingReview(day.sold_out));
   return {
-    title: "Open day · 영업 시작", message: heading, date, review, due, blocked,
-    action: parties.length ? "Close all & open\n전날 테이블 종료 후 오픈" : "Open day · 오픈하기"
+    title: "영업 시작", message: heading, date, review, due, blocked,
+    action: parties.length ? "전날 테이블 모두 닫고 오픈" : "오픈"
   };
 }
 
@@ -2867,7 +2864,7 @@ function reviewedOpeningPayments(prompt) {
   if (prompt.blocked || !prompt.action) return null;
   const payments = {};
   for (const party of prompt.due) {
-    const method = prompt.review.querySelector(`[data-review-payment="${party.id}"]`)?.value;
+    const method = prompt.review.querySelector(`[data-review-payment="${party.id}"] input:checked`)?.value;
     if (method !== "card" && method !== "cash") return null;
     payments[party.id] = method;
   }
@@ -2881,12 +2878,12 @@ async function confirmOpening(prompt) {
     const dialog = review?.closest("dialog");
     dialog?.classList.add("queen-opening");
     if (dialog && prompt.action) {
-      dialog.querySelector("[data-dismiss]").textContent = "Later · 나중에";
+      dialog.querySelector("[data-dismiss]").textContent = "나중에";
       const button = dialog.querySelector(".is-primary");
       const update = () => {
         button.disabled = !reviewedOpeningPayments(prompt);
         button.textContent = due.length && !button.disabled
-          ? "결제 기록 · 모두 닫고 오픈\nRecord payments & open" : prompt.action;
+          ? "결제 기록 후 모두 닫고 오픈" : prompt.action;
       };
       update();
       dialog.addEventListener("change", update);
@@ -2900,14 +2897,13 @@ async function confirmOpening(prompt) {
     const payments = reviewedOpeningPayments(prompt);
     if (!payments || !due.length) return payments;
     const lines = due.map(party => {
-      const table = party.tables.length ? `Table ${party.tables.join(" + ")}` : `Party #${party.id}`;
-      const method = payments[party.id] === "card" ? "Card · 카드" : "Cash · 현금";
+      const table = party.tables.length ? `테이블 ${party.tables.join(" + ")}` : `팀 #${party.id}`;
+      const method = payments[party.id] === "card" ? "카드" : "현금";
       return `${table}   ${formatRequestMoney(party.remaining)}   ${method}`;
     });
-    if (await queenMessage("결제 기록 확인 · Confirm payments",
-      [prompt.message, "", ...lines, "", "이미 받은 결제로 기록하고 이전 테이블을 모두 종료합니다.",
-        "Record these payments as received, close all previous tables and open the day?"].join("\n"),
-      "기록 후 오픈 · Confirm")) return payments;
+    if (await queenMessage("받은 결제가 맞나요?",
+      [prompt.message, "", ...lines, "", "결제 기록 후 전날 테이블 모두 종료"].join("\n"),
+      "기록 후 오픈")) return payments;
     // Back to the review with selections intact. Nothing has been written.
   }
   return null;
@@ -2921,7 +2917,7 @@ async function manageBusinessDay({ automaticDate } = {}) {
   try {
     const day = await refreshBusinessDay({ review: true });
     if (staffLocked) return;
-    if (!day) return await queenMessage("Business day unavailable", "Check the connection and retry.");
+    if (!day) return await queenMessage("영업일 확인 실패", "연결을 확인하고 다시 시도하세요.");
     // Another device may already have opened, or staff may have started a payment.
     if (automaticDate && (!day.can_open || !day.can_manage || day.target_date !== automaticDate
         || !canShowOpeningReview())) return;
@@ -2932,7 +2928,7 @@ async function manageBusinessDay({ automaticDate } = {}) {
     if (review && automaticDate) openingReviewDate = automaticDate;
     const payments = await confirmOpening(prompt);
     if (!payments || staffLocked) return;
-    const available = day.sold_out?.length && Object.fromEntries(Array.from(review.querySelectorAll("input:checked"),
+    const available = day.sold_out?.length && Object.fromEntries(Array.from(review.querySelectorAll(".opening-menu input:checked"),
       input => [input.name, input.value === "yes"]));
     const withPayments = prompt.due.length > 0;
     const result = await callQueenDiningRpc(withPayments ? "open_dining_day_with_payments" : "open_dining_business_day", {
@@ -2945,20 +2941,20 @@ async function manageBusinessDay({ automaticDate } = {}) {
     }
     if (available) void loadDiningStaffMenu({ force: true });
     await Promise.all([refreshBusinessDay(), refreshDiningRequests()]);
-    if (!staffLocked) await queenMessage(`Opened · ${prompt.date}`, `${branchLabel} is ready for seating.`);
+    if (!staffLocked) await queenMessage("오픈 완료", `${dayBranch} · ${prompt.date}`);
   } catch (error) {
     await refreshBusinessDay();
     if (staffLocked) return;
-    const message = /BALANCE_REMAINING/.test(error.message) ? "Settle unpaid tables, then try opening again."
-      : /BUSINESS_DAY_PAYMENT_REVIEW/.test(error.message) ? "Check the payment method for each outstanding table and try again."
-      : /BUSINESS_DAY_PAYMENT_SPLIT/.test(error.message) ? "A bill has over 100 items. Use Split bill in Tables, then reopen the review."
-      : /BUSINESS_DAY_MENU_CHANGED/.test(error.message) ? "The sold-out menu changed. Review it and try opening again."
-      : /BUSINESS_DAY_TABLES_ACTIVE/.test(error.message) ? "All tables and QR sessions must be closed before opening."
+    const message = /BALANCE_REMAINING/.test(error.message) ? "미결제 테이블을 먼저 정산하세요."
+      : /BUSINESS_DAY_PAYMENT_REVIEW/.test(error.message) ? "테이블별 결제 수단을 확인하세요."
+      : /BUSINESS_DAY_PAYMENT_SPLIT/.test(error.message) ? "100개 초과 주문은 테이블에서 분할 결제하세요."
+      : /BUSINESS_DAY_MENU_CHANGED/.test(error.message) ? "품절 목록이 바뀌었습니다. 다시 확인하세요."
+      : /BUSINESS_DAY_TABLES_ACTIVE/.test(error.message) ? "테이블과 QR을 먼저 종료하세요."
       : /BUSINESS_DATE_CHANGED|BUSINESS_DAY_ALREADY_OPEN|BUSINESS_DAY_TABLES_CHANGED/.test(error.message)
-        ? "The date or tables changed. Review the current business day and try again."
-      : error.status === 403 ? "A manager PIN is required for this location."
-      : "Check the current business day before trying again.";
-    await queenMessage("Business day not confirmed", message);
+        ? "영업일이나 테이블이 바뀌었습니다. 다시 확인하세요."
+      : error.status === 403 ? "매니저 PIN이 필요합니다."
+      : "영업 상태를 확인하고 다시 시도하세요.";
+    await queenMessage("영업 상태 확인 필요", message);
   } finally {
     businessDayBusy = false;
     businessDayButton.disabled = false;
@@ -3054,7 +3050,7 @@ function refreshStaffMenuSearchResults(fromCart = null) {
   rows.innerHTML = (extra ? `<h4 data-from-cart>From cart</h4>${staffMenuRows([fromCart])}` : "")
     + (quick.length ? `<h4>Drinks ordered here</h4>${staffMenuRows(quick)}` : "")
     + (rest.length ? `<h4>${escapeHtml(searching ? "All menus" : category === "All" ? "Menu" : category)} · ${rest.length}</h4>${staffMenuRows(rest)}` : "")
-    + (!items.length ? '<p class="table-option-empty">No matches. Try a shorter search.</p>' : "");
+    + (!items.length ? '<p class="table-option-empty">검색 결과 없음</p>' : "");
   rows.scrollTop = 0;
 }
 
@@ -3253,8 +3249,7 @@ function renderTableCorrections(balance, requests) {
     }
   }
   return `<section class="party-ledger-panel">
-    <p>${rows.length ? "Void served items from the bill." : "No unpaid served items to void."}
-      For unserved items, use Orders → Edit orders → Delete. Items with payments are locked.</p>
+    <p>${rows.length ? "서빙 후 미결제 항목만 Void 가능" : "Void 가능 항목 없음"} · 서빙 전 삭제는 주문 수정에서</p>
     <div class="party-ledger-items">${rows.join("")}</div>
   </section>`;
 }
@@ -3403,7 +3398,7 @@ async function recordSelectedPartyPayment() {
   if (bill.paid || !bill.credit || bill.credit > due || (!state.tableSplit && bill.credit !== due)) return;
   const allocations = DiningBill.payment(bill);
   if (allocations.length > 100) {
-    queenMessage("Too many items", "This payment has over 100 items. Use Split bill to collect smaller groups.");
+    queenMessage("100개 초과", "나눠서 결제하세요.");
     return;
   }
   const party = getDiningParty(partyId);
@@ -3651,11 +3646,11 @@ async function endSelectedTableSession({ confirmedPartyId = null } = {}) {
     : [tableCode];
   const pending = countOutstanding(getCurrentTableSessionRequests(tableCode, activeParty, activeSession));
   const qr = activeParty ? formatDiningQrList(partyQrs) : `QR ${activeSession.qr_number}`;
-  const warning = pending ? `There are ${pending} pending items or calls.\n` : "";
+  const warning = pending ? `미처리 주문·호출 ${pending}건\n` : "";
   if (confirmedPartyId && (confirmedPartyId !== activeParty?.id || pending)) return;
-  const message = qr === "No QR" ? "This will release the table." : `This will release the table and deactivate ${qr}.`;
-  if (!confirmedPartyId && !await queenMessage(`Close Table ${partyTableCodes.join(" + ")}?`,
-      warning + message, "Close table")) return;
+  const message = qr === "No QR" ? "테이블이 비워집니다." : `테이블이 비워지고 ${qr}도 해제됩니다.`;
+  if (!confirmedPartyId && !await queenMessage(`테이블 ${partyTableCodes.join(" + ")} 종료할까요?`,
+      warning + message, "테이블 종료")) return;
   if (staffLocked || state.tableSessionEnding || state.partyPaymentSaving || tableCode !== state.tableOrderHistoryTableCode
       || (activeParty?.id || null) !== state.tableOrderHistoryPartyId) return;
 
@@ -3788,11 +3783,11 @@ async function recordSelectedGuestPayment() {
   const guest = bill?.guest;
   if (!guest || state.paymentSaving || bill?.ledger_enabled !== true) return;
   const allocations = selectedPaymentItems(bill.items || []);
-  if (!allocations.length) return queenMessage("No items selected", "Select at least one item.");
+  if (!allocations.length) return queenMessage("선택 항목 없음", "한 개 이상 선택하세요.");
   const total = allocations.reduce((sum, item) => sum + DiningBill.cents(item.amount), 0);
   const method = await choosePayment({ label: `Guest ${guest.display_code}`, total });
   if (!method || state.paymentSaving || !document.getElementById("guestLookupModal").classList.contains("is-open")) return;
-  if (bill !== state.guestLookupBill) return queenMessage("Bill changed", "Review the current guest bill and try again.");
+  if (bill !== state.guestLookupBill) return queenMessage("계산서 변경", "최신 내역을 확인하세요.");
   state.paymentSaving = true;
   renderGuestLookupBill(bill);
   try {
@@ -4028,7 +4023,7 @@ function syncUnconfirmedRequestAlert() {
     return `<button class="alert-panel" type="button" data-alert="${group.kind}">
         <strong>${escapeHtml(title(group, rows))} ×${rows.length}</strong>
         <span>${escapeHtml(describe(group.kind, rows))}</span>
-        <small>Tap to review →</small>
+        <small>확인 →</small>
       </button>`;
   }).join("");
   document.body.classList.toggle("has-unconfirmed-requests", pendingCount > 0);
@@ -5417,7 +5412,7 @@ function setupReservationForm(container, prefix) {
     </div>
     <div class="field full">
       <label for="${prefix}Notes">Notes</label>
-      <textarea id="${prefix}Notes" name="notes" placeholder="Add any request or occasion."></textarea>
+      <textarea id="${prefix}Notes" name="notes" placeholder="요청 사항"></textarea>
     </div>
   `;
 
@@ -5606,12 +5601,13 @@ function closeSheet() {
 }
 
 function openSheet(type) {
+  sheet.dataset.picker = type;
   sheetOptions.innerHTML = "";
   calendarShell.hidden = true;
   const refs = getFormRefs(state.activeForm);
 
   if (type === "date") {
-    sheetTitle.textContent = "Choose date";
+    sheetTitle.textContent = "예약 날짜";
     state.calendarCursor = new Date((refs.dateInput.value || ReservationUI.businessDate()) + "T00:00:00");
     state.calendarCursor = new Date(state.calendarCursor.getFullYear(), state.calendarCursor.getMonth(), 1);
     calendarShell.hidden = false;
@@ -5621,7 +5617,7 @@ function openSheet(type) {
     return;
   }
 
-  sheetTitle.textContent = type === "time" ? "Select time" : "Select guests";
+  sheetTitle.textContent = type === "time" ? "예약 시간" : "예약 인원";
   const options = type === "time"
     ? ["6:00 PM","6:30 PM","7:00 PM","7:30 PM","8:00 PM","8:30 PM","9:00 PM","9:30 PM","10:00 PM","10:30 PM","11:00 PM","11:30 PM","12:00 AM","12:30 AM","1:00 AM"]
     : ["2 guests","3 guests","4 guests","5 guests","6 guests","7 guests","8 guests","Enter manually"];
@@ -6033,7 +6029,7 @@ function bootstrapAdmin() {
       ).trim().toUpperCase();
       if (/^[A-Z2-9]{4,6}$/.test(requestedGuestCode)) {
         if (!matchesDiningLocation(new URLSearchParams(window.location.search))) {
-          queenMessage("Different location", "Check the QR and open the correct register.");
+          queenMessage("다른 지점 QR", "지점을 확인하세요.");
           return;
         }
         const searchInput = document.getElementById("guestCodeSearch");
@@ -6302,7 +6298,7 @@ document.getElementById("guestLookupResult").addEventListener("click", async (ev
   const paidButton = event.target.closest("[data-mark-guest-paid]");
   if (!paidButton) return;
   const guestCode = paidButton.dataset.markGuestPaid;
-  if (await queenMessage(`Check out Guest ${guestCode}?`, "All items must already be paid.", "Check out")
+  if (await queenMessage(`손님 ${guestCode} 체크아웃?`, "모두 결제한 경우만 진행하세요.", "체크아웃")
       && !staffLocked && guestCode === state.guestLookupBill?.guest?.display_code) {
     markDiningGuestPaid(guestCode);
   }
@@ -6563,7 +6559,7 @@ document.getElementById("tableOrderHistoryModal").addEventListener("click", asyn
     plan.active = Number(data.billIndex);
   } else if (plan?.count === 2 && data.billCount === "-1") {
     const changed = plan.groups.some(group => group.owners.length > 1 || group.owners.some(Boolean));
-    if (changed && !await queenMessage("Return to one bill?", "All shares and bill assignments will be removed.", "One bill")) return;
+    if (changed && !await queenMessage("계산서를 합칠까요?", "분할과 배정이 취소됩니다.", "합치기")) return;
     if (plan !== state.tableSplit || staffLocked) return;
     state.tableSplit = null;
   } else if (plan && data.billCount) {
@@ -6573,8 +6569,8 @@ document.getElementById("tableOrderHistoryModal").addEventListener("click", asyn
     if (even) DiningBill.splitEvenly(plan, balance);
   } else if (plan && ("even" in data || "resetSplit" in data)) {
     if (plan.groups.some(g => g.owners.length > 1 || g.owners.some(Boolean))
-        && !await queenMessage("Replace bill assignments?", "Current shares and bill assignments will be removed.",
-          "even" in data ? "Split evenly" : "Reset bills")) return;
+        && !await queenMessage("계산서를 다시 나눌까요?", "기존 분할과 배정이 취소됩니다.",
+          "even" in data ? "균등 분할" : "초기화")) return;
     if (plan !== state.tableSplit || staffLocked) return;
     if ("even" in data) DiningBill.splitEvenly(plan, balance);
     else {
@@ -6630,17 +6626,17 @@ function openOrderCorrection(button) {
     : `${getServiceItems(request).reduce((n, i) => n + Number(i.quantity), 0)} items`;
   document.getElementById("correctionTarget").textContent = `Order #${request.id} · ${name}`;
   document.getElementById("correctionInfo").textContent = {
-    delete: `${max} unserved. Delete from the order and reduce the bill?`,
-    void: `${max} served. Void from the bill and keep the service record?`,
-    undo: "Return one unit to In progress? The bill stays the same.",
-    reopen: "Return this entire order to New and reset all served counts? The bill stays the same."
+    delete: `서빙 전 ${max}개 · 삭제 시 결제액 차감`,
+    void: `서빙 완료 ${max}개 · 결제액 차감, 서빙 기록 유지`,
+    undo: "1개 서빙 취소 · 금액 유지",
+    reopen: "전체 주문을 신규로 변경 · 서빙 수량 초기화, 금액 유지"
   }[action];
   correctionForm.elements.units.max = max;
   updateCorrectionCount();
   document.getElementById("correctionUnits").hidden = max === 1;
   document.getElementById("correctionReason").hidden = !["delete","void"].includes(action);
   correctionForm.elements.reason.required = action === "void";
-  correctionForm.elements.reason.placeholder = action === "void" ? "Required" : "Optional";
+  correctionForm.elements.reason.placeholder = action === "void" ? "필수" : "선택";
   document.getElementById("correctionError").hidden = true;
   correctionForm.querySelector("[type=submit]").textContent = title;
   correctionForm.querySelector("[type=submit]").disabled = false;
@@ -6824,7 +6820,7 @@ async function startQueenShift() {
     return;
   }
   gate.disabled = true;
-  if (message) message.textContent = "Enabling order and reservation alerts…";
+  if (message) message.textContent = "알림 켜는 중…";
 
   const enabled = await enableOrderAlarm();
   if (enabled) {
@@ -6837,7 +6833,7 @@ async function startQueenShift() {
 
   gate.disabled = false;
   gate.dataset.visualOnly = "true";
-  const fallback = "Sound unavailable. Tap to continue with visual alerts only.";
+  const fallback = "소리 오류 · 눌러서 화면 알림 켜기";
   gate.setAttribute("aria-label", fallback);
   if (message) message.textContent = fallback;
 }
@@ -6911,7 +6907,7 @@ document.addEventListener("invalid", event => {
   event.preventDefault();
   if (document.querySelector(".queen-message[open]")) return;
   const name = input.labels?.[0]?.firstChild?.textContent?.trim() || input.getAttribute("aria-label");
-  queenMessage(name || "Check this field", input.validationMessage).then(() => {
+  queenMessage(name || "입력 확인", input.validationMessage).then(() => {
     if (!staffLocked && input.isConnected) input.focus();
   });
 }, true);
@@ -6973,11 +6969,11 @@ document.getElementById("staffAuthForm").addEventListener("submit", async (event
   const pinInput = document.getElementById("staffAuthPin");
   const pin = pinInput.value.replace(/\D/g, "");
   if (!/^\d{4}$/.test(pin)) {
-    status.textContent = "Enter a 4-digit PIN.";
+    status.textContent = "PIN 4자리 입력";
     pinInput.focus();
     return;
   }
-  status.textContent = "Signing in…";
+  status.textContent = "로그인 중…";
   submitButton.disabled = true;
   try {
     await signInWithStaffPin(pin);
@@ -6985,7 +6981,7 @@ document.getElementById("staffAuthForm").addEventListener("submit", async (event
     await startAuthorizedAdmin();
   } catch (error) {
     console.error("Staff sign in failed", error);
-    status.textContent = error?.message || "Sign in failed.";
+    status.textContent = error?.message || "로그인 실패";
     pinInput.value = "";
     pinInput.focus();
   } finally {
@@ -7031,7 +7027,7 @@ document.getElementById("staffAuthPin").addEventListener("input", (event) => {
         if (document.fullscreenElement) await document.exitFullscreen();
         else await document.documentElement.requestFullscreen();
       } catch {
-        queenMessage("Full screen unavailable", "The browser couldn’t switch display modes. Try again from the browser menu.");
+        queenMessage("전체 화면 전환 실패", "브라우저 메뉴에서 다시 시도하세요.");
       } finally {
         shortcut.disabled = false;
       }
@@ -7041,17 +7037,17 @@ document.getElementById("staffAuthPin").addEventListener("input", (event) => {
   }
 
   if (!state.orderSoundEnabled) {
-    const message = "Tap anywhere to start with visual alerts only";
+    const message = "누르면 화면 알림만 켜집니다.";
     document.getElementById("shiftStartMessage").textContent = message;
     document.getElementById("shiftStartGate").setAttribute("aria-label", message);
   }
   function showSoundSetting() {
     const enabled = state.orderSoundEnabled && state.orderAlarmUnlocked;
     sound.setAttribute("aria-checked", String(enabled));
-    sound.querySelector("span").textContent = enabled ? "On" : "Off";
+    sound.querySelector("span").textContent = enabled ? "켜짐" : "꺼짐";
     setIcon(sound, enabled ? "sound" : "mute");
-    status.textContent = state.orderAlarmUnsupported ? "Sound unavailable in this browser. Visual alerts are on."
-      : enabled ? "Orders, calls and reservations" : "Visual alerts only";
+    status.textContent = state.orderAlarmUnsupported ? "소리 미지원 · 화면 알림만 켜짐"
+      : enabled ? "주문 · 호출 · 예약" : "화면 알림만 켜짐";
   }
   sound.addEventListener("click", async () => {
     if (state.orderAlarmUnlocked) {
@@ -7061,7 +7057,7 @@ document.getElementById("staffAuthPin").addEventListener("input", (event) => {
       return;
     }
     sound.disabled = true;
-    status.textContent = "Enabling alert sound…";
+    status.textContent = "알림 켜는 중…";
     state.orderSoundEnabled = true;
     const enabled = await enableOrderAlarm();
     sound.disabled = false;
@@ -7074,7 +7070,7 @@ document.getElementById("staffAuthPin").addEventListener("input", (event) => {
       muteOrderAlarm();
     }
     showSoundSetting();
-    if (!enabled) status.textContent = "Sound unavailable. Visual alerts are still on.";
+    if (!enabled) status.textContent = "소리 오류 · 화면 알림만 켜짐";
   });
 
   language.addEventListener("change", () => {

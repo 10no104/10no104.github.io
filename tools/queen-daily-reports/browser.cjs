@@ -39,7 +39,13 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
       return (await db.query(sql, values)).rows[0].result;
     });
     const html = read(branch + "/queen.html");
-    await page.setContent(html.replace(/<script[^>]*><\/script>|<link[^>]*>|<img[^>]*>/g, ""));
+    // A real document path lets the tabs move between #notes and the default route.
+    const url = "https://queen.test/" + branch + "/queen.html";
+    await page.route(url, route => route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: html.replace(/<script[^>]*><\/script>|<link[^>]*>|<img[^>]*>/g, "")
+    }));
+    await page.goto(url);
     for (const [, file] of html.matchAll(/href="\.\.\/(css\/[^?"]+\.css)/g))
       await page.addStyleTag({ content: read(file) });
     for (const [, file] of html.matchAll(/src="\.\.\/(js\/[^?"]+\.js)/g)) {
@@ -57,10 +63,35 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
     return page;
   }
   const down = await openPage("downtown");
+  assert.ok(await down.isHidden("#businessDayButton"));
+  await down.click('[data-queen-tab="reservation"]');
+  await down.click("#toggleQuickAdd");
+  await down.click("#quickTimeDisplay");
+  const slots = down.locator("#pickerOptions .sheet-option");
+  assert.equal(await slots.count(), 15);
+  assert.ok(await down.locator("#pickerOptions").evaluate(el =>
+    el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight));
+  await slots.last().click();
+  assert.equal(await down.inputValue("#quickTime"), "1:00 AM");
+  await down.evaluate(() => {
+    staffAppStarted = true;
+    state.staffMenuLoaded = true;
+    state.staffMenuItems = [{ id: 1, name_ko: "콜라", sold_out: true }];
+  });
+  await down.click('[data-queen-tab="notes"]');
+  assert.equal(await down.innerText("#businessDayAction"), "오픈");
+  assert.equal(await down.innerText("#soldOutCount"), "1");
+  assert.ok(await down.isHidden("#menuNotesPanel"));
+  await down.click("#toggleMenuNotes");
+  assert.match(await down.innerText("#menuNotesPanel"), /콜라/);
+  await down.click('[data-queen-tab="online"]');
+  assert.ok(await down.isHidden("#businessDayButton"));
+  await down.click('[data-queen-tab="notes"]');
+  assert.ok(await down.isHidden("#menuNotesPanel"));
   await down.click("#businessDayButton");
   for (const [id, method] of [[11,"card"],[12,"cash"]]) {
     assert.ok(await down.isDisabled(".queen-opening .is-primary"));
-    await down.selectOption('[data-review-payment="' + id + '"]', method);
+    await down.check('[data-review-payment="' + id + '"] input[value="' + method + '"]');
   }
   assert.equal(await down.locator('.opening-menu input[value="no"]:checked').count(), 2);
   await down.click(".queen-opening .is-primary");
@@ -70,10 +101,13 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
   await down.click(".queen-message .is-primary");
   await down.waitForSelector('#businessDayButton[data-state="open"]');
   assert.equal(writes.length, 1);
+  assert.deepEqual(Object.values(writes[0].p_menu_available), [false, false]);
+  assert.deepEqual(writes[0].p_payments, { "11": "card", "12": "cash" });
   await down.close();
 
   await db.exec("set test.branch='uptown'");
   const page = await openPage("uptown");
+  await page.click('[data-queen-tab="notes"]');
   await page.click("#businessDayButton");
   await page.waitForSelector(".queen-close");
   assert.ok(await page.isDisabled("[data-final]"));
@@ -94,13 +128,55 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
   await page.fill("[data-needs]", "얼음 2봉\n냅킨");
   await page.fill("[data-notes]", "창가 분실물 <img src=x>");
   await page.fill("[data-name]", "Lee");
-  await page.fill("[data-start]", "17:00");
+  async function setTime(selector, hour, minute) {
+    const field = page.locator(selector).last();
+    await field.click();
+    await page.click('[data-hour="' + hour + '"]');
+    await page.click('[data-minute="' + minute + '"]');
+    await page.click('[data-clock-apply]');
+    const value = [hour, minute].map(n => String(n).padStart(2, "0")).join(":");
+    await page.waitForFunction(([s,v]) => [...document.querySelectorAll(s)].at(-1).value === v, [selector, value]);
+  }
+  await page.click("[data-start]");
+  for (const [width,height] of [[320,568],[360,640],[640,300],[1024,600],[1280,800]]) {
+    await page.setViewportSize({ width, height });
+    for (const unit of ["hour","minute"]) {
+      await page.click('[data-unit="' + unit + '"]');
+      assert.ok(await page.locator(".qc-clock-body").evaluate(body =>
+        body.scrollWidth <= body.clientWidth && body.scrollHeight <= body.clientHeight
+        && document.querySelector("[data-clock-apply]").getBoundingClientRect().bottom <= innerHeight),
+        "Time picker " + unit + " at " + width + "×" + height);
+    }
+  }
+  await page.click("[data-clock-now]");
+  await page.click("[data-clock-cancel]");
+  assert.equal(await page.locator("[data-start]").evaluate(el => el.value), "");
+  await page.click("[data-start]");
+  await page.focus('[data-hour="23"]');
+  await page.keyboard.press("ArrowRight");
+  assert.ok(await page.locator('[data-hour="0"]').evaluate(el => el === document.activeElement));
+  await page.keyboard.press("Enter");
+  assert.match(await page.innerText(".qc-clock header"), /다음 날/);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("[data-start]").evaluate(el => el.value), "");
+  await page.click("[data-start]");
+  await page.click('[data-hour="0"]');
+  await page.click('[data-minute="0"]');
+  assert.match(await page.innerText(".qc-clock header"), /다음 날/);
+  await page.click('[data-clock-step="-1"]');
+  assert.doesNotMatch(await page.innerText(".qc-clock header"), /다음 날/);
+  await page.click("[data-clock-apply]");
+  await page.waitForSelector('[data-start][value="23:59"]');
+  await page.click("[data-start]");
+  await page.click("[data-clock-clear]");
+  await page.waitForSelector('[data-start][value=""]');
+  await setTime("[data-start]", 17, 0);
   await page.click("[data-save]");
   await page.waitForSelector("#businessDayAction:has-text('마감 계속')");
   assert.equal(writes.at(-1).p_finalize, false);
   await page.click("#businessDayButton");
   assert.equal(await page.inputValue("[data-notes]"), "창가 분실물 <img src=x>");
-  assert.equal(await page.inputValue("[data-start]"), "17:00");
+  assert.equal(await page.locator("[data-start]").evaluate(el => el.value), "17:00");
   await page.fill("[data-needs]", "냅킨만 필요");
   await db.exec(`reset role;
     select private.dining_record_payment('uptown',21,null,'card',gen_random_uuid(),
@@ -111,12 +187,12 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
   await page.waitForSelector("[data-final]:enabled");
   await page.click("[data-final]");
   assert.equal(writes.length, 2, "incomplete shifts cannot finalize");
-  await page.fill("[data-end]", "01:15");
-  await page.fill("[data-close]", "01:30");
+  await setTime("[data-end]", 1, 15);
+  await setTime("[data-close]", 1, 30);
   await page.click("[data-add]");
   await page.locator("[data-name]").last().fill("Kim");
-  await page.locator("[data-start]").last().fill("18:00");
-  await page.locator("[data-end]").last().fill("23:00");
+  await setTime("[data-start]", 18, 0);
+  await setTime("[data-end]", 23, 0);
   await page.click("[data-final]");
   await page.waitForSelector('#businessDayButton[data-state="closed"]');
   assert.equal(writes.length, 3);
@@ -126,6 +202,15 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
   const up = (await db.query("select public.king_branch_status(null::date) as data")).rows[0].data[1];
   assert.equal(up.closing.needs, "냅킨만 필요");
   assert.equal(up.closing.shifts.length, 2);
+  const nextDay = new Date(up.business_date + "T00:00:00Z");
+  nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+  const local = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Toronto", dateStyle: "short", timeStyle: "short", hourCycle: "h23"
+  });
+  for (const [value, time] of [[up.closing.closed_at, "01:30"], [up.closing.shifts[0].end, "01:15"]]) {
+    const stamp = local.format(new Date(value));
+    assert.ok(stamp.includes(nextDay.toISOString().slice(0, 10)) && stamp.includes(time), stamp);
+  }
   assert.ok(up.closing.recorded_at);
   assert.equal(up.status, "CLOSED");
   assert.deepEqual(errors, []);

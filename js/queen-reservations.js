@@ -8,14 +8,14 @@ function queenMessage(title, message, action = "", fields = null) {
     <h3 autofocus tabindex="-1"></h3>
     <p></p>
     <div class="dialog-actions">
-      <button type="button" data-dismiss>Cancel</button>
+      <button type="button" data-dismiss>취소</button>
       <button type="submit" value="accept" class="is-primary"></button>
     </div>
   </form>`;
   dialog.querySelector("h3").textContent = title;
   dialog.querySelector("p").textContent = message;
   if (fields) dialog.querySelector(".dialog-actions").before(fields);
-  dialog.querySelector(".is-primary").textContent = action || "OK";
+  dialog.querySelector(".is-primary").textContent = action || "확인";
   if (!action) dialog.querySelector("[data-dismiss]").remove();
   dialog.addEventListener("click", event => {
     if (event.target === dialog || event.target.closest("[data-dismiss]")) dialog.close();

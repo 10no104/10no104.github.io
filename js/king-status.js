@@ -100,11 +100,8 @@ const KingStatus = (() => {
     }));
   }
 
-  function renderParties(card, row, past) {
-    const details = card.querySelector(".status-parties");
+  function renderParties(details, row, past) {
     const parties = (past ? row.visits : row.parties) || [];
-    details.hidden = !parties.length;
-    if (!parties.length) details.open = false;
     details.querySelector("strong").textContent = past ? "방문 내역" : "테이블별 인원";
     details.querySelector("span").textContent = parties.length + "팀";
     details.querySelector("ul").replaceChildren(...parties.map(party => {
@@ -253,9 +250,18 @@ const KingStatus = (() => {
     const todayButton = document.getElementById("branchStatusToday");
     const template = document.getElementById("branchStatusTemplate");
     const container = document.getElementById("branchStatusCards");
-    const cards = branches.map(({ key, label }) => {
+    const dialog = document.getElementById("branchStatusDetail");
+    const body = dialog.querySelector(".status-detail-body");
+    const title = document.getElementById("branchDetailTitle");
+    const day = document.getElementById("branchDetailDate");
+    const parties = document.getElementById("branchDetailParties");
+    let snapshot = null;
+    const cards = branches.map(({ key, label }, index) => {
       const card = template.content.firstElementChild.cloneNode(true);
       card.querySelector("h3").textContent = label;
+      const detail = card.querySelector(".status-detail");
+      detail.setAttribute("aria-label", label + " Detail · 상세 보기");
+      detail.addEventListener("click", () => showDetail(index));
       const link = card.querySelector("a");
       link.href = prefix + key + "/queen.html";
       link.setAttribute("aria-label", label + " Queen 열기 (새 탭)");
@@ -266,11 +272,66 @@ const KingStatus = (() => {
     let request = null;
     let selected = null;
 
+    function closeDetail() {
+      if (dialog.open) dialog.close();
+      body.replaceChildren();
+      title.textContent = day.textContent = "";
+      day.removeAttribute("datetime");
+    }
+
+    // Keep the modal on exactly the same branch and business date as its card.
+    // Table names and individual group sizes are only rendered inside the modal.
+    function showDetail(index) {
+      if (!active || !snapshot || dialog.open || request) return;
+      const card = cards[index];
+      const { row } = snapshot.locations[index];
+      title.textContent = branches[index].label + " 상세";
+      day.dateTime = day.textContent = snapshot.date;
+      const groups = parties.content.firstElementChild.cloneNode(true);
+      renderParties(groups, row, snapshot.past);
+      const sections = [
+        [card.querySelector(".status-products").cloneNode(true), "이 영업일에 판매한 품목이 없어요."],
+        [groups, snapshot.past ? "방문 기록이 없어요." : "현재 사용 중인 테이블이 없어요."],
+        [card.querySelector(".status-closing").cloneNode(true), "저장된 마감 기록이 없어요."],
+        [card.querySelector(".status-voids").cloneNode(true), "Void 내역이 없어요."]
+      ];
+      for (const [section, empty] of sections) {
+        section.removeAttribute("hidden");
+        section.open = true;
+        const list = section.querySelector("ul");
+        if (!list.children.length) {
+          section.querySelector("p")?.remove();
+          const message = document.createElement("li");
+          message.className = "status-no-records";
+          message.textContent = empty;
+          list.append(message);
+        }
+        body.append(section);
+      }
+      dialog.showModal();
+      body.scrollTop = 0;
+    }
+
+    dialog.querySelector("[data-close]").addEventListener("click", closeDetail);
+    dialog.addEventListener("close", () => { if (!dialog.open) closeDetail(); });
+    dialog.addEventListener("click", event => {
+      if (event.target === dialog) return closeDetail();
+      const link = event.target.closest("[data-section]");
+      if (!link) return;
+      const section = body.querySelector(".status-" + link.dataset.section);
+      section.open = true;
+      section.querySelector("summary").focus({ preventScroll: true });
+      body.scrollTop = section.offsetTop;
+    });
+
     function clear(message = "") {
+      closeDetail();
+      snapshot = null;
       panel.querySelectorAll("[data-stat]").forEach(el => el.textContent = "—");
       panel.querySelectorAll('[data-stat="unclassified"]').forEach(el => el.parentElement.hidden = true);
       for (const card of cards) {
         const badge = card.querySelector(".status-badge");
+        card.querySelector(".status-detail").disabled = true;
         badge.textContent = message ? "확인 불가" : "확인 중";
         delete badge.dataset.state;
         card.querySelector(".status-void-empty").hidden = true;
@@ -308,8 +369,8 @@ const KingStatus = (() => {
         renderProducts(card, row);
         renderClosing(card, row);
         renderVoids(card, stats);
-        renderParties(card, row, summary.past);
       });
+      snapshot = summary;
       renderStats(overview, summary, summary.past);
       overview.querySelector('[data-stat="voids"]').textContent = voidLabel(summary.voidCount, summary.voidCents);
       picker.max = summary.today;
@@ -320,6 +381,8 @@ const KingStatus = (() => {
 
     async function refresh() {
       if (!active) return;
+      closeDetail();
+      for (const card of cards) card.querySelector(".status-detail").disabled = true;
       request?.abort();
       const current = request = new AbortController();
       const timeout = setTimeout(() => current.abort(), 15000);
@@ -339,6 +402,7 @@ const KingStatus = (() => {
         if (request === current) {
           request = null;
           button.disabled = false;
+          for (const card of cards) card.querySelector(".status-detail").disabled = !snapshot;
         }
       }
     }
