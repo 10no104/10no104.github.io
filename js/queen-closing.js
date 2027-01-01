@@ -11,6 +11,8 @@ const QueenClosing = (() => {
   };
 
   const digits = value => String(value).padStart(2, "0");
+  // The short list follows service hours. Keep the ledger cutoff at 06:00.
+  const serviceTime = value => minute(value) >= 17 * 60 + 30 && minute(value) <= 28 * 60;
   function timeField(key, label) {
     return `<label>${label}<button type="button" class="qc-time-field" data-${key}
       data-label="${label}" aria-haspopup="dialog">
@@ -59,6 +61,7 @@ const QueenClosing = (() => {
         </div>
       </div>
       <footer>
+        <button type="button" data-clock-range>전체 시간</button>
         <button type="button" data-clock-clear>지우기</button>
         <button type="button" data-clock-cancel>취소</button>
         <button type="button" data-clock-apply>적용</button>
@@ -66,7 +69,10 @@ const QueenClosing = (() => {
     const el = selector => picker.querySelector(selector);
     el("h2").textContent = field.dataset.label + (name ? " · " + name : "");
     el("[data-clock-clear]").disabled = !field.value;
-    let [hour, min] = (field.value || clock(Date.now()).slice(0, 2) + ":00").split(":").map(Number);
+    const now = clock(Date.now());
+    const initial = field.value || ("start" in field.dataset ? "17:30" : serviceTime(now) ? now : "03:00");
+    let [hour, min] = initial.split(":").map(Number);
+    let full = !serviceTime(initial);
     let unit = "hour";
     function render() {
       const date = new Date(businessDate + "T00:00:00Z");
@@ -76,12 +82,27 @@ const QueenClosing = (() => {
       el('[data-unit="minute"] b').textContent = digits(min);
       el(".qc-hours").hidden = unit !== "hour";
       el(".qc-minutes").hidden = unit !== "minute";
+      el("[data-clock-range]").textContent = full ? "영업 시간" : "전체 시간";
       for (const button of picker.querySelectorAll("[data-unit],[data-hour],[data-minute]")) {
         const data = button.dataset;
         const selected = data.unit === unit || Number(data.hour) === hour || Number(data.minute) === min;
         button.setAttribute("aria-pressed", String(selected));
-        if (!data.unit) button.tabIndex = selected || Number(data.minute) === min - min % 5 ? 0 : -1;
+        if (data.unit) continue;
+        if ("hour" in data) {
+          button.hidden = !full && Number(data.hour) > 4 && Number(data.hour) < 17;
+        } else {
+          button.hidden = !full && Number(data.minute) % 15 !== 0;
+          button.disabled = !full && !serviceTime(hour + ":" + data.minute);
+        }
+        button.tabIndex = -1;
       }
+      for (const grid of picker.querySelectorAll(".qc-hours,.qc-minutes")) {
+        const options = [...grid.querySelectorAll(":is([data-hour],[data-minute]):not([hidden]):enabled")];
+        const target = options.find(option => option.getAttribute("aria-pressed") === "true") || options[0];
+        if (target) target.tabIndex = 0;
+      }
+      el('[data-clock-step="-1"]').disabled = !full && minute(hour + ":" + min) <= 17 * 60 + 30;
+      el('[data-clock-step="1"]').disabled = !full && minute(hour + ":" + min) >= 28 * 60;
     }
     // One tab stop per grid. Move focus without changing the time until Enter or Space.
     picker.onkeydown = event => {
@@ -91,7 +112,7 @@ const QueenClosing = (() => {
       const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[event.key];
       if (!step) return;
       event.preventDefault();
-      const cells = [...cell.parentElement.querySelectorAll("[data-hour],[data-minute]")];
+      const cells = [...cell.parentElement.querySelectorAll(":is([data-hour],[data-minute]):not([hidden]):enabled")];
       const next = cells[(cells.indexOf(cell) + step + cells.length) % cells.length];
       cell.tabIndex = -1;
       next.tabIndex = 0;
@@ -109,10 +130,20 @@ const QueenClosing = (() => {
       if ("clockCancel" in data) return picker.close();
       if ("clockClear" in data) return picker.close("clear");
       if ("clockApply" in data) return picker.close("apply");
-      if ("clockNow" in data) [hour, min] = clock(Date.now()).split(":").map(Number);
+      if ("clockRange" in data) {
+        full = !full;
+        if (!full) unit = "hour";
+      }
+      if ("clockNow" in data) {
+        const current = clock(Date.now());
+        [hour, min] = current.split(":").map(Number);
+        if (!serviceTime(current)) full = true;
+      }
       if (data.unit) unit = data.unit;
       if (data.hour) {
         hour = Number(data.hour);
+        if (!full && hour === 17 && min < 30) min = 30;
+        if (!full && hour === 4) min = 0;
         unit = "minute";
       }
       if (data.minute) min = Number(data.minute);
@@ -137,15 +168,60 @@ const QueenClosing = (() => {
     picker.showModal();
   }
 
+  function setServer(field, name) {
+    field.value = name;
+    field.textContent = name || "서버 선택";
+    field.setAttribute("aria-label", name ? "서버 변경 · " + name : "서버 선택");
+  }
+
+  function pickServer(field, servers, onCancel) {
+    const picker = document.createElement("dialog");
+    picker.className = "qc-roster";
+    picker.lang = "ko";
+    picker.setAttribute("aria-labelledby", "qc-roster-title");
+    picker.innerHTML = `
+      <header>
+        <h2 id="qc-roster-title" tabindex="-1" autofocus>서버 선택</h2>
+        <button type="button" data-roster-cancel>취소</button>
+      </header>
+      <div class="qc-server-list"></div>`;
+    const list = picker.querySelector(".qc-server-list");
+    for (const name of servers) {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.dataset.server = "";
+      option.textContent = name;
+      option.setAttribute("aria-pressed", String(name === field.value));
+      option.onclick = () => picker.close(name);
+      list.append(option);
+    }
+    if (!list.children.length) list.textContent = "등록된 서버 없음";
+    picker.querySelector("[data-roster-cancel]").onclick = () => picker.close();
+    picker.onclick = event => { if (event.target === picker) picker.close(); };
+    picker.onclose = () => {
+      picker.remove();
+      if (staffLocked || !field.isConnected) return;
+      if (!picker.returnValue) return onCancel?.();
+      if (picker.returnValue !== field.value) {
+        setServer(field, picker.returnValue);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      field.focus();
+    };
+    document.body.append(picker);
+    picker.showModal();
+  }
+
   function shiftRow(shift = {}) {
     const row = document.createElement("div");
     row.className = "qc-shift";
     row.innerHTML = `
-      <label>이름<input type="text" data-name maxlength="80" autocomplete="off"></label>
+      <label>이름<button type="button" data-name aria-haspopup="dialog"></button></label>
       ${timeField("start", "출근")}
       ${timeField("end", "퇴근")}
       <button type="button" data-remove aria-label="근무자 삭제">×</button>`;
-    row.querySelector("[data-name]").value = shift.name || "";
+    // Keep the saved name even if the employee has since left the branch.
+    setServer(row.querySelector("[data-name]"), shift.name || "");
     setTime(row.querySelector("[data-start]"), clock(shift.start));
     setTime(row.querySelector("[data-end]"), clock(shift.end));
     return row;
@@ -197,7 +273,7 @@ const QueenClosing = (() => {
             placeholder="분실물 · 인수인계"></textarea></label>
         </div>
         <section>
-          <div class="qc-line"><h3>근무 서버</h3><button type="button" data-add>＋ 서버 추가</button></div>
+          <div class="qc-line"><h3>근무 서버</h3><button type="button" data-add aria-haspopup="dialog">＋ 서버 추가</button></div>
           <div class="qc-shifts"></div>
           <div class="qc-time">
             ${timeField("close", "마감 시간")}
@@ -290,13 +366,21 @@ const QueenClosing = (() => {
       if (field && !busy && !staffLocked) pickTime(field, day.business_date);
     });
     el("[data-add]").onclick = () => {
-      if (shifts.children.length >= 50) return;
+      if (busy || staffLocked || shifts.children.length >= 50) return;
+      const blank = shifts.querySelector('[data-name][value=""]');
+      if (blank) return pickServer(blank, review.servers || []);
       const row = shiftRow();
       shifts.append(row);
-      row.querySelector("input").focus();
       updateControls();
+      pickServer(row.querySelector("[data-name]"), review.servers || [], () => {
+        row.remove();
+        updateControls();
+      });
     };
     shifts.onclick = event => {
+      if (busy || staffLocked) return;
+      const field = event.target.closest("[data-name]");
+      if (field) return pickServer(field, review.servers || []);
       if (!event.target.closest("[data-remove]")) return;
       event.target.closest(".qc-shift").remove();
       changed();

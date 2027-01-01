@@ -41,6 +41,11 @@ async function setup(db) {
      create function private.can_use_dining_staff_session(b text, roles text[]) returns boolean language sql stable as $$
        select b=current_setting('test.branch',true) and current_setting('test.role',true)=any(roles)
      $$;
+     create schema staff;
+     create table staff.employee_refs(
+       staff_key text not null, active boolean not null, branch_scope text not null, job_role text not null,
+       ref_code text not null default 'private-code', phone_number text not null default 'private-phone'
+     );
      create schema menu;
      create table menu.menu_items(id bigint primary key, name_ko text, name_en text, branches text, is_available bool);
      create view public.menu_items as select * from menu.menu_items;`,
@@ -64,12 +69,17 @@ async function setup(db) {
     menu.slice(menu.indexOf('create function private.queen_menu_items')),
     section(migration('queen_merge_tables'), 'create table private.queen_table_merges', 'create index queen_table_merges_target_idx'),
     migration('king_branch_history'), migration('king_status_totals'), migration('queen_daily_reports'),
+    migration('queen_closing_servers'),
     'commit;'
   ].join('\n'));
 }
 
 const seed = `
   create temporary view anchor as select private.downtown_business_date(now()) today;
+  insert into staff.employee_refs (staff_key,active,branch_scope,job_role) values
+    ('Lee',true,'uptown','server'),('Kim',true,'both','server'),('Park',true,'downtown','server'),
+    ('Chef',true,'both','kitchen'),('Former',false,'both','server'),('Assistant',true,'both','server_assistant'),
+    ('   ',true,'both','server'),(' Kim ',true,'uptown','server'),(repeat('Z',81),true,'both','server');
   insert into dining_business_days (id, branch, business_date) values
     (10,'downtown',(select today-1 from anchor)), (20,'uptown',(select today from anchor));
   insert into dining_parties (id,branch,business_day_id,expected_guest_count) values
@@ -128,6 +138,7 @@ if (require.main === module) test('Queen day opening, draft and final closing; K
     "public.open_dining_day_with_payments('downtown',$1,$2,$3,$4)",today,
     JSON.stringify(snapshot),JSON.stringify(stock),JSON.stringify(payments));
   await t.test('only confirmed collections can cover outstanding balances, stale or incomplete reviews roll back', async () => {
+    equal((await review('downtown')).close_review,undefined);
     equal(days[0].parties.map(p => [p.tables,p.remaining]),[[['A','B'],17.6],[['C'],45.2],[['D'],0]]);
     await rejects(open(methods,menu,[]),/BUSINESS_DAY_TABLES_CHANGED/);
     await rejects(open({11:'cash'}),/BUSINESS_DAY_PAYMENT_REVIEW/);
@@ -146,6 +157,7 @@ if (require.main === module) test('Queen day opening, draft and final closing; K
     equal([result.status,result.business_date],['OPEN',today]);
     await rejects(open(methods),/BUSINESS_DAY_TABLES_CHANGED|BUSINESS_DAY_ALREADY_OPEN/);
     const {close_review: closed} = await review('downtown');
+    equal(closed.servers,['Kim','Park']);
     equal([closed.clear_floor,closed.tables,closed.sold_out.map(x => x.id)],[true,[],[2]]);
     await db.exec('reset role');
     equal(await read(`(select jsonb_agg(jsonb_build_array(party_id,payment_method,amount) order by id)
@@ -157,7 +169,9 @@ if (require.main === module) test('Queen day opening, draft and final closing; K
     await rejects(save(0,draft), /STAFF_DENIED/);
     await rejects(king(null), /KING_ADMIN_REQUIRED/);
     await db.exec("set test.branch='uptown'; set test.role='floor'");
-    equal((await review('uptown')).close_review,undefined);
+    const floor = await review('uptown');
+    equal(floor.close_review,undefined);
+    ok(!/servers|Kim|Lee/.test(JSON.stringify(floor)));
     await rejects(save(0,draft), /STAFF_DENIED/);
     await db.exec("set test.role='manager'");
     await rejects(read('private.queen_report_json(20)'),/permission denied/);
@@ -168,9 +182,26 @@ if (require.main === module) test('Queen day opening, draft and final closing; K
     equal(close.voids.map(v => [v.name_ko,v.quantity,v.reason]),[['참이슬',2,'returned']]);
     ok(!/"(paid|total|amount|price)":/.test(JSON.stringify(status)));
   });
+  await t.test('only manager close review lists current active server names for this branch, without contact details', async () => {
+    const regular = await read("public.get_current_dining_business_day('uptown')");
+    equal(regular.close_review,undefined);
+    ok(!/servers|Kim|Lee/.test(JSON.stringify(regular)));
+    await rejects(review('downtown'),/STAFF_DENIED/);
+    await rejects(read('(select count(*) from staff.employee_refs)'),/permission denied/);
+    await rejects(read("private.queen_closing_review('uptown',20,current_date)"),/permission denied/);
+    const status = await review('uptown');
+    equal(status.close_review.servers,['Kim','Lee']);
+    ok(!/ref_code|phone_number|private-code|private-phone|staff_key|job_role|branch_scope/.test(JSON.stringify(status)));
+    await db.exec(`reset role;
+      update staff.employee_refs set active=false where staff_key='Lee';
+      insert into staff.employee_refs (staff_key,active,branch_scope,job_role) values ('Alex',true,'uptown','server');
+      set role authenticated;`);
+    equal((await review('uptown')).close_review.servers,['Alex','Kim']);
+  });
   await t.test('draft survives multiple edits while occupied; stale devices and active tables cannot finalize', async () => {
     const first = await save(0,draft);
     equal([first.revision,first.recorded_at,first.shifts[0].end],[1,null,null]);
+    equal(first.shifts[0].name,'Sam'); // Existing manual names survive changes to the roster.
     const next = await save(1,{...draft,needs:'탄산수, 얼음'});
     await rejects(save(1,draft),/DAY_REPORT_CHANGED/);
     await rejects(save(2,final,true),/BUSINESS_DAY_TABLES_ACTIVE/);
@@ -205,6 +236,7 @@ if (require.main === module) test('Queen day opening, draft and final closing; K
     await rejects(save(2,{...final,closed_at:'25:00'},true),/INVALID_SHIFT_TIME/);
     const report = await save(2,final,true);
     equal([report.revision,report.shifts.length,report.notes],[3,2,'분실물 보관']);
+    equal(report.shifts.map(shift=>shift.name),['Sam','Kim']);
     ok(report.recorded_at && report.updated_at && !('updated_by' in report));
     equal((await review('uptown')).status,'CLOSED');
     await rejects(save(3,draft),/BUSINESS_DATE_CHANGED/);
