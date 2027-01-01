@@ -150,6 +150,17 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
     const value = [hour, minute].map(n => String(n).padStart(2, "0")).join(":");
     await page.waitForFunction(([s,v]) => [...document.querySelectorAll(s)].at(-1).value === v, [selector, value]);
   }
+  async function checkClockColors() {
+    const [hour, minute, before, after, selected] = await page.locator(".qc-clock").evaluate(clock =>
+      ['[data-unit="hour"]', '[data-unit="minute"]', '[data-hour="23"]', '[data-hour="0"]',
+        '[data-hour][aria-pressed="true"]'].map(selector => {
+        const { color, backgroundColor } = getComputedStyle(clock.querySelector(selector));
+        return [color, backgroundColor];
+      }));
+    assert.deepEqual(hour, minute, "Active unit keeps both display colors consistent");
+    assert.deepEqual(before, after, "Unselected hours match across midnight");
+    assert.notDeepEqual(selected, before, "Selected hour stands out");
+  }
   await page.click("[data-start]");
   assert.deepEqual(await page.locator(".qc-hours button:visible").allInnerTexts(),
     ["17","18","19","20","21","22","23","00","01","02","03","04"]);
@@ -158,6 +169,7 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
     await page.setViewportSize({ width, height });
     for (const unit of ["hour","minute"]) {
       await page.click('[data-unit="' + unit + '"]');
+      await checkClockColors();
       assert.ok(await page.locator(".qc-clock-body").evaluate(body =>
         body.scrollWidth <= body.clientWidth && body.scrollHeight <= body.clientHeight
         && document.querySelector("[data-clock-apply]").getBoundingClientRect().bottom <= innerHeight),
@@ -173,7 +185,9 @@ test("Queen tablet – record prior receipts, save notes while seated and finish
   await page.click("[data-clock-range]");
   await page.click('[data-unit="hour"]');
   assert.equal(await page.locator(".qc-hours button:visible").count(), 24);
+  await checkClockColors();
   await page.click('[data-hour="16"]');
+  await checkClockColors();
   await page.click('[data-minute="55"]');
   await page.click("[data-clock-apply]");
   await page.waitForSelector('[data-start][value="16:55"]');
